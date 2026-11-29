@@ -621,8 +621,18 @@ Regole:
 
 - **22. Sceriffo contro criceto e giullare:** muore il bersaglio (come il vecchio codice, `GAPRR:1026`; `SEED:12`).
 - **23. Illusionista:** con l'impostazione `ILLUSIONIST_BLOCK` il bloccato non sa di essere stato bloccato (riceve "nessuna risposta" come se nulla fosse); senza, al mattino gli viene detto che e' stato bloccato.
-- **24. Dorky:** non conosce il branco finche' non ci entra (gia' cosi' in `RoleVisibility`: il dorky non e' in `PACK`).
+- **24. Dorky:** non conosce il branco finche' non ci entra: fuori dal branco non vede nessuno e nessuno lo vede (in `RoleVisibility` il dorky fuori dal branco non e' lupo-aware; non c'e' piu' lo shortcut `dorkyIsWolf`).
 - **25. Ballottaggio senza votanti (B15):** se tutti i vivi sono candidati nessuno vota; il ballottaggio finisce in parita' (0 a tutti) e al secondo ballottaggio il backend sorteggia (regola 13).
+- **26. Furia del berserker:** due `RAGE` (uccidono entrambi superando il cavaliere) al posto del `MAUL` del branco, anche la prima notte; una sola volta per partita.
+- **27. Esplorazione e furia bloccate:** consumate senza effetto (contano nello storico anche bloccate); il berserker bloccato non muore.
+- **28. Dorky che indica un lupo:** entra nel branco anche se la mossa e' bloccata dall'illusionista. Indicare un berserker, un esploratore o un cucciolo conta allo stesso modo.
+- **29. Esplosione del kamikaze:** se il kamikaze muore di notte, uccide anche i visitatori della notte (attaccante, cavaliere, illusionista che lo ha bloccato), anche se protetto. Un solo livello.
+- **30. Dorky senza lupi:** entra nel branco se non ci sono lupi vivi contando il cucciolo (come la regola 19).
+- **31. Cucciolo fuori dal branco:** resta fuori se il dorky e' entrato nel branco (il cucciolo entra solo se non c'e' nessun altro membro vivo, dorky compreso).
+- **32. Veggente e cucciolo:** il cucciolo e' lupo solo quando e' nel branco e puo' attaccare (regola 18); la prima notte da solo e' "buono".
+- **33. Veggente e dorky:** il dorky e' lupo se e' nel branco; fuori dal branco e' lupo solo con l'impostazione `DORKY_SEEN_AS_WOLF`.
+- **34. Vittoria e cucciolo fuori dal branco:** il cucciolo vivo conta per i lupi anche se fuori dal branco (sa di essere un lupo).
+- **35. Impostazione `WOLVES_KNOW_DORKY` (in un verso solo):** con l'impostazione, chi e' lupo-aware (nel branco o cucciolo) vede il ruolo del dorky anche se questi e' fuori dal branco. Il dorky invece non vede i lupi finche' non entra: il verso e' uno solo.
 
 **MASTER_FREE**
 - **A.** Le risposte di veggente, medium e dorky le da' l'app, in privato, **al mattino** (alla risoluzione della notte), cosi' il blocco dell'illusionista e' gia' noto.

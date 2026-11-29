@@ -387,4 +387,217 @@ class NightResolverTest {
     assertEquals(List.of(new Insight(2, 1, true)), r.insights());
     assertFalse(r.toldBlocked().contains(2));
   }
+  private static Seat deadAt(int number, Role role, Integer deathRound) {
+    return new Seat(number, UUID.randomUUID(), role, false, deathRound);
+  }
+
+
+  // explorer, berserker, puppy, dorky
+
+  @Test
+  void exploreKillsThroughTheKnight() {
+    Table t = table(alive(1, Role.EXPLORER), alive(2, Role.KNIGHT), alive(3, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 3), act(1, ActionType.EXPLORE, 3)));
+
+    assertEquals(Set.of(3), r.deaths());
+  }
+
+  @Test
+  void exploreDoesNotKillTheHamster() {
+    Table t = table(alive(1, Role.EXPLORER), alive(2, Role.HAMSTER), alive(3, Role.FARMER));
+
+    assertTrue(NightResolver.resolve(t, List.of(act(1, ActionType.EXPLORE, 2))).deaths().isEmpty());
+  }
+
+  @Test
+  void exploreDoesNotKillTheHobbitWhileTwoPackMembersLive() {
+    Table t = table(alive(1, Role.EXPLORER), alive(2, Role.WOLF), alive(3, Role.HOBBIT));
+
+    assertTrue(NightResolver.resolve(t, List.of(act(1, ActionType.EXPLORE, 3))).deaths().isEmpty());
+  }
+
+  @Test
+  void exploreIsUsedOnce() {
+    List<PastAction> history = List.of(new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 1, ActionType.EXPLORE, 3, false));
+    Table t = table(NO_SETTINGS, history, alive(1, Role.EXPLORER), alive(2, Role.WOLF), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.EXPLORE, 3))));
+    // as a plain wolf it can still maul
+    assertEquals(Set.of(3), NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3))).deaths());
+  }
+
+  @Test
+  void blockedExploreIsConsumedWithoutEffect() {
+    Table t = table(alive(1, Role.ILLUSIONIST), alive(2, Role.EXPLORER), alive(3, Role.FARMER), alive(4, Role.WOLF));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.BLOCK, 2), act(2, ActionType.EXPLORE, 3)));
+
+    assertTrue(r.deaths().isEmpty());
+    assertTrue(r.actions().stream().anyMatch(a -> a.action().type() == ActionType.EXPLORE && a.blocked()));
+    List<PastAction> history = List.of(new PastAction(2, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.EXPLORE, 3, true));
+    Table next = new Table(3, t.seats(), history, NO_SETTINGS);
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(next, List.of(act(2, ActionType.EXPLORE, 3))));
+  }
+
+  @Test
+  void rageKillsTwoTargetsThroughTheKnightAndTheBerserkerDies() {
+    Table t = table(alive(1, Role.BERSERKER), alive(2, Role.KNIGHT), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(
+        act(2, ActionType.PROTECT, 3), act(1, ActionType.RAGE, 3), act(1, ActionType.RAGE, 4)));
+
+    assertEquals(Set.of(1, 3, 4), r.deaths());
+  }
+
+  @Test
+  void blockedRageKillsNobodyAndIsConsumed() {
+    Table t = table(alive(1, Role.ILLUSIONIST), alive(2, Role.BERSERKER), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(
+        act(1, ActionType.BLOCK, 2), act(2, ActionType.RAGE, 3), act(2, ActionType.RAGE, 4)));
+
+    assertTrue(r.deaths().isEmpty());
+    List<PastAction> history = List.of(new PastAction(2, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.RAGE, 3, true));
+    Table next = new Table(3, t.seats(), history, NO_SETTINGS);
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(next, List.of(
+        act(2, ActionType.RAGE, 3), act(2, ActionType.RAGE, 4))));
+  }
+
+  @Test
+  void rageAndMaulTogetherAreRejected() {
+    Table t = table(alive(1, Role.BERSERKER), alive(2, Role.FARMER), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(
+        act(1, ActionType.MAUL, 2), act(1, ActionType.RAGE, 3))));
+  }
+
+  @Test
+  void rageWithOneTargetIsRejected() {
+    Table t = table(alive(1, Role.BERSERKER), alive(2, Role.FARMER), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.RAGE, 2))));
+  }
+
+  @Test
+  void puppyFirstNightAloneSendsNothingAndTheNightIsValid() {
+    Table t = new Table(1, List.of(alive(1, Role.PUPPY), alive(2, Role.FARMER)), List.of(), NO_SETTINGS);
+
+    assertTrue(NightResolver.resolve(t, List.of()).deaths().isEmpty());
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 2))));
+  }
+
+  @Test
+  void puppyCannotBeMauled() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.PUPPY), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 2))));
+  }
+
+  @Test
+  void dorkyOutsideThePackMustPoint() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3))));
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3), act(2, ActionType.POINT, 1)));
+    assertEquals(Set.of(3), r.deaths());
+  }
+
+  @Test
+  void dorkyInThePackMauls() {
+    List<PastAction> history = List.of(new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.POINT, 1, false));
+    Table t = table(NO_SETTINGS, history, alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER));
+
+    assertEquals(Set.of(3), NightResolver.resolve(t, List.of(act(2, ActionType.MAUL, 3))).deaths());
+  }
+
+  // kamikaze
+
+  @Test
+  void kamikazeMauledTakesTheAttackerWithHim() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.KAMIKAZE), alive(3, Role.FARMER));
+
+    assertEquals(Set.of(1, 2), NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 2))).deaths());
+  }
+
+  @Test
+  void kamikazeShotBySheriffKillsOnlyTheSheriff() {
+    Table t = table(alive(1, Role.SHERIFF), alive(2, Role.KAMIKAZE), alive(3, Role.WOLF), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.SHOT, 2), act(3, ActionType.MAUL, 4)));
+
+    // a good kamikaze is not a wolf: the shot kills the sheriff, and the kamikaze survives (the maul kills the farmer)
+    assertEquals(Set.of(1, 4), r.deaths());
+  }
+
+  @Test
+  void kamikazeKilledTakesOnlyItsVisitors() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.KNIGHT), alive(3, Role.KAMIKAZE), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 4), act(1, ActionType.MAUL, 3)));
+
+    assertEquals(Set.of(1, 3), r.deaths());
+  }
+
+  @Test
+  void knightWhoVisitedTheKamikazeDies() {
+    Table t = table(alive(1, Role.EXPLORER), alive(2, Role.KNIGHT), alive(3, Role.KAMIKAZE), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 3), act(1, ActionType.EXPLORE, 3)));
+
+    // the explorer kills through the protection; the knight and the explorer visited him
+    assertEquals(Set.of(1, 2, 3), r.deaths());
+  }
+
+  @Test
+  void illusionistWhoBlockedTheKamikazeDiesWithHim() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.ILLUSIONIST), alive(3, Role.KAMIKAZE), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(2, ActionType.BLOCK, 3), act(1, ActionType.MAUL, 3)));
+
+    assertEquals(Set.of(1, 2, 3), r.deaths());
+  }
+
+  @Test
+  void protectedAndMauledKamikazeSurvivesAndNobodyExplodes() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.KNIGHT), alive(3, Role.KAMIKAZE), alive(4, Role.FARMER));
+
+    assertTrue(NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 3), act(1, ActionType.MAUL, 3))).deaths().isEmpty());
+  }
+
+  // seer and dorky
+
+  @Test
+  void seerSeesPuppyGoodOnTheFirstNightAloneAndWolfLater() {
+    List<Seat> seats = List.of(deadAt(1, Role.WOLF, 1), alive(2, Role.PUPPY), alive(3, Role.SEER), alive(4, Role.FARMER));
+
+    NightResult first = NightResolver.resolve(new Table(2, seats, List.of(), NO_SETTINGS), List.of(act(3, ActionType.INVESTIGATE, 2)));
+    assertEquals(List.of(new Insight(3, 2, false)), first.insights());
+
+    NightResult later = NightResolver.resolve(new Table(3, seats, List.of(), NO_SETTINGS),
+        List.of(act(2, ActionType.MAUL, 4), act(3, ActionType.INVESTIGATE, 2)));
+    assertEquals(List.of(new Insight(3, 2, true)), later.insights());
+  }
+
+  @Test
+  void seerSeesDorkyOutsidePackGoodUnlessSettingIsOn() {
+    List<Seat> seats = List.of(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.SEER), alive(4, Role.FARMER));
+    List<Action> outside = List.of(act(3, ActionType.INVESTIGATE, 2), act(1, ActionType.MAUL, 4), act(2, ActionType.POINT, 1));
+
+    assertEquals(List.of(new Insight(3, 2, false)),
+        NightResolver.resolve(new Table(2, seats, List.of(), NO_SETTINGS), outside).insights());
+    assertEquals(List.of(new Insight(3, 2, true)),
+        NightResolver.resolve(new Table(2, seats, List.of(), EnumSet.of(GameSetting.DORKY_SEEN_AS_WOLF)), outside).insights());
+  }
+
+  @Test
+  void seerSeesDorkyInThePackAsWolf() {
+    List<PastAction> history = List.of(new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.POINT, 1, false));
+    List<Seat> seats = List.of(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.SEER), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(new Table(2, seats, history, NO_SETTINGS),
+        List.of(act(3, ActionType.INVESTIGATE, 2), act(2, ActionType.MAUL, 4)));
+
+    assertEquals(List.of(new Insight(3, 2, true)), r.insights());
+  }
 }

@@ -38,9 +38,10 @@ azioni e le impostazioni. È **immutabile**: i campi sono `final`, le liste sono
 modificabili, e il motore non cambia mai un `Table`. Quello che cambia (morti, visite, risposte)
 esce come risultato.
 
-- `PACK` — l'insieme dei ruoli del branco (per ora `WOLF`, `PUPPY`, `BERSERKER`, `EXPLORER`). È una
-  costante statica perché è una regola fissa, non un dato della partita.
-- `seats()`, `seat(n)`, `alive()`, `aliveInPack()` — letture sui posti.
+- `CORE_PACK` — i ruoli sempre nel branco: `WOLF`, `BERSERKER`, `EXPLORER`. Il branco invece è
+  calcolato, non fisso: vedi "Il branco calcolato" sotto. `PACK` (alias deprecato) è stato rimosso:
+  la visibilità usa `inPack` (vedi `service/README.md`).
+- `seats()`, `seat(n)`, `alive()`, `aliveInPack()`, `inPack(seat)` — letture sui posti.
 - `history()` — il log delle azioni già fatte. Lo stato dei poteri non è salvato da nessuna parte:
   si **ricava** dal log (decisione D10 di `dbReport.md`). Per esempio, il cavaliere non può proteggere
   due notti di fila lo stesso giocatore: il motore cerca nel log l'ultima `PROTECT` **non bloccata**
@@ -51,11 +52,13 @@ esce come risultato.
 ### `Seat`: un posto al tavolo
 
 ```java
-public record Seat(int seat, UUID playerId, Role role, boolean alive) {}
+public record Seat(int seat, UUID playerId, Role role, boolean alive, Integer deathRound) {}
 ```
 
 Un posto come lo vede il motore: numero (da 1, come `GamePlayer.seat`), giocatore, ruolo, vivo o
-morto. Nessuna informazione sul nome: le regole lavorano sui numeri di posto.
+morto e il round della morte (`null` se vivo o sconosciuto: serve alla regola del cucciolo). Nessuna
+informazione sul nome: le regole lavorano sui numeri di posto. Il costruttore a quattro argomenti
+mette `deathRound` a `null`.
 
 ### `Action`: un'azione inviata
 
@@ -77,6 +80,25 @@ public record PastAction(int round, GamePhase phase, GameSubPhase subphase,
 Come `Action`, ma con round, fase e l'indicazione se era stata bloccata. È quello che il service
 legge da `GameAction` e passa dentro `Table.history()`.
 
+## Il branco calcolato (rules.md 12, D10)
+
+Chi è nel branco non è una colonna del database: lo calcola `Table.inPack(seat)` dai posti vivi e
+dallo storico. Le regole, in quest'ordine (prima il cacciatore dorky, poi il cucciolo, senza cicli):
+
+- **Lupo, berserker, esploratore**: sempre nel branco (`CORE_PACK`).
+- **Dorky**: entra se almeno una volta ha puntato un lupo, un berserker, un esploratore o un cucciolo
+  (anche se la mossa è stata bloccata), oppure se non c'è nessun lupo vivo contando il cucciolo.
+  Il dorky entra perché è la storia a dirlo: non serve nessuno stato "è entrato" da salvare.
+- **Cucciolo**: entra se non c'è nessun altro membro del branco vivo (il branco base, o il dorky
+  se è entrato). Se il dorky è entrato, il cucciolo resta fuori.
+- **Cucciolo che può attaccare**: `Table.puppyMayAttack()`. Un membro del branco morto al round `r`
+  lascia il cucciolo solo dal round `r + 2` in poi (`round > 1 + lastDeath`): la prima notte in cui
+  è l'ultimo lupo non attacca (regola 18). Chi non è mai morto ha `lastDeath = 0`.
+
+Il perché: il branco deve poter cambiare forma durante la partita senza che il master debba
+dichiararlo. Basta ricalcolare dallo storico, ed è quello che fa già il resto del motore (il
+cavaliere, la peste).
+
 ## Notte: `RoleBehavior`, `Roles`, `NightState`, `NightResolver`
 
 ### `RoleBehavior`: una classe per ruolo
@@ -94,7 +116,11 @@ con quattro cose:
 
 Esempi: `SeerBehavior` (investiga, il criceto muore), `KnightBehavior` (protegge, non due volte di
 fila), `SheriffBehavior` (spara, può non sparare), `MediumBehavior` (chiede di un morto, mai la
-prima notte), `PlagueBehavior` (unge), `IllusionistBehavior` (blocca), `PackBehavior` (sbrana).
+prima notte), `PlagueBehavior` (unge), `IllusionistBehavior` (blocca). Il branco ha una classe per
+ruolo: `PackBehavior` (lupo, e la regola dei bersagli condivisa `packTargets`: non il branco e mai il
+cucciolo), `BerserkerBehavior` (sbrana, o furia: due `RAGE` una volta per partita), `ExplorerBehavior`
+(sbrana, o `EXPLORE` una volta per partita), `PuppyBehavior` (sbrana solo se può), `DorkyBehavior`
+(punta se è fuori dal branco, sbrana se è dentro).
 I ruoli senza potere usano `NoNightPower`, che non manda nulla e rifiuta ogni azione.
 
 **Le regole sul bersaglio stanno in `targets()`, in positivo.** Ogni ruolo dichiara la lista dei
@@ -139,26 +165,42 @@ allo `NightState` (`isProtected`), e allo `Table` (`aliveInPack`, il ruolo del b
 **un ruolo non deve conoscere gli altri**: il cavaliere scrive "protetto", il branco legge
 "protetto", e nessuno dei due sa dell'altro. Le interazioni passano dallo stato.
 
+`strike(table, target)` è l'attacco che ignora il cavaliere (esploratore e furia): solo criceto e
+hobbit (con più di un lupo vivo) restano immuni. `maul` è `strike` con in più il controllo del
+cavaliere.
+
 ### `NightResolver`: valida tutto, poi applica
 
-`NightResolver.resolve(table, actions)` lavora in due tempi.
+`NightResolver.resolve(table, actions)` è una lista di passi, ognuno in un metodo privato:
+`validate`, `applyInOrder`, `berserkerDeath`, `kamikazeExplosion`, `toldBlocked`.
 
-**1. Validazione di tutta la notte.** Prima di applicare qualcosa, controlla l'intera lista (il
-master invia tutte le azioni insieme):
-- ogni attore esiste, è vivo, manda una sola azione;
-- il ruolo può mandare quel tipo di azione stanotte (`nightActions`);
-- senza bersaglio solo se `mayPass`; con bersaglio, passa `validate` (che controlla `targets`);
-- il branco manda **esattamente un** `MAUL` se c'è almeno un membro vivo (gli altri membri del
-  branco non mandano nulla);
-- ogni ruolo con un potere vivo manda la sua azione.
+**1. Validazione di tutta la notte** (`validate`). Prima di applicare qualcosa, controlla l'intera
+lista (il master invia tutte le azioni insieme):
+- `checkAction`: l'attore esiste ed è vivo (`checkActor`); il ruolo può mandare quel tipo di azione
+  stanotte (`nightActions`); senza bersaglio solo se `mayPass`, con bersaglio passa `validate`
+  (`checkTarget`, che controlla `targets`);
+- `checkOneActionPerSeat`: un'azione per posto, tranne il berserker con **due** `RAGE` su bersagli
+  diversi;
+- `checkPackAttack`: se un membro vivo del branco può attaccare, il branco manda **esattamente un
+  attacco**: un `MAUL`, o un `EXPLORE`, o due `RAGE`. Niente miscele;
+- `checkRequiredActions`: i posti fuori dal branco con un'azione obbligatoria (il dorky che non è
+  ancora entrato) devono mandarla.
 
 Se qualcosa non va, lancia `InvalidActionException` con un messaggio che dice cosa (il controller
 lo rimanda come 400). Perché validare **prima** di applicare: se la validazione fallisse a metà,
 una parte degli effetti sarebbe già scritta. Con la validazione prima, il motore è all-or-nothing.
 
-**2. Applicazione in ordine fisso** (`rules.md`, sezione 5):
+**2. Applicazione in ordine fisso** (`applyInOrder`, `rules.md` sezione 5):
 
-`BLOCK → PROTECT → MAUL → INVESTIGATE → SHOT → PLAGUE → LOOK`
+`BLOCK → PROTECT → MAUL → EXPLORE → RAGE → INVESTIGATE → SHOT → PLAGUE → LOOK → POINT`
+
+Poi, nell'ordine:
+- `berserkerDeath`: il berserker muore se la sua furia non è stata bloccata (il berserker bloccato
+  non muore, e la furia è consumata);
+- `kamikazeExplosion`: se il kamikaze è tra i morti di stanotte, per qualunque causa, muoiono anche
+  tutti quelli che sono andati a casa sua (`visitorsOf`: contano anche i bloccati, e l'illusionista
+  che lo ha bloccato). Un solo livello: chi muore nell'esplosione non esplode a sua volta.
+- `toldBlocked`: chi è bloccato e viene avvisato (regola 23).
 
 - L'ordine è una `List<ActionType>` e le azioni vengono ordinate con `indexOf`. Il blocco viene
   per primo perché decide chi è bloccato; la protezione prima dell'attacco perché il cavaliere deve
@@ -253,7 +295,9 @@ divergere da quello che il motore accetta davvero.
   sparare, e la vendetta di Sam è facoltativa.
 - Il `VOTE` ha come attori **tutti** i votanti (anche i morti, alla prima votazione); nei ballottaggi
   votano i vivi che non sono candidati. Con un solo candidato rimasto non c'è voto.
-- Il branco ha un solo `MAUL` per notte: gli attori sono tutto il branco, ne agisce uno solo.
+- Il branco ha un solo attacco per notte: un `MAUL` (attori: i membri del branco che possono attaccare, ne agisce uno),
+  oppure un `EXPLORE` o due `RAGE` del berserker. Se c'è `EXPLORE` o `RAGE` il `MAUL` non è obbligatorio.
+  Il dorky fuori dal branco ha un `POINT` obbligatorio.
 
 ### `nextCandidates`: i candidati dai voti salvati
 
@@ -284,22 +328,15 @@ Basta che siano **vivi**: nessuno dei quattro ha un potere "a una volta" (lo sce
 notte, il kamikaze esplode quando muore, Sam e l'untore agiscono di giorno), quindi da vivi possono
 sempre ancora uccidere un lupo.
 
-## Primo blocco di ruoli: cosa manca
+## Veggente, medium e vittoria
 
-Il primo blocco copre i ruoli notturni più semplici e le sottofasi del giorno. Quattro ruoli sono
-per ora **membri normali del branco**, con un'approssimazione marcata nel codice con `shortcut:`:
-
-- **berserker** ed **esploratore**: sbranano come un lupo. Il loro potere (furia, visita al
-  criceto) arriva con il secondo blocco;
-- **cucciolo**: sbrana come un lupo; la regola della prima notte da ultimo lupo (regola 18) non è
-  ancora implementata;
-- **dorky**: è in `Roles` con `PackBehavior`, ma **non** è in `Table.PACK`. Quindi può mandare un
-  `MAUL` pur non essendo ancora nel branco, e il conteggio della vittoria non lo conta come lupo. È
-  un'incoerenza da chiudere con il secondo blocco, quando il dorky diventa lupo (regola 19).
-
-Il **kamikaze** non ha ancora una classe di comportamento (`NoNightPower`): la sua esplosione
-(uccide chi lo ha visitato quella notte) userà `NightState.visitorsOf`, già pronto, e il secondo
-blocco la collegherà.
+- Il veggente e il medium usano `SeerBehavior.seenAsWolf(table, target)`. Lupo, berserker ed
+  esploratore sono lupi. Il cucciolo è lupo solo se è nel branco **e** può attaccare stanotte (la
+  prima notte da solo è "buono"). Il dorky è lupo se è nel branco; se non è ancora entrato lo è solo
+  con l'impostazione `DORKY_SEEN_AS_WOLF`.
+- `VictoryChecker`: il branco conta i membri vivi più un cucciolo vivo fuori dal branco (lui sa di
+  essere un lupo). Gli "altri" non includono il cucciolo, e restano esclusi giuda, illusionista e
+  dorky fuori dal branco. Nessun lupo né cucciolo vivo: vincono i villici (o il criceto).
 
 ## `Random`: il sorteggio nei test
 
@@ -315,7 +352,7 @@ Tipi di dato (record):
 - `Seat` — un posto: numero, giocatore, ruolo, vivo.
 - `Action` — un'azione inviata: attore, tipo, bersaglio (`null` = nessuno).
 - `PastAction` — un'azione del log, con round, fase e se era bloccata.
-- `Table` — la partita in memoria: round, posti, storico, impostazioni. Immutabile; `PACK`.
+- `Table` — la partita in memoria: round, posti, storico, impostazioni. Immutabile; `inPack`.
 - `Vote` — un voto di giorno: votante e bersaglio.
 - `ActionOption` — una cosa che il master può inviare ora: tipo, attori, bersagli, se è obbligatoria.
   La costruisce `ActionOptions.of(...)`, metodo statico: nessuna istanza.
@@ -330,8 +367,12 @@ Notte:
 - `Roles` — mappa `Role → RoleBehavior` (`EnumMap`).
 - `NightState` — lavagna della notte: blocchi, protezioni, morti, visite, risposte, unto.
 - `NightResolver` — valida tutta la notte, poi applica nell'ordine BLOCK → PROTECT → MAUL → INVESTIGATE → SHOT → PLAGUE → LOOK.
-- `roles/PackBehavior` — il branco: un solo `MAUL` per notte.
-- `roles/SeerBehavior` — il veggente investiga; `seenAsWolf` è condiviso con il medium.
+- `roles/PackBehavior` — il lupo: `MAUL`, e i bersagli del branco (`packTargets`).
+- `roles/BerserkerBehavior` — sbrana, o furia (`RAGE` due volte, una sola per partita).
+- `roles/ExplorerBehavior` — sbrana, o `EXPLORE` una volta per partita.
+- `roles/PuppyBehavior` — sbrana solo quando `puppyMayAttack()`.
+- `roles/DorkyBehavior` — punta (`POINT`) fuori dal branco; sbrana dentro.
+- `roles/SeerBehavior` — il veggente investiga; `seenAsWolf(table, target)` è condiviso con il medium.
 - `roles/KnightBehavior` — il cavaliere protegge; non due volte di fila (usa lo storico).
 - `roles/SheriffBehavior` — lo sceriffo spara; può non sparare; chi colpisce un neutrale muore lui.
 - `roles/MediumBehavior` — il medium chiede di un morto; non la prima notte.

@@ -1,17 +1,20 @@
 package dev.busato.lupus.engine;
 
+import dev.busato.lupus.engine.roles.BerserkerBehavior;
+import dev.busato.lupus.engine.roles.DorkyBehavior;
+import dev.busato.lupus.engine.roles.ExplorerBehavior;
 import dev.busato.lupus.engine.roles.IllusionistBehavior;
 import dev.busato.lupus.engine.roles.KnightBehavior;
 import dev.busato.lupus.engine.roles.MediumBehavior;
 import dev.busato.lupus.engine.roles.NoNightPower;
 import dev.busato.lupus.engine.roles.PackBehavior;
 import dev.busato.lupus.engine.roles.PlagueBehavior;
+import dev.busato.lupus.engine.roles.PuppyBehavior;
 import dev.busato.lupus.engine.roles.SeerBehavior;
 import dev.busato.lupus.engine.roles.SheriffBehavior;
 import dev.busato.lupus.model.Role;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 
 /** The behaviour of every role; roles without a night power get one that sends nothing. */
@@ -25,11 +28,11 @@ public final class Roles {
     for (Role role : Role.values()) {
       map.put(role, none);
     }
-    RoleBehavior pack = new PackBehavior();
-    // shortcut: plain pack member, its own power comes with the second block of roles
-    for (Role role : List.of(Role.WOLF, Role.PUPPY, Role.BERSERKER, Role.EXPLORER, Role.DORKY)) {
-      map.put(role, pack);
-    }
+    map.put(Role.WOLF, new PackBehavior());
+    map.put(Role.BERSERKER, new BerserkerBehavior());
+    map.put(Role.EXPLORER, new ExplorerBehavior());
+    map.put(Role.PUPPY, new PuppyBehavior());
+    map.put(Role.DORKY, new DorkyBehavior());
     map.put(Role.SEER, new SeerBehavior());
     map.put(Role.KNIGHT, new KnightBehavior());
     map.put(Role.MEDIUM, new MediumBehavior());

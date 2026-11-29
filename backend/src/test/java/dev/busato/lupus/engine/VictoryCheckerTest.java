@@ -86,4 +86,12 @@ class VictoryCheckerTest {
 
     assertEquals(Optional.of(WinFaction.WOLVES), VictoryChecker.check(t, null));
   }
+
+  @Test
+  void puppyOutsidePackCountsForTheWolves() {
+    // the wolf lives, so the puppy is outside the pack, but he knows he is a wolf: 2 against 2
+    Table t = table(Role.WOLF, Role.PUPPY, Role.FARMER, Role.FARMER);
+
+    assertEquals(Optional.of(WinFaction.WOLVES), VictoryChecker.check(t, null));
+  }
 }

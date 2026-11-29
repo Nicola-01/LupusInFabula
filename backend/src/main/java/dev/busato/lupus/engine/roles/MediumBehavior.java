@@ -27,6 +27,6 @@ public final class MediumBehavior implements RoleBehavior {
   @Override
   public void apply(Table table, Seat me, Action action, NightState state) {
     Seat target = table.seat(action.target());
-    state.insight(me.seat(), target.seat(), SeerBehavior.seenAsWolf(target.role()));
+    state.insight(me.seat(), target.seat(), SeerBehavior.seenAsWolf(table, target));
   }
 }

@@ -7,7 +7,9 @@ import dev.busato.lupus.dto.LiveGameResponse;
 import dev.busato.lupus.exceptions.GameNotFoundException;
 import dev.busato.lupus.mappers.GameMapper;
 import dev.busato.lupus.model.Game;
+import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.GamePlayer;
+import dev.busato.lupus.repository.GameActionRepository;
 import dev.busato.lupus.repository.GamePlayerRepository;
 import dev.busato.lupus.repository.GameRepository;
 import java.util.List;
@@ -26,6 +28,7 @@ public class GameViewService {
 
   private final GameRepository gameRepository;
   private final GamePlayerRepository gamePlayerRepository;
+  private final GameActionRepository gameActionRepository;
   private final GameMapper gameMapper;
 
   @Transactional(readOnly = true)
@@ -41,8 +44,10 @@ public class GameViewService {
     GamePlayer viewer =
         seats.stream().filter(seat -> seat.getPlayer().getId().equals(viewerId)).findFirst().orElse(null);
     boolean all = RoleVisibility.seesAll(game, viewerId);
+    // the log is read only if some role may be hidden; a spectator (viewer null) sees nothing, so no table
+    Table table = all || viewer == null ? null : GameTables.of(game, seats, gameActionRepository.findLog(game));
     return seats.stream()
-        .map(seat -> gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, viewer, seat)))
+        .map(seat -> gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, table, viewer, seat)))
         .toList();
   }
 

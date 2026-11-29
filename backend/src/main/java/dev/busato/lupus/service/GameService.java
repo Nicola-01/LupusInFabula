@@ -100,6 +100,17 @@ public class GameService {
     checkNoDuplicates(usernames);
 
     Map<String, PlayerProblem> problems = new LinkedHashMap<>();
+    List<Player> seated = lookUpPlayers(master, usernames, masterFree, problems);
+    if (!problems.isEmpty()) throw new InvalidPlayersException(problems);
+
+    checkMasterSeat(master, seated, masterFree);
+    checkTableSize(seated);
+    return seated;
+  }
+
+  /** Finds each username in request order; the ones that cannot sit go into problems, the others into the result. */
+  private List<Player> lookUpPlayers(
+      Player master, List<String> usernames, boolean masterFree, Map<String, PlayerProblem> problems) {
     List<Player> seated = new ArrayList<>();
     for (String username : usernames) {
       // shortcut: one query per player, fine for a table of ~20; batch it if games get bigger
@@ -115,15 +126,21 @@ public class GameService {
         seated.add(found.get());
       }
     }
-    if (!problems.isEmpty()) throw new InvalidPlayersException(problems);
+    return seated;
+  }
 
+  /** In master-free mode the master must sit at his seat, so he must be in the list. */
+  private static void checkMasterSeat(Player master, List<Player> seated, boolean masterFree) {
     if (masterFree && seated.stream().noneMatch(p -> p.getId().equals(master.getId())))
       throw new InvalidGameException(
           "In master-free mode the master must be in the player list, at his seat");
+  }
+
+  /** At least MIN_PLAYERS seated players. */
+  private static void checkTableSize(List<Player> seated) {
     int n = seated.size();
     if (n < MIN_PLAYERS)
       throw new InvalidGameException("At least 5 players are required, got " + n);
-    return seated;
   }
 
   /** Throws if the same username appears twice, ignoring case. */
@@ -142,25 +159,38 @@ public class GameService {
       Map<Role, Integer> roles,
       List<Player> seated,
       List<Role> hand) {
+    Game game =
+        gameRepository.save(
+            Game.builder()
+                .publicId(freePublicId())
+                .master(master)
+                .settings(settings)
+                .deck(nonZeroDeck(roles))
+                .build());
+    gamePlayerRepository.saveAll(seatsOf(game, seated, hand));
+    return game;
+  }
+
+  /** A random public id that no game has yet. */
+  private String freePublicId() {
     String publicId;
     do {
       publicId = randomPublicId();
     } while (gameRepository.existsByPublicId(publicId));
+    return publicId;
+  }
 
-    // only the non-zero counts: the deck map is what the players see
+  /** Only the non-zero counts: the deck map is what the players see. */
+  private static Map<Role, Integer> nonZeroDeck(Map<Role, Integer> roles) {
     Map<Role, Integer> deckMap = new EnumMap<>(Role.class);
     roles.forEach((role, count) -> {
       if (count > 0) deckMap.put(role, count);
     });
-    Game game =
-        gameRepository.save(
-            Game.builder()
-                .publicId(publicId)
-                .master(master)
-                .settings(settings)
-                .deck(deckMap)
-                .build());
+    return deckMap;
+  }
 
+  /** One GamePlayer per seated player, seats numbered from 1, each with the role of the hand at his index. */
+  private static List<GamePlayer> seatsOf(Game game, List<Player> seated, List<Role> hand) {
     List<GamePlayer> seats = new ArrayList<>();
     for (int i = 0; i < seated.size(); i++) {
       seats.add(
@@ -171,8 +201,7 @@ public class GameService {
               .seat(i + 1)
               .build());
     }
-    gamePlayerRepository.saveAll(seats);
-    return game;
+    return seats;
   }
 
   /** The most recent game of the player, as master or player. */

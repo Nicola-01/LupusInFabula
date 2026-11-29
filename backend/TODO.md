@@ -54,26 +54,31 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 - [x] Visibilità dei ruoli (`RoleVisibility`): master tutto, giocatore il suo e i compagni (lupi, mason), spettatore niente, a fine partita tutto; morti nascosti
 - [x] In MASTER_FREE il master vede solo le sue cose
 - [x] `GET /game/live`: bacheca delle partite in corso (max 50)
-- [ ] DORKY diventato lupo (`RoleVisibility.dorkyIsWolf`) — con la logica di gioco
+- [x] DORKY diventato lupo (ora calcolato in `Table.inPack`, usato da `RoleVisibility`)
 
 ## 5. Logica di gioco
 
 - [x] Decidere le domande aperte di `dbReport.md`: D5, D7, D8, D10, D11 (decisioni in `docs/rules.md` §12)
 - [x] Motore puro in `engine/` (primo blocco di ruoli), `POST /game/actions/{id}` per il master, una sottofase per richiesta
 - [x] `POST /game/actions/{id}` per il master: azioni notturne, voto diurno, sottofase EXTRA
-- [ ] `GET /game/actions/{id}` e le azioni inviate dai giocatori (con `MASTER_FREE`, step 5c)
+- [x] `GET /game/actions/{id}`: azioni possibili e bersagli validi per il master
+- [ ] azioni inviate dai giocatori (`MASTER_FREE`, 5c)
 - [x] Risoluzione delle azioni per ruolo (protezione, blocco, peste, …), morti, cambio sottofase (per il master)
 - [x] Condizioni di vittoria (`VictoryChecker`), chiusura della partita
-- [ ] Secondo blocco di ruoli: berserker, esploratore, cucciolo, dorky, kamikaze con le visite
+- [x] Secondo blocco di ruoli (berserker, esploratore, cucciolo, dorky, kamikaze con le visite, giuda)
+- [x] Peste di giorno: unzione a catena, morte in qualunque sottofase
+- [x] Impostazioni `DORKY_SEEN_AS_WOLF`, `WOLVES_KNOW_DORKY`
 - [ ] 5b: comandi del master (fine partita, round precedente) e timer
 - [ ] 5c: `MASTER_FREE`
 - [ ] 5d: `ILLUSIONIST_BLOCK` lato giocatore, eventi
 - [ ] Molti test unitari: è la parte con più regole
 - [x] Pubblicare un evento a ogni cambio di stato (azione, fase, fine partita), così lo step 6 (WebSocket) lo ascolta senza toccare la logica
 
+Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove impostazioni serve un `ALTER TABLE` a mano sul DB di sviluppo (o reset).
+
 ## 6. Tempo reale
 
-- [ ] WebSocket `/gameWS/{room}` come bean (niente mappe statiche), autenticato col cookie JWT
+- [ ] WebSocket `/gameWS/{room}` come bean (niente mappe statiche), autenticato con la sessione (cookie JSESSIONID / remember-me)
 - [ ] `#update` dopo ogni azione/cambio fase, `#votes:` del master
 
 ## 7. Statistiche e log

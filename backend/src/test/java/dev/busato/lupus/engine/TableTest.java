@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.busato.lupus.model.ActionType;
+import dev.busato.lupus.model.GamePhase;
 import dev.busato.lupus.model.GameSetting;
+import dev.busato.lupus.model.GameSubPhase;
 import dev.busato.lupus.model.Role;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -88,5 +91,94 @@ class TableTest {
     Table table = new Table(1, List.of(), List.of(), EnumSet.noneOf(GameSetting.class));
 
     assertTrue(table.settings().isEmpty());
+  }
+
+  private static PastAction point(int actor, int target, boolean blocked) {
+    return new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, actor, ActionType.POINT, target, blocked);
+  }
+
+  private static Seat deadAt(int number, Role role, Integer deathRound) {
+    return new Seat(number, UUID.randomUUID(), role, false, deathRound);
+  }
+
+  @Test
+  void dorkyJoinsWhenHePointedAtAWolf() {
+    Seat dorky = seat(3, Role.DORKY, true);
+    Table table = new Table(2, List.of(seat(1, Role.WOLF, true), seat(2, Role.FARMER, true), dorky),
+        List.of(point(3, 1, false)), EnumSet.noneOf(GameSetting.class));
+
+    assertTrue(table.inPack(dorky));
+  }
+
+  @Test
+  void dorkyJoinsEvenIfThePointingWasBlocked() {
+    Seat dorky = seat(3, Role.DORKY, true);
+    Table table = new Table(2, List.of(seat(1, Role.WOLF, true), seat(2, Role.FARMER, true), dorky),
+        List.of(point(3, 1, true)), EnumSet.noneOf(GameSetting.class));
+
+    assertTrue(table.inPack(dorky));
+  }
+
+  @Test
+  void dorkyJoinsWhenHePointedAtThePuppy() {
+    Seat dorky = seat(3, Role.DORKY, true);
+    Table table = new Table(2, List.of(seat(1, Role.PUPPY, true), seat(2, Role.WOLF, true), dorky),
+        List.of(point(3, 1, false)), EnumSet.noneOf(GameSetting.class));
+
+    assertTrue(table.inPack(dorky));
+  }
+
+  @Test
+  void dorkyJoinsWhenNoWolfSideSeatIsAlive() {
+    Seat dorky = seat(3, Role.DORKY, true);
+    Table table = new Table(2, List.of(deadAt(1, Role.WOLF, 1), seat(2, Role.FARMER, true), dorky),
+        List.of(), EnumSet.noneOf(GameSetting.class));
+
+    assertTrue(table.inPack(dorky));
+  }
+
+  @Test
+  void dorkyStaysOutWhenWolvesAreDeadButPuppyIsAlive() {
+    Seat dorky = seat(3, Role.DORKY, true);
+    Seat puppy = seat(2, Role.PUPPY, true);
+    Table table = new Table(2, List.of(deadAt(1, Role.WOLF, 1), puppy, dorky),
+        List.of(), EnumSet.noneOf(GameSetting.class));
+
+    assertFalse(table.inPack(dorky));
+    // the puppy is alone in the pack, since the dorky stayed out
+    assertTrue(table.inPack(puppy));
+  }
+
+  @Test
+  void puppyStaysOutIfTheDorkyJoined() {
+    Seat dorky = seat(2, Role.DORKY, true);
+    Seat puppy = seat(3, Role.PUPPY, true);
+    Table table = new Table(2, List.of(deadAt(1, Role.WOLF, 1), dorky, puppy),
+        List.of(point(2, 1, false)), EnumSet.noneOf(GameSetting.class));
+
+    assertTrue(table.inPack(dorky));
+    assertFalse(table.inPack(puppy));
+  }
+
+  @Test
+  void puppyJoinsWhenTheCorePackIsDead() {
+    Seat puppy = seat(2, Role.PUPPY, true);
+    Table table = new Table(2, List.of(deadAt(1, Role.WOLF, 1), puppy, seat(3, Role.FARMER, true)),
+        List.of(), EnumSet.noneOf(GameSetting.class));
+
+    assertTrue(table.inPack(puppy));
+  }
+
+  @Test
+  void puppyMayAttackOnlyFromTheSecondRoundAfterTheLastDeath() {
+    Seat puppy = seat(2, Role.PUPPY, true);
+    List<Seat> alone = List.of(deadAt(1, Role.WOLF, 1), puppy);
+    List<PastAction> none = List.of();
+
+    // first night alone (the wolf died in round 1): no attack in round 2, attack from round 3
+    assertFalse(new Table(2, alone, none, EnumSet.noneOf(GameSetting.class)).puppyMayAttack());
+    assertTrue(new Table(3, alone, none, EnumSet.noneOf(GameSetting.class)).puppyMayAttack());
+    // nobody died: round 1 is the first night, no attack
+    assertFalse(new Table(1, List.of(puppy), none, EnumSet.noneOf(GameSetting.class)).puppyMayAttack());
   }
 }

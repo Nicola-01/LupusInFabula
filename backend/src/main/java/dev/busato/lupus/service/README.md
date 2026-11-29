@@ -277,6 +277,14 @@ Altre regole:
 Due classi con compiti separati. `RoleVisibility` decide **cosa** un giocatore può vedere;
 `GameViewService` **legge** i dati dal database e applica quella decisione.
 
+### `GameTables`: la tabella costruita una volta sola
+
+`GameTables.of(game, seats, log)` converte posti e log delle entity nella `Table` del motore. Sta in
+un posto solo perché la usano due parti: `GamePlayService` (il `Board` che valida ogni mossa del
+master) e `GameViewService` (chi vede il branco). Con due conversioni separate, le due potrebbero
+divergere: il master vedrebbe una regola e i giocatori un'altra. È `final` e package-private come
+`RoleVisibility`: solo metodi statici, nessuna dipendenza.
+
 ### `RoleVisibility`: regole pure, non un bean
 
 `RoleVisibility` è `final`, package-private, con costruttore privato e solo metodi `static`.
@@ -285,20 +293,40 @@ tengono stato. Un bean serve quando una classe ha dipendenze da iniettare o stat
 Spring; qui non c'è niente di tutto ciò, e una classe di metodi statici è più semplice. Il
 vantaggio è che si testa con JUnit puro, senza Spring e senza Mockito.
 
-Le regole sono due metodi:
-
 - `seesAll(game, viewerId)`: vede **tutti** i ruoli se la partita è finita, o se `viewerId` è il
-  master di una partita che non è `MASTER_FREE`. Usa l'id perché il master (D2) non ha un
-  `GamePlayer`, quindi `viewer` è `null` sia per il master sia per lo spettatore.
-- `canSee(game, viewer, target)`: vede il ruolo di `target` secondo il proprio ruolo, con le regole
-  **in quest'ordine** (vale la prima che si applica):
+  master di una partita che non è `MASTER_FREE`. Usa l'id perché il master non ha un `GamePlayer`.
+- `canSee(game, table, viewer, target)`: una lista di regole, la prima che vale decide:
   1. `viewer == null` (spettatore, master senza posto) → niente;
   2. lo stesso posto → il proprio ruolo;
-  3. i lupi (`PACK`: WOLF, PUPPY, BERSERKER, EXPLORER) si vedono tra loro;
-  4. il DORKY diventato lupo vede i lupi e viceversa. `dorkyIsWolf` per ora è sempre `false`
-     (nel codice è marcato `shortcut:`): dipende dalle azioni dello step 5;
-  5. i MASON si vedono tra loro;
-  6. altrimenti no.
+  3. due **lupo-aware** si vedono tra loro (`sharesPack`);
+  4. `WOLVES_KNOW_DORKY` e il viewer è lupo-aware → vede il dorky (`seesDorky`);
+  5. il giuda vede il lupo scelto da `judasWolf` (`seesJudasWolf`);
+  6. due MASON si vedono tra loro (`sharesMasons`).
+
+Ogni regola è un metodo piccolo: `canSee` si legge come l'elenco sopra.
+
+**Il branco si calcola dal log.** Lupo-aware (`wolfAware`) vuol dire: nel branco (`table.inPack`),
+oppure il cucciolo, che conosce sempre i lupi e che i lupi conoscono anche fuori dal branco. Il
+branco non è un campo salvato: `table.inPack` lo ricava dai posti e dallo storico (il dorky entra
+quando indica un lupo, il cucciolo quando è rimasto solo). Così non può desincronizzarsi dalle
+azioni: è la stessa decisione (D10) che usa il motore per le mosse.
+
+**Il dorky fuori dal branco** non è lupo-aware: non vede nessuno e nessuno lo vede. Quando indica un
+lupo entra nel branco e le regole dei lupi lo includono.
+
+**`WOLVES_KNOW_DORKY` va in un verso solo.** Il branco sa chi è il dorky (l'impostazione dà
+l'informazione ai lupi), ma il dorky non sa chi sono i lupi finché non entra. Per questo la regola
+controlla `wolfAware(viewer)` e non il contrario.
+
+**Il giuda e l'hash.** Giuda vede **un** lupo del branco iniziale: i posti con ruolo in
+`Table.CORE_PACK` (vivi o morti, in ordine di posto), scelto con `hashCode` dell'id della partita
+modulo il numero di lupi. L'hash dà sempre lo stesso lupo per quella partita senza salvarlo nel
+database. Vivi e morti nella lista: se il lupo scelto muore, giuda non ne scopre un altro.
+
+**Il log si legge solo se serve.** `players` carica il log (`findLog`, tutte le azioni della
+partita) solo se qualcuno può essere nascosto: il master (o partita finita) vede tutto e non lo
+carica; lo spettatore non vede niente e non lo carica. Il log può essere lungo, e `/game/players`
+viene chiamato spesso.
 
 Perché due metodi: `canSee` confronta solo i posti, mentre `seesAll` ha bisogno dell'id del master.
 `seesAll` si calcola una volta per tutta la lista invece che una volta per posto.
@@ -317,10 +345,10 @@ lettura.
 È separato da `GameService`, che crea le partite. Ognuno dei due ha un motivo solo per cambiare:
 le regole di creazione e le regole di visibilità non dipendono l'una dall'altra.
 
-`players` cerca il posto di chi chiama (`viewer`) tra i posti della partita e calcola una volta
-`seesAll`. Per ogni posto chiede a `RoleVisibility.canSee` se mostrare il ruolo (oppure vale
-`seesAll`) e passa il risultato (`showRole`) al mapper: se il ruolo
-non è visibile, nel JSON vale `role: null`. Il service decide, il mapper copia (vedi
+`players` cerca il posto di chi chiama (`viewer`) tra i posti della partita, calcola una volta
+`seesAll` e, se serve, costruisce la tabella con `GameTables.of`. Per ogni posto chiede a
+`RoleVisibility.canSee` se mostrare il ruolo (oppure vale `seesAll`) e passa il risultato al mapper:
+se il ruolo non è visibile, nel JSON vale `role: null`. Il service decide, il mapper copia (vedi
 `mappers/README.md`).
 
 **Spettatori**: chiunque sia loggato può leggere qualunque partita, come nel vecchio backend. Uno
@@ -335,8 +363,9 @@ GamePlayer viewer =
         .findFirst()                                               // Optional<GamePlayer>
         .orElse(null);                                             // il mio posto, o null se non gioco
 boolean all = RoleVisibility.seesAll(game, viewerId);          // calcolato una volta sola
+Table table = GameTables.of(game, seats, log);                 // il log: in codice solo se serve
 return seats.stream()
-    .map(seat -> gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, viewer, seat)))
+    .map(seat -> gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, table, viewer, seat)))
     .toList();                                                     // List<GamePlayerResponse>
 ```
 
@@ -355,9 +384,10 @@ GamePlayer viewer = null;
 for (GamePlayer seat : seats)
   if (seat.getPlayer().getId().equals(viewerId)) { viewer = seat; break; }
 boolean all = RoleVisibility.seesAll(game, viewerId);
+Table table = GameTables.of(game, seats, log);
 List<GamePlayerResponse> result = new ArrayList<>();
 for (GamePlayer seat : seats)
-  result.add(gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, viewer, seat)));
+  result.add(gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, table, viewer, seat)));
 ```
 
 **Come fa `seat` a essere un elemento di `seats`?** Il nome non c'entra: potresti scrivere

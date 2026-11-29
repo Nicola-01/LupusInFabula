@@ -13,9 +13,7 @@ import dev.busato.lupus.engine.DayResolver;
 import dev.busato.lupus.engine.ExtraOutcome;
 import dev.busato.lupus.engine.NightResolver;
 import dev.busato.lupus.engine.NightResult;
-import dev.busato.lupus.engine.PastAction;
 import dev.busato.lupus.engine.ResolvedAction;
-import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.engine.VictoryChecker;
 import dev.busato.lupus.engine.Vote;
@@ -144,6 +142,12 @@ public class GamePlayService {
       finish(game, winner.get());
       return respond(b, names(b, deaths), null, List.of(), List.of(), List.of());
     }
+    return afterDayPlague(b, step, deaths);
+  }
+
+  /** The day goes on after a plague: a ballot with one candidate left sends him to EXTRA, with none the day ends. */
+  private PlayResponse afterDayPlague(Board b, GameSubPhase step, List<Integer> deaths) {
+    Game game = b.game();
     if (step == GameSubPhase.VOTE) {
       return respond(b, names(b, deaths), null, List.of(), List.of(), List.of());
     }
@@ -163,12 +167,23 @@ public class GamePlayService {
   /** Validates and resolves the whole night, then moves to the day (VOTE) or ends the game. */
   private PlayResponse night(Board b, List<Action> actions) {
     NightResult result = NightResolver.resolve(b.table(), actions);
+    saveNight(b, result);
+    kill(b, result.deaths(), GamePhase.NIGHT);
+    endNight(b);
+    return respond(
+        b, names(b, result.deaths()), null, List.of(), insightsOf(b, result), names(b, result.toldBlocked()));
+  }
+
+  /** Logs every night action, with the flag that tells whether the blocker stopped it. */
+  private void saveNight(Board b, NightResult result) {
     for (ResolvedAction r : result.actions()) {
       Action a = r.action();
       save(b, GamePhase.NIGHT, GameSubPhase.NIGHT, a.type(), a.actor(), a.target(), r.blocked());
     }
-    kill(b, result.deaths(), GamePhase.NIGHT);
+  }
 
+  /** The game ends if the wolves or the farmers won, otherwise the day starts with the vote. */
+  private static void endNight(Board b) {
     Optional<WinFaction> winner = VictoryChecker.check(b.table(), null);
     if (winner.isPresent()) {
       finish(b.game(), winner.get());
@@ -176,11 +191,13 @@ public class GamePlayService {
       b.game().setPhase(GamePhase.DAY);
       b.game().setSubphase(GameSubPhase.VOTE);
     }
-    List<InsightResponse> insights =
-        result.insights().stream()
-            .map(i -> new InsightResponse(b.name(i.seat()), b.name(i.target()), i.wolf()))
-            .toList();
-    return respond(b, names(b, result.deaths()), null, List.of(), insights, names(b, result.toldBlocked()));
+  }
+
+  /** The insights of the night, with the usernames instead of the seats. */
+  private static List<InsightResponse> insightsOf(Board b, NightResult result) {
+    return result.insights().stream()
+        .map(i -> new InsightResponse(b.name(i.seat()), b.name(i.target()), i.wolf()))
+        .toList();
   }
 
   /**
@@ -204,26 +221,34 @@ public class GamePlayService {
 
   /** The actions after the stake (Sam's revenge, the plague), then the day ends: next round or game over. */
   private PlayResponse extra(Board b, List<Action> actions) {
-    Game game = b.game();
-    int eliminated = game.getEliminatedSeat();
+    int eliminated = b.game().getEliminatedSeat();
     ExtraOutcome outcome = DayResolver.extra(b.table(), eliminated, actions);
+    saveExtra(b, outcome, actions);
+    kill(b, outcome.deaths(), GamePhase.DAY);
+    endAfterExtra(b, eliminated, outcome);
+    return respond(b, names(b, outcome.deaths()), eliminated, List.of(), List.of(), List.of());
+  }
+
+  /** Logs the carpenter's automatic save, then the actions the master sent after the stake. */
+  private void saveExtra(Board b, ExtraOutcome outcome, List<Action> actions) {
     for (Action a : outcome.recorded()) {
       save(b, GamePhase.DAY, GameSubPhase.EXTRA, a.type(), a.actor(), a.target(), false);
     }
     for (Action a : actions) {
       save(b, GamePhase.DAY, GameSubPhase.EXTRA, a.type(), a.actor(), a.target(), false);
     }
-    kill(b, outcome.deaths(), GamePhase.DAY);
+  }
 
+  /** The game ends if a side won, otherwise the day is over. */
+  private void endAfterExtra(Board b, int eliminated, ExtraOutcome outcome) {
     // the jester wins only if the seat really died at the stake (not saved by the carpenter)
     Integer executed = outcome.executed() ? eliminated : null;
     Optional<WinFaction> winner = VictoryChecker.check(b.table(), executed);
     if (winner.isPresent()) {
-      finish(game, winner.get());
+      finish(b.game(), winner.get());
     } else {
-      endDay(game);
+      endDay(b.game());
     }
-    return respond(b, names(b, outcome.deaths()), eliminated, List.of(), List.of(), List.of());
   }
 
   /** The day is over: the next round starts with the night. */
@@ -269,22 +294,7 @@ public class GamePlayService {
 
     /** The engine's view of the table now: deaths applied to the entities are already visible here. */
     Table table() {
-      List<Seat> seats =
-          bySeat.values().stream()
-              .map(gp -> new Seat(gp.getSeat(), gp.getPlayer().getId(), gp.getRole(), gp.getDeathRound() == null))
-              .toList();
-      List<PastAction> history =
-          log.stream()
-              .map(a -> new PastAction(
-                  a.getRound(),
-                  a.getPhase(),
-                  a.getSubphase(),
-                  a.getActor().getSeat(),
-                  a.getType(),
-                  a.getTarget() == null ? null : a.getTarget().getSeat(),
-                  a.isBlocked()))
-              .toList();
-      return new Table(game.getRound(), seats, history, game.getSettings());
+      return GameTables.of(game, bySeat.values(), log);
     }
 
     /** Seat of a username (case-insensitive); unknown = the request is wrong. */

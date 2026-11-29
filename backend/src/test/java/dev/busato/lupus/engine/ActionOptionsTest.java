@@ -44,8 +44,9 @@ class ActionOptionsTest {
 
     ActionOption pack = option(ActionOptions.of(t, GameSubPhase.NIGHT, null, List.of()), ActionType.MAUL).orElseThrow();
 
-    assertEquals(List.of(1, 2), pack.actors());
-    // pack members cannot be mauled
+    // the puppy is outside the pack while a wolf lives, so he is not an actor
+    assertEquals(List.of(1), pack.actors());
+    // pack members cannot be mauled, and the puppy never can
     assertEquals(List.of(4), pack.targets());
     assertTrue(pack.required());
   }
@@ -165,5 +166,42 @@ class ActionOptionsTest {
     // the eliminated is someone else: the anointed 2 can be hit
     ActionOption plague = option(ActionOptions.of(t, GameSubPhase.EXTRA, 3, List.of()), ActionType.PLAGUE).orElseThrow();
     assertEquals(List.of(2), plague.targets());
+  }
+
+  @Test
+  void explorerAndBerserkerOptionsAreOfferedOnlyWhileUnused() {
+    Table t = table(2, List.of(), alive(1, Role.EXPLORER), alive(2, Role.BERSERKER), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    List<ActionOption> options = ActionOptions.of(t, GameSubPhase.NIGHT, null, List.of());
+    ActionOption explore = option(options, ActionType.EXPLORE).orElseThrow();
+    ActionOption rage = option(options, ActionType.RAGE).orElseThrow();
+    assertEquals(List.of(1), explore.actors());
+    assertEquals(List.of(3, 4), explore.targets());
+    assertFalse(explore.required());
+    assertEquals(List.of(2), rage.actors());
+    assertFalse(rage.required());
+    // one of the three is sent, so the maul is optional too
+    assertFalse(option(options, ActionType.MAUL).orElseThrow().required());
+
+    List<PastAction> used = List.of(
+        new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 1, ActionType.EXPLORE, 3, false),
+        new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.RAGE, 3, true));
+    Table later = table(3, used, alive(1, Role.EXPLORER), alive(2, Role.BERSERKER), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    List<ActionOption> laterOptions = ActionOptions.of(later, GameSubPhase.NIGHT, null, List.of());
+    assertTrue(option(laterOptions, ActionType.EXPLORE).isEmpty());
+    assertTrue(option(laterOptions, ActionType.RAGE).isEmpty());
+    assertTrue(option(laterOptions, ActionType.MAUL).orElseThrow().required());
+  }
+
+  @Test
+  void dorkyOutsideThePackHasARequiredPointOption() {
+    Table t = table(2, List.of(), alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER));
+
+    ActionOption point = option(ActionOptions.of(t, GameSubPhase.NIGHT, null, List.of()), ActionType.POINT).orElseThrow();
+
+    assertEquals(List.of(2), point.actors());
+    assertEquals(List.of(1, 3), point.targets());
+    assertTrue(point.required());
   }
 }

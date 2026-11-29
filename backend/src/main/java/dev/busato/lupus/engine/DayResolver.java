@@ -39,10 +39,8 @@ public final class DayResolver {
 
   /** The EXTRA step after the stake. extras = actions sent by the master: Sam's REVENGE, PLAGUE on an anointed. */
   public static ExtraOutcome extra(Table table, int eliminated, List<Action> extras) {
-    Seat victim = table.seat(eliminated);
     Set<Integer> deaths = new TreeSet<>();
     List<Action> recorded = new ArrayList<>();
-    List<Action> plagues = new ArrayList<>();
 
     // rule 6: the carpenter saves himself once, automatically
     boolean saved = savedByCarpenter(table, eliminated);
@@ -52,29 +50,42 @@ public final class DayResolver {
       deaths.add(eliminated);
     }
 
+    List<Action> plagues = applyExtras(table, eliminated, extras, deaths);
+    deaths.addAll(plague(table, plagues, eliminated));
+    return new ExtraOutcome(Collections.unmodifiableSet(deaths), List.copyOf(recorded), !saved);
+  }
+
+  /** Applies the revenges to the deaths and returns the PLAGUE actions, which are resolved afterwards. */
+  private static List<Action> applyExtras(Table table, int eliminated, List<Action> extras, Set<Integer> deaths) {
+    List<Action> plagues = new ArrayList<>();
     int revenges = 0;
     for (Action extra : extras) {
       switch (extra.type()) {
         case REVENGE -> {
-          // rule 9: Sam, when he is voted out, kills one other alive seat
-          if (victim.role() != Role.SAM || extra.actor() != eliminated) {
-            throw new InvalidActionException("Only Sam, when voted out, can take revenge");
-          }
-          if (++revenges > 1) {
-            throw new InvalidActionException("Sam can take revenge only once");
-          }
-          if (extra.target() == null || extra.target() == eliminated || !isAlive(table, extra.target())) {
-            throw new InvalidActionException("Sam's revenge needs another alive player");
-          }
-          deaths.add(extra.target());
+          revenges++;
+          revenge(table, eliminated, extra, revenges, deaths);
         }
         // section 4.20: the plague spreader (even if voted out) kills an anointed who said yes or no
         case PLAGUE -> plagues.add(extra);
         default -> throw new InvalidActionException("Action " + extra.type() + " is not allowed after the vote");
       }
     }
-    deaths.addAll(plague(table, plagues, eliminated));
-    return new ExtraOutcome(Collections.unmodifiableSet(deaths), List.copyOf(recorded), !saved);
+    return plagues;
+  }
+
+  /** Rule 9: Sam, when he is voted out, kills one other alive seat, once. nth = the number of this revenge. */
+  private static void revenge(Table table, int eliminated, Action extra, int nth, Set<Integer> deaths) {
+    Seat victim = table.seat(eliminated);
+    if (victim.role() != Role.SAM || extra.actor() != eliminated) {
+      throw new InvalidActionException("Only Sam, when voted out, can take revenge");
+    }
+    if (nth > 1) {
+      throw new InvalidActionException("Sam can take revenge only once");
+    }
+    if (extra.target() == null || extra.target() == eliminated || !isAlive(table, extra.target())) {
+      throw new InvalidActionException("Sam's revenge needs another alive player");
+    }
+    deaths.add(extra.target());
   }
 
   /** PLAGUE actions sent during the day, applied one after the other (the chain). excluded = a seat that cannot be hit (the eliminated in EXTRA), or null. Returns the seats that die, in order. Throws InvalidActionException if an action is not a valid PLAGUE. */
@@ -82,16 +93,8 @@ public final class DayResolver {
     List<Integer> deaths = new ArrayList<>();
     Table working = table;
     for (Action action : actions) {
-      if (action.type() != ActionType.PLAGUE) {
-        throw new InvalidActionException("Action " + action.type() + " is not allowed now");
-      }
-      if (find(working, action.actor()).map(Seat::role).orElse(null) != Role.PLAGUE_SPREADER) {
-        throw new InvalidActionException("Only the plague spreader can spread the plague");
-      }
+      checkPlague(working, action, excluded);
       Integer target = action.target();
-      if (target == null || Objects.equals(target, excluded) || !anointedToday(working).contains(target)) {
-        throw new InvalidActionException("The plague can only hit an anointed player of today");
-      }
       deaths.add(target);
       // the victim dies and the chain continues from its neighbours (any day subphase)
       working = working.with(
@@ -100,12 +103,37 @@ public final class DayResolver {
     return deaths;
   }
 
+  /** One PLAGUE of the chain: it must be a PLAGUE of the spreader, on an anointed of today who is not excluded. */
+  private static void checkPlague(Table working, Action action, Integer excluded) {
+    if (action.type() != ActionType.PLAGUE) {
+      throw new InvalidActionException("Action " + action.type() + " is not allowed now");
+    }
+    if (find(working, action.actor()).map(Seat::role).orElse(null) != Role.PLAGUE_SPREADER) {
+      throw new InvalidActionException("Only the plague spreader can spread the plague");
+    }
+    Integer target = action.target();
+    if (target == null || Objects.equals(target, excluded) || !anointedToday(working).contains(target)) {
+      throw new InvalidActionException("The plague can only hit an anointed player of today");
+    }
+  }
+
   /**
    * The anointed of today: last night's non-blocked PLAGUE target, plus the nearest ALIVE seat on each side of
    * every plague victim of this round (rule 10, the chain). Only alive seats.
    */
   public static Set<Integer> anointedToday(Table table) {
     Set<Integer> result = new TreeSet<>();
+    Integer nightTarget = lastNightPlagueTarget(table);
+    if (nightTarget != null) {
+      result.add(nightTarget);
+    }
+    result.addAll(neighboursOfDayPlagues(table));
+    result.removeIf(seat -> !isAlive(table, seat));
+    return Collections.unmodifiableSet(result);
+  }
+
+  /** The target of the last PLAGUE of tonight that the blocker did not stop, or null. */
+  private static Integer lastNightPlagueTarget(Table table) {
     Integer nightTarget = null;
     for (PastAction past : table.history()) {
       if (past.round() == table.round()
@@ -116,17 +144,19 @@ public final class DayResolver {
         nightTarget = past.target();
       }
     }
-    if (nightTarget != null) {
-      result.add(nightTarget);
-    }
+    return nightTarget;
+  }
+
+  /** The nearest alive seats around the victims of this round's day plagues (rule 10). */
+  private static List<Integer> neighboursOfDayPlagues(Table table) {
     // neighbours from the current alive state: before EXTRA the only day deaths are plague deaths, which pass the anointing on, so the result is the same
+    List<Integer> neighbours = new ArrayList<>();
     for (PastAction past : table.history()) {
       if (past.round() == table.round() && past.phase() == GamePhase.DAY && past.type() == ActionType.PLAGUE) {
-        result.addAll(aliveNeighbours(table, past.target()));
+        neighbours.addAll(aliveNeighbours(table, past.target()));
       }
     }
-    result.removeIf(seat -> !isAlive(table, seat));
-    return Collections.unmodifiableSet(result);
+    return neighbours;
   }
 
   /** Who votes in this step: VOTE = every seat (dead too); ballots = alive seats that are not candidates. */
@@ -154,13 +184,7 @@ public final class DayResolver {
     if (step != GameSubPhase.VOTE && step != GameSubPhase.BALLOT_1) {
       throw new IllegalArgumentException("No step after " + step);
     }
-    Map<Integer, Integer> counts = new TreeMap<>();
-    if (step == GameSubPhase.BALLOT_1) candidates.forEach(c -> counts.put(c, 0));
-    for (Vote vote : votes) {
-      if (step == GameSubPhase.VOTE || candidates.contains(vote.target())) {
-        counts.merge(vote.target(), 1, Integer::sum);
-      }
-    }
+    Map<Integer, Integer> counts = nextVoteCounts(step, candidates, votes);
     if (counts.isEmpty()) return List.of();
     List<Integer> next;
     if (step == GameSubPhase.VOTE) {
@@ -170,6 +194,18 @@ public final class DayResolver {
       next = top.size() == 1 ? List.of() : top;
     }
     return next.stream().filter(s -> isAlive(table, s)).toList();
+  }
+
+  /** The votes that count for the step after step: all of VOTE's, only the candidates' of BALLOT_1 (each candidate starts at 0). */
+  private static Map<Integer, Integer> nextVoteCounts(GameSubPhase step, List<Integer> candidates, List<Vote> votes) {
+    Map<Integer, Integer> counts = new TreeMap<>();
+    if (step == GameSubPhase.BALLOT_1) candidates.forEach(c -> counts.put(c, 0));
+    for (Vote vote : votes) {
+      if (step == GameSubPhase.VOTE || candidates.contains(vote.target())) {
+        counts.merge(vote.target(), 1, Integer::sum);
+      }
+    }
+    return counts;
   }
 
   /** §6.2 votesResult for the first vote. */
@@ -215,13 +251,7 @@ public final class DayResolver {
   /** Ballots: voters are the alive non-candidates, targets the alive candidates. */
   private static VoteOutcome ballot(
       Table table, GameSubPhase step, List<Integer> candidates, List<Vote> votes, Random random) {
-    if (candidates == null || candidates.isEmpty()) {
-      throw new IllegalArgumentException("A ballot needs candidates");
-    }
-    List<Integer> targets = targets(table, step, candidates);
-    if (targets.isEmpty()) {
-      throw new IllegalArgumentException("No candidate of the ballot is alive");
-    }
+    List<Integer> targets = ballotTargets(table, step, candidates);
     if (targets.size() == 1) {
       // one candidate left: no vote, it goes to the stake
       if (!votes.isEmpty()) {
@@ -242,29 +272,51 @@ public final class DayResolver {
     return new VoteOutcome(top.get(random.nextInt(top.size())), List.of(), counts);
   }
 
+  /** The alive candidates of a ballot; a ballot needs at least one. */
+  private static List<Integer> ballotTargets(Table table, GameSubPhase step, List<Integer> candidates) {
+    if (candidates == null || candidates.isEmpty()) {
+      throw new IllegalArgumentException("A ballot needs candidates");
+    }
+    List<Integer> targets = targets(table, step, candidates);
+    if (targets.isEmpty()) {
+      throw new IllegalArgumentException("No candidate of the ballot is alive");
+    }
+    return targets;
+  }
+
   /** Checks the votes against the expected voters and targets, and counts them (zeros included). */
   private static Map<Integer, Integer> tally(Collection<Integer> voters, Collection<Integer> targets, List<Vote> votes) {
     Map<Integer, Integer> counts = new TreeMap<>();
     targets.forEach(t -> counts.put(t, 0));
     Set<Integer> seen = new HashSet<>();
     for (Vote vote : votes) {
-      if (!voters.contains(vote.voter())) {
-        throw new InvalidActionException("Seat " + vote.voter() + " cannot vote in this step");
-      }
-      if (!seen.add(vote.voter())) {
-        throw new InvalidActionException("Seat " + vote.voter() + " voted twice");
-      }
-      if (!targets.contains(vote.target()) || vote.target() == vote.voter()) {
-        throw new InvalidActionException("Seat " + vote.voter() + " cannot vote for " + vote.target());
-      }
+      checkVote(vote, voters, targets, seen);
       counts.merge(vote.target(), 1, Integer::sum);
     }
+    checkEveryVoterVoted(voters, seen);
+    return counts;
+  }
+
+  /** One vote: its voter may vote in this step and has not voted yet; its target is another seat that can be voted. */
+  private static void checkVote(Vote vote, Collection<Integer> voters, Collection<Integer> targets, Set<Integer> seen) {
+    if (!voters.contains(vote.voter())) {
+      throw new InvalidActionException("Seat " + vote.voter() + " cannot vote in this step");
+    }
+    if (!seen.add(vote.voter())) {
+      throw new InvalidActionException("Seat " + vote.voter() + " voted twice");
+    }
+    if (!targets.contains(vote.target()) || vote.target() == vote.voter()) {
+      throw new InvalidActionException("Seat " + vote.voter() + " cannot vote for " + vote.target());
+    }
+  }
+
+  /** Every expected voter has voted: no abstentions. */
+  private static void checkEveryVoterVoted(Collection<Integer> voters, Set<Integer> seen) {
     for (int voter : voters) {
       if (!seen.contains(voter)) {
         throw new InvalidActionException("Seat " + voter + " has not voted");
       }
     }
-    return counts;
   }
 
   /** The nearest alive seat on each side of a seat (left and right, circular, dead seats skipped). */

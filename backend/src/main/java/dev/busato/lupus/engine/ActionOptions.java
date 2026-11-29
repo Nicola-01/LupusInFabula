@@ -19,46 +19,81 @@ public final class ActionOptions {
     List<ActionOption> options = new ArrayList<>();
     switch (subphase) {
       case NIGHT -> night(table, options);
-      case VOTE, BALLOT_1, BALLOT_2 -> {
-        List<Integer> targets = DayResolver.targets(table, subphase, candidates);
-        // a ballot with one candidate left needs no vote
-        if (subphase == GameSubPhase.VOTE || targets.size() > 1) {
-          List<Integer> voters = DayResolver.voters(table, subphase, candidates);
-          options.add(new ActionOption(ActionType.VOTE, voters, targets, true));
-        }
-        plague(table, null, options);
-      }
-      case EXTRA -> {
-        plague(table, eliminated, options);
-        if (table.seat(eliminated).role() == Role.SAM) {
-          List<Integer> others = table.alive().stream()
-              .map(Seat::seat)
-              .filter(s -> !Objects.equals(s, eliminated))
-              .toList();
-          options.add(new ActionOption(ActionType.REVENGE, List.of(eliminated), others, false));
-        }
-      }
+      case VOTE, BALLOT_1, BALLOT_2 -> votingStep(table, subphase, candidates, options);
+      case EXTRA -> afterStake(table, eliminated, options);
     }
     return options;
   }
 
-  /** One MAUL for the whole pack, then the single action of every other alive seat. */
-  private static void night(Table table, List<ActionOption> options) {
-    List<Integer> pack = table.alive().stream().filter(s -> isPack(table, s)).map(Seat::seat).toList();
-    if (!pack.isEmpty()) {
-      Seat first = table.seat(pack.get(0));
-      options.add(new ActionOption(ActionType.MAUL, pack, targetsOf(table, first, ActionType.MAUL), true));
+  /** The vote of a voting step (a ballot with one candidate left needs none), then the plague. */
+  private static void votingStep(Table table, GameSubPhase subphase, List<Integer> candidates, List<ActionOption> options) {
+    List<Integer> targets = DayResolver.targets(table, subphase, candidates);
+    // a ballot with one candidate left needs no vote
+    if (subphase == GameSubPhase.VOTE || targets.size() > 1) {
+      List<Integer> voters = DayResolver.voters(table, subphase, candidates);
+      options.add(new ActionOption(ActionType.VOTE, voters, targets, true));
     }
-    for (Seat seat : table.alive()) {
-      if (isPack(table, seat)) continue;
-      RoleBehavior behavior = Roles.of(seat.role());
-      List<ActionType> types = behavior.nightActions(table, seat).stream()
-          .sorted(Comparator.comparing(ActionType::name))
+    plague(table, null, options);
+  }
+
+  /** After the stake: the plague (the eliminated cannot be hit) and, if he is Sam, his revenge on another alive seat. */
+  private static void afterStake(Table table, Integer eliminated, List<ActionOption> options) {
+    plague(table, eliminated, options);
+    if (table.seat(eliminated).role() == Role.SAM) {
+      List<Integer> others = table.alive().stream()
+          .map(Seat::seat)
+          .filter(s -> !Objects.equals(s, eliminated))
           .toList();
-      for (ActionType type : types) {
-        options.add(new ActionOption(type, List.of(seat.seat()), targetsOf(table, seat, type), !behavior.mayPass(type)));
-      }
+      options.add(new ActionOption(ActionType.REVENGE, List.of(eliminated), others, false));
     }
+  }
+
+  /**
+   * The pack's attacks, then the single action of every other alive seat. The pack sends one attack:
+   * a MAUL (required only if no EXPLORE or RAGE is offered), an EXPLORE, or two RAGE (optional).
+   */
+  private static void night(Table table, List<ActionOption> options) {
+    packAttacks(table, options);
+    for (Seat seat : table.alive()) {
+      if (table.inPack(seat)) continue;
+      roleActions(table, seat, options);
+    }
+  }
+
+  /** The pack's options: one MAUL option (required only if no other attack is offered), then one per EXPLORE and RAGE. */
+  private static void packAttacks(Table table, List<ActionOption> options) {
+    List<Seat> maulers = seatsWith(table, ActionType.MAUL);
+    List<Seat> explorers = seatsWith(table, ActionType.EXPLORE);
+    List<Seat> berserkers = seatsWith(table, ActionType.RAGE);
+    boolean alternatives = !explorers.isEmpty() || !berserkers.isEmpty();
+    if (!maulers.isEmpty()) {
+      List<Integer> actors = maulers.stream().map(Seat::seat).toList();
+      options.add(new ActionOption(ActionType.MAUL, actors, targetsOf(table, maulers.get(0), ActionType.MAUL), !alternatives));
+    }
+    for (Seat seat : explorers) {
+      options.add(new ActionOption(ActionType.EXPLORE, List.of(seat.seat()), targetsOf(table, seat, ActionType.EXPLORE), false));
+    }
+    for (Seat seat : berserkers) {
+      options.add(new ActionOption(ActionType.RAGE, List.of(seat.seat()), targetsOf(table, seat, ActionType.RAGE), false));
+    }
+  }
+
+  /** The night actions of one seat, sorted by name; an action that cannot be passed is required. */
+  private static void roleActions(Table table, Seat seat, List<ActionOption> options) {
+    RoleBehavior behavior = Roles.of(seat.role());
+    List<ActionType> types = behavior.nightActions(table, seat).stream()
+        .sorted(Comparator.comparing(ActionType::name))
+        .toList();
+    for (ActionType type : types) {
+      options.add(new ActionOption(type, List.of(seat.seat()), targetsOf(table, seat, type), !behavior.mayPass(type)));
+    }
+  }
+
+  /** Alive seats that may send this night action now. */
+  private static List<Seat> seatsWith(Table table, ActionType type) {
+    return table.alive().stream()
+        .filter(s -> Roles.of(s.role()).nightActions(table, s).contains(type))
+        .toList();
   }
 
   /** The plague: the spreader (alive or dead) hits one of today's anointed, except the excluded seat. */
@@ -78,10 +113,5 @@ public final class ActionOptions {
   /** The seats the rules allow as target of this action: the same list the resolver validates against. */
   private static List<Integer> targetsOf(Table table, Seat actor, ActionType type) {
     return Roles.of(actor.role()).targets(table, actor, type);
-  }
-
-  /** The pack rule of NightResolver: a seat that can maul is a pack member. */
-  private static boolean isPack(Table table, Seat seat) {
-    return Roles.of(seat.role()).nightActions(table, seat).contains(ActionType.MAUL);
   }
 }

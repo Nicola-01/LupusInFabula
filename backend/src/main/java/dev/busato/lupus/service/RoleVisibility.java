@@ -1,13 +1,15 @@
 package dev.busato.lupus.service;
 
+import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Role;
+import java.util.Optional;
 import java.util.UUID;
 
-/** Who can see the role of whom in a game. Pure rules, no database. */
+/** Who can see the role of whom in a game. Pure rules, no database: the table comes from the caller. */
 final class RoleVisibility {
 
   private RoleVisibility() {}
@@ -24,32 +26,58 @@ final class RoleVisibility {
   }
 
   /**
-   * A player's view: his own role and his team mates. {@code viewer} null = doesn't play (spectator,
-   * master without a seat): sees nothing.
+   * A player's view, rule by rule (the first that applies). {@code viewer} null = doesn't play (spectator,
+   * master without a seat): sees nothing. The table is built once by the caller from the log.
    */
-  static boolean canSee(Game game, GamePlayer viewer, GamePlayer target) {
+  static boolean canSee(Game game, Table table, GamePlayer viewer, GamePlayer target) {
     if (viewer == null) return false;
-
-    // own role
     if (viewer.getId().equals(target.getId())) return true;
 
-    Role viewerRole = viewer.getRole();
-    Role targetRole = target.getRole();
-
-    if (Table.PACK.contains(viewerRole) && Table.PACK.contains(targetRole)) return true;
-
-    if (dorkyIsWolf(game)
-        && ((viewerRole == Role.DORKY && Table.PACK.contains(targetRole))
-            || (Table.PACK.contains(viewerRole) && targetRole == Role.DORKY))) {
-      return true;
-    }
-
-    // masons know each other; dead players keep their role hidden (no death rule)
-    return viewerRole == Role.MASON && targetRole == Role.MASON;
+    Seat me = table.seat(viewer.getSeat());
+    Seat them = table.seat(target.getSeat());
+    return sharesPack(table, me, them)
+        || seesDorky(game, table, me, them)
+        || seesJudasWolf(game, table, me, them)
+        || sharesMasons(me, them);
   }
 
-  // shortcut: always false, the dorky turns into a wolf through the game logic (step 5), implement it there
-  static boolean dorkyIsWolf(Game game) {
-    return false;
+  /** The wolves see each other: the pack, and the puppy who always knows them. */
+  private static boolean sharesPack(Table table, Seat me, Seat them) {
+    return wolfAware(table, me) && wolfAware(table, them);
+  }
+
+  /** The pack, and the puppy (who is in the pack only when alone, but always knows the wolves). */
+  private static boolean wolfAware(Table table, Seat seat) {
+    return seat.role() == Role.PUPPY || table.inPack(seat);
+  }
+
+  /**
+   * With WOLVES_KNOW_DORKY a wolf-aware seat sees the dorky's role even outside the pack. One direction
+   * only: the dorky still does not see the wolves until he joins.
+   */
+  private static boolean seesDorky(Game game, Table table, Seat me, Seat them) {
+    return game.getSettings().contains(GameSetting.WOLVES_KNOW_DORKY)
+        && wolfAware(table, me)
+        && them.role() == Role.DORKY;
+  }
+
+  /** Giuda sees only the one wolf chosen by {@link #judasWolf}. */
+  private static boolean seesJudasWolf(Game game, Table table, Seat me, Seat them) {
+    return me.role() == Role.GIUDA
+        && judasWolf(game, table).map(wolf -> wolf.seat() == them.seat()).orElse(false);
+  }
+
+  private static boolean sharesMasons(Seat me, Seat them) {
+    return me.role() == Role.MASON && them.role() == Role.MASON;
+  }
+
+  /**
+   * The wolf giuda sees: the initial core pack (alive or dead, by seat), index = hash of the game id mod
+   * its size. Empty if there is no core pack. Dead wolves count, so the choice never changes during the game.
+   */
+  static Optional<Seat> judasWolf(Game game, Table table) {
+    var corePack = table.seats().stream().filter(s -> Table.CORE_PACK.contains(s.role())).toList();
+    if (corePack.isEmpty()) return Optional.empty();
+    return Optional.of(corePack.get(Math.floorMod(game.getId().hashCode(), corePack.size())));
   }
 }

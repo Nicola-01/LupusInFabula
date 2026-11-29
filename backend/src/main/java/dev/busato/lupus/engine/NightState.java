@@ -35,13 +35,19 @@ public final class NightState {
     return protectedSeats.contains(seat);
   }
 
-  /**
-   * The pack's attack: no effect if protected, on the hamster, or on the hobbit while more than one
-   * pack member is alive.
-   */
+  /** The pack's attack (MAUL): no effect if protected, else as a strike. */
   public void maul(Table table, int target) {
+    if (isProtected(target)) return;
+    strike(table, target);
+  }
+
+  /**
+   * An attack that ignores the knight (explorer's EXPLORE, berserker's RAGE): the hamster is immune,
+   * and so is the hobbit while more than one pack member is alive.
+   */
+  public void strike(Table table, int target) {
     Role role = table.seat(target).role();
-    if (isProtected(target) || role == Role.HAMSTER) return;
+    if (role == Role.HAMSTER) return;
     if (role == Role.HOBBIT && table.aliveInPack() > 1) return;
     kill(target);
   }

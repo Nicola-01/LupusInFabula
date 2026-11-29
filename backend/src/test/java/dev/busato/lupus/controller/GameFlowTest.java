@@ -76,7 +76,7 @@ class GameFlowTest {
     mockMvc
         .perform(get("/game/settings").session(session))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$", hasSize(3)));
+        .andExpect(jsonPath("$", hasSize(5)));
   }
 
   @Test

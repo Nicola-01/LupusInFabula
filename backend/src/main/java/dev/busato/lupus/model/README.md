@@ -421,7 +421,7 @@ Enum:
 - `GamePhase` — `NIGHT`, `DAY`.
 - `GameSubPhase` — le sottofasi, al posto del vecchio numero 0/1/2 di `subphase`: `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2`, `EXTRA`. Come le altre enum è `@Enumerated(STRING)`; il `@Check` su `GameAction` vieta `NIGHT` di giorno e il contrario.
 - `ActionType` — `VOTE` (voto di giorno) e i poteri dei ruoli (`MAUL`, `PROTECT`, ...).
-- `GameSetting` — `MASTER_FREE`, `ILLUSIONIST_BLOCK`, `LARGER_ROLE_NUMBER` (alla creazione: `LARGER_ROLE_NUMBER` e `MASTER_FREE` sono applicate da `GameService`; il loro effetto sul gioco e `ILLUSIONIST_BLOCK` arrivano con lo step 5).
+- `GameSetting` — `MASTER_FREE`, `ILLUSIONIST_BLOCK`, `LARGER_ROLE_NUMBER`, `DORKY_SEEN_AS_WOLF` (il veggente vede il dorky da lupo anche fuori dal branco), `WOLVES_KNOW_DORKY` (i lupi vedono il dorky anche fuori dal branco; il dorky non vede i lupi, in un verso solo) (alla creazione: `LARGER_ROLE_NUMBER` e `MASTER_FREE` sono applicate da `GameService`; il loro effetto sul gioco e `ILLUSIONIST_BLOCK` arrivano con lo step 5).
 
 ## Email `null` solo per gli account cancellati
 

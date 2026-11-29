@@ -6,21 +6,26 @@ import dev.busato.lupus.engine.RoleBehavior;
 import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.ActionType;
+import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Role;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
 /** The seer asks if a player is a wolf. The hamster dies and the seer learns nothing. */
 public final class SeerBehavior implements RoleBehavior {
 
-  /** Roles the seer sees as wolves (rules.md 4.9): puppy, giuda and farmer look good. */
-  private static final Set<Role> SEEN_AS_WOLF =
-      EnumSet.of(Role.WOLF, Role.BERSERKER, Role.DORKY, Role.EXPLORER);
-
-  /** True if the seer and the medium see this role as a wolf. */
-  public static boolean seenAsWolf(Role role) {
-    return SEEN_AS_WOLF.contains(role);
+  /**
+   * True if the seer and the medium see this seat as a wolf (rules.md 4.9, 12). Giuda and the farmers
+   * look good. The puppy is a wolf only while he is in the pack and may attack; the dorky only in the
+   * pack, unless the DORKY_SEEN_AS_WOLF setting is on.
+   */
+  public static boolean seenAsWolf(Table table, Seat target) {
+    return switch (target.role()) {
+      case WOLF, BERSERKER, EXPLORER -> true;
+      case PUPPY -> table.inPack(target) && table.puppyMayAttack();
+      case DORKY -> table.inPack(target) || table.settings().contains(GameSetting.DORKY_SEEN_AS_WOLF);
+      default -> false;
+    };
   }
 
   @Override
@@ -39,7 +44,7 @@ public final class SeerBehavior implements RoleBehavior {
     if (target.role() == Role.HAMSTER) {
       state.kill(target.seat());
     } else {
-      state.insight(me.seat(), target.seat(), seenAsWolf(target.role()));
+      state.insight(me.seat(), target.seat(), seenAsWolf(table, target));
     }
   }
 }
