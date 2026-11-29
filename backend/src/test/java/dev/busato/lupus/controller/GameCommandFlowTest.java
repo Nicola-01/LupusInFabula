@@ -237,9 +237,13 @@ class GameCommandFlowTest {
         .perform(get("/game/status/" + game).session(sessions.get("master")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.timerMinutes").value(5))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"))
         .andExpect(jsonPath("$.deadline", notNullValue()));
 
     play("master", game, nightBody(game)).andExpect(status().isOk());
+    mockMvc
+        .perform(get("/game/status/" + game).session(sessions.get("master")))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
     Instant afterNight = state(game).getDeadline();
     assertThat(afterNight).isAfter(first);
 

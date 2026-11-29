@@ -151,7 +151,7 @@ public class MasterFreeService {
       throw new InvalidActionException("Send only your own sleep");
     }
     if (!sleeps(table, table.seat(sender.getSeat()))) {
-      throw new InvalidActionException("Only a living player without a night power can sleep");
+      throw new InvalidActionException("Only a living player without a night power can sleep (a pack member only if the pack cannot attack)");
     }
     if (confirmed(b, sender)) throw new ConflictException("You already confirmed your night action");
     save(b, sender, actions.get(0));
@@ -179,7 +179,7 @@ public class MasterFreeService {
     List<PendingAction> rows = rows(b);
     boolean ownDone =
         table.alive().stream()
-            .filter(s -> !table.inPack(s))
+            .filter(s -> !table.inPack(s) || !NightResolver.packMayAttack(table))
             .allMatch(s -> rows.stream().anyMatch(r -> r.getSender().getSeat() == s.seat()));
     return ownDone && packAgreed(table, rows);
   }
@@ -205,10 +205,10 @@ public class MasterFreeService {
     List<PendingAction> rows = rows(b);
     List<Action> actions = new ArrayList<>();
     rows.stream()
-        .filter(r -> !packMember(table, r.getSender()) && r.getType() != ActionType.SLEEP)
+        .filter(r -> r.getType() != ActionType.SLEEP && !isPackAttack(table, r))
         .map(MasterFreeService::toAction)
         .forEach(actions::add);
-    List<PendingAction> packRows = rows.stream().filter(r -> packMember(table, r.getSender())).toList();
+    List<PendingAction> packRows = rows.stream().filter(r -> isPackAttack(table, r)).toList();
     if (!packRows.isEmpty() && packAgreed(table, rows)) {
       // once agreed every living member holds the same attack: the rows of one of them are the attack
       int agreed = packRows.get(0).getSender().getSeat();
@@ -391,9 +391,15 @@ public class MasterFreeService {
     return rows(b).stream().anyMatch(r -> r.getSender().getSeat() == sender.getSeat());
   }
 
-  /** True if this seat is alive, outside the pack, and has no night action: it confirms SLEEP. */
+  /** True if this seat is alive, has no night action, and is outside the pack or the pack cannot attack tonight. */
   private static boolean sleeps(Table table, Seat seat) {
-    return seat.alive() && !table.inPack(seat) && Roles.of(seat.role()).nightActions(table, seat).isEmpty();
+    boolean packQuiet = !table.inPack(seat) || !NightResolver.packMayAttack(table);
+    return seat.alive() && packQuiet && Roles.of(seat.role()).nightActions(table, seat).isEmpty();
+  }
+
+  /** True if the row is a pack member's attack (the pack confirms it together). */
+  private static boolean isPackAttack(Table table, PendingAction row) {
+    return packMember(table, row.getSender()) && PACK_ATTACKS.contains(row.getType());
   }
 
   /** True if this player is in the pack now (the dorky counts once he joined). */

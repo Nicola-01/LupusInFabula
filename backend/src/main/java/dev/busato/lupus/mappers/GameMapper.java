@@ -40,6 +40,7 @@ public class GameMapper {
         game.getMaster().getUsername(),
         game.getRound(),
         game.getPhase(),
+        game.getSubphase(),
         game.getStartedAt(),
         game.getEndedAt(),
         game.getWinner(),

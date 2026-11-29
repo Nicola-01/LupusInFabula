@@ -1,6 +1,7 @@
 package dev.busato.lupus.dto;
 
 import dev.busato.lupus.model.GamePhase;
+import dev.busato.lupus.model.GameSubPhase;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.WinFaction;
 import java.time.Instant;
@@ -15,6 +16,7 @@ public record GameStatusResponse(
     String master,
     int round,
     GamePhase phase,
+    GameSubPhase subphase,
     Instant startedAt,
     Instant endedAt,
     WinFaction winner,

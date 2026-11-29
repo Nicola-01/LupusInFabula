@@ -2,6 +2,7 @@ package dev.busato.lupus.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -20,6 +21,7 @@ import dev.busato.lupus.repository.GameActionRepository;
 import dev.busato.lupus.repository.GamePlayerRepository;
 import dev.busato.lupus.repository.GameRepository;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -79,9 +81,14 @@ class SleepEdgeFlowTest {
 
   /** A MASTER_FREE game with the given roles (seven cards); the creator makes it. */
   private String create(String roles) throws Exception {
+    return create(roles, "");
+  }
+
+  /** As create, with extra JSON fields appended to the body (e.g. ", \"timerMinutes\": 5"). */
+  private String create(String roles, String extra) throws Exception {
     String body =
         "{\"players\": [\"sl-boss\", \"sl-p1\", \"sl-p2\", \"sl-p3\", \"sl-p4\", \"sl-p5\", \"sl-p6\"], "
-            + "\"roles\": {" + roles + "}, \"settings\": [\"MASTER_FREE\"]}";
+            + "\"roles\": {" + roles + "}, \"settings\": [\"MASTER_FREE\"]" + extra + "}";
     MvcResult result =
         mockMvc
             .perform(post("/game/create").with(csrf()).session(sessions.get("sl-boss"))
@@ -179,6 +186,11 @@ class SleepEdgeFlowTest {
         .findFirst()
         .orElseThrow()
         .getDeathRound() != null;
+  }
+
+  /** Makes the running deadline of the game already passed (the test stands in for the clock). */
+  private void expireDeadline(String publicId) {
+    loadGame(publicId).setDeadline(Instant.now().minusSeconds(1));
   }
 
   /** Sets the role of every seat (bySeat[0] = seat 1). */
@@ -313,20 +325,194 @@ class SleepEdgeFlowTest {
     assertThat(isDead(game, at(s, 7))).isTrue();
   }
 
-  // 8 (section 6, rule H): a night without powers closes on the sleeps; the lone puppy cannot attack (rule 46)
+  // 8 (section 6, rule H): a night without powers closes on the sleeps, the lone puppy included (rule 46: he cannot attack)
   @Test
   void nightWithoutPowersCloses() throws Exception {
     String game = gameWith("\"PUPPY\": 1, \"FARMER\": 6",
         Role.PUPPY, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
     List<String> s = everyone(game);
 
-    play(at(s, 1), game, actions(act(at(s, 1), "SLEEP", null))).andExpect(status().isBadRequest());
-    for (int seat = 2; seat <= 6; seat++) {
+    for (int seat = 2; seat <= 7; seat++) {
       play(at(s, seat), game, actions(act(at(s, seat), "SLEEP", null)))
           .andExpect(jsonPath("$.subphase").value("NIGHT"));
     }
-    play(at(s, 7), game, actions(act(at(s, 7), "SLEEP", null)))
+    play(at(s, 1), game, actions(act(at(s, 1), "SLEEP", null)))
         .andExpect(jsonPath("$.subphase").value("VOTE"))
         .andExpect(jsonPath("$.deaths", empty()));
+  }
+
+  // 9 (section 6, rule H): the lone puppy on night 1 is offered SLEEP, and no attack
+  @Test
+  void lonePuppyOnNightOneGetsTheSleepOption() throws Exception {
+    String game = gameWith("\"PUPPY\": 1, \"FARMER\": 6",
+        Role.PUPPY, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> s = everyone(game);
+
+    assertThat(optionsOf(at(s, 1), game, "SLEEP")).hasSize(1);
+    assertThat(optionsOf(at(s, 1), game, "MAUL")).isEmpty();
+    play(at(s, 1), game, actions(act(at(s, 1), "MAUL", at(s, 2)))).andExpect(status().isBadRequest());
+  }
+
+  // 10 (section 6, rule H): the puppy on night 2 can attack: he gets MAUL, and SLEEP is refused
+  @Test
+  void puppyOnNightTwoMaulsAndCannotSleep() throws Exception {
+    String game = gameWith("\"PUPPY\": 1, \"FARMER\": 6",
+        Role.PUPPY, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> s = everyone(game);
+    for (int seat = 2; seat <= 7; seat++) {
+      play(at(s, seat), game, actions(act(at(s, seat), "SLEEP", null))).andExpect(status().isOk());
+    }
+    play(at(s, 1), game, actions(act(at(s, 1), "SLEEP", null))).andExpect(status().isOk());
+
+    // the day: seats 1..6 vote seat 7, seat 7 votes seat 6: ballot 1 between 6 and 7, seats 1..5 vote seat 7 out
+    for (int seat = 1; seat <= 6; seat++) {
+      play(at(s, seat), game, vote(at(s, seat), at(s, 7))).andExpect(status().isOk());
+    }
+    play(at(s, 7), game, vote(at(s, 7), at(s, 6))).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    for (int seat = 1; seat <= 4; seat++) {
+      play(at(s, seat), game, vote(at(s, seat), at(s, 7))).andExpect(status().isOk());
+    }
+    play(at(s, 5), game, vote(at(s, 5), at(s, 7))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+
+    play(at(s, 1), game, actions(act(at(s, 1), "SLEEP", null))).andExpect(status().isBadRequest());
+    assertThat(optionsOf(at(s, 1), game, "SLEEP")).isEmpty();
+    assertThat(optionsOf(at(s, 1), game, "MAUL")).hasSize(1);
+  }
+
+  /** Setup P: seat 1 wolf, seat 2 puppy, seat 3 seer, seats 4..7 farmers; the timer is optional (extra JSON). */
+  private String puppyGame(String extra) throws Exception {
+    String game = create("\"WOLF\": 1, \"PUPPY\": 1, \"SEER\": 1, \"FARMER\": 4", extra);
+    fixRoles(game, Role.WOLF, Role.PUPPY, Role.SEER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    return game;
+  }
+
+  /**
+   * Setup P up to the start of round 2: night 1 (the wolf and the puppy maul seat 7, the seer looks at the wolf),
+   * day 1 (the wolf is burnt in ballot 1 against seat 4). Round 2 is the puppy's first night alone.
+   */
+  private void nightOneAndDayOne(String game, List<String> s) throws Exception {
+    sleepers(game);
+    play(at(s, 3), game, actions(act(at(s, 3), "INVESTIGATE", at(s, 1)))).andExpect(status().isOk());
+    play(at(s, 1), game, actions(act(at(s, 1), "MAUL", at(s, 7))))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(at(s, 2), game, actions(act(at(s, 1), "MAUL", at(s, 7))))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+
+    // day 1: seats 2..7 (seat 7 is dead) vote seat 1, seat 1 votes seat 4 -> ballot 1 between 1 and 4
+    for (int seat = 2; seat <= 7; seat++) {
+      play(at(s, seat), game, vote(at(s, seat), at(s, 1))).andExpect(jsonPath("$.subphase").value("VOTE"));
+    }
+    play(at(s, 1), game, vote(at(s, 1), at(s, 4))).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    // ballot 1: the alive non-candidates (2, 3, 5, 6) vote seat 1 -> burnt, round 2 NIGHT in the same answer
+    for (int seat : List.of(2, 3, 5)) {
+      play(at(s, seat), game, vote(at(s, seat), at(s, 1))).andExpect(status().isOk());
+    }
+    play(at(s, 6), game, vote(at(s, 6), at(s, 1)))
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"))
+        .andExpect(jsonPath("$.eliminated").value(at(s, 1)));
+  }
+
+  // 11 (section 6, rule 18): the lone puppy's first night: SLEEP is offered and accepted, no MAUL; then day 2 and round 3
+  @Test
+  void puppyLeftAloneMidGameSleepsThenMauls() throws Exception {
+    String game = puppyGame("");
+    List<String> s = everyone(game);
+    nightOneAndDayOne(game, s);
+
+    // round 2: the puppy is the last wolf on his first night alone: SLEEP only, a MAUL is refused
+    assertThat(optionsOf(at(s, 2), game, "SLEEP")).hasSize(1);
+    assertThat(optionsOf(at(s, 2), game, "MAUL")).isEmpty();
+    play(at(s, 2), game, actions(act(at(s, 2), "MAUL", at(s, 4)))).andExpect(status().isBadRequest());
+
+    // the seer and the farmers confirm, the night waits for the puppy
+    play(at(s, 3), game, actions(act(at(s, 3), "INVESTIGATE", at(s, 2))))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    for (int seat = 4; seat <= 6; seat++) {
+      play(at(s, seat), game, actions(act(at(s, seat), "SLEEP", null)))
+          .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    }
+    play(at(s, 2), game, actions(act(at(s, 2), "SLEEP", null)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", empty()));
+
+    // day 2: every seat votes seat 4, except seat 4 who votes seat 5 -> ballot 1 between 4 and 5
+    for (int seat : List.of(1, 2, 3, 5, 6, 7)) {
+      play(at(s, seat), game, vote(at(s, seat), at(s, 4))).andExpect(jsonPath("$.subphase").value("VOTE"));
+    }
+    play(at(s, 4), game, vote(at(s, 4), at(s, 5)))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(at(s, 4), at(s, 5))));
+    // ballot 1: the alive non-candidates (2, 3, 6) vote seat 4 -> burnt, round 3 NIGHT
+    for (int seat : List.of(2, 3)) {
+      play(at(s, seat), game, vote(at(s, seat), at(s, 4))).andExpect(status().isOk());
+    }
+    play(at(s, 6), game, vote(at(s, 6), at(s, 4)))
+        .andExpect(jsonPath("$.round").value(3))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+
+    // round 3 is not his first night alone (rule 18): the puppy can attack, so MAUL is offered and SLEEP refused
+    play(at(s, 2), game, actions(act(at(s, 2), "SLEEP", null))).andExpect(status().isBadRequest());
+    assertThat(optionsOf(at(s, 2), game, "MAUL")).hasSize(1);
+    play(at(s, 3), game, actions(act(at(s, 3), "INVESTIGATE", at(s, 2))))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(at(s, 5), game, actions(act(at(s, 5), "SLEEP", null))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(at(s, 6), game, actions(act(at(s, 6), "SLEEP", null))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(at(s, 2), game, actions(act(at(s, 2), "MAUL", at(s, 5))))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(at(s, 5))));
+    assertThat(isDead(game, at(s, 5))).isTrue();
+  }
+
+  // 12 (section 6, rule H): the timer ends the night with the puppy asleep and missing: the night closes, nobody dies
+  @Test
+  void timeoutWithTheLonePuppyAsleepMissing() throws Exception {
+    String game = puppyGame(", \"timerMinutes\": 5");
+    List<String> s = everyone(game);
+    nightOneAndDayOne(game, s);
+
+    // round 2: the seer and the farmers confirm, the puppy does not: the night is still open
+    play(at(s, 3), game, actions(act(at(s, 3), "INVESTIGATE", at(s, 2))))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    for (int seat = 4; seat <= 6; seat++) {
+      play(at(s, seat), game, actions(act(at(s, seat), "SLEEP", null)))
+          .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    }
+
+    // the timer runs out: the night resolves with what was sent; the missing puppy does nothing
+    expireDeadline(game);
+    command("sl-boss", game, "TIMEOUT").andExpect(status().isOk());
+    // the status command answers no state: the day is read from GET /game/actions
+    actionsOf(at(s, 3), game)
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+    assertThat(isDead(game, at(s, 2))).isFalse();
+    assertThat(seats(game)).allMatch(gp -> gp.getDeathRound() == null || gp.getDeathRound() < 2);
+  }
+
+  // 13 (section 6, rule H): the puppy's SLEEP leaves no trace in the log: round 2 has only the seer's INVESTIGATE
+  @Test
+  void sleepingPuppyIsNotLogged() throws Exception {
+    String game = puppyGame("");
+    List<String> s = everyone(game);
+    nightOneAndDayOne(game, s);
+
+    play(at(s, 3), game, actions(act(at(s, 3), "INVESTIGATE", at(s, 2))))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    for (int seat = 4; seat <= 6; seat++) {
+      play(at(s, seat), game, actions(act(at(s, seat), "SLEEP", null)))
+          .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    }
+    play(at(s, 2), game, actions(act(at(s, 2), "SLEEP", null)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+
+    List<GameAction> round2 = gameActionRepository.findLog(loadGame(game)).stream()
+        .filter(a -> a.getRound() == 2).toList();
+    assertThat(round2).extracting(GameAction::getType).containsExactly(ActionType.INVESTIGATE);
+  }
+
+  /** One vote as JSON. */
+  private static String vote(String voter, String target) {
+    return "{\"votes\": [{\"voter\": \"%s\", \"target\": \"%s\"}]}".formatted(voter, target);
   }
 }

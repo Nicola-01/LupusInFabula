@@ -635,7 +635,7 @@ la segnalazione passa da `GameSteps.plagueAfterStake` (la sottofase resta EXTRA)
 **`SLEEP`: tutti confermano ogni notte.** Un vivo senza poteri notturni (fuori dal branco) manda `SLEEP`
 (`actor` = sé, nessun bersaglio): così la notte non rivela chi ha poteri e si chiude quando tutti hanno
 confermato. `SLEEP` è solo una riga di `pending_action`: `nightActions` la filtra, il motore non la vede. Da
-un seduto con poteri, da un morto o da un membro del branco: 400; due volte: 409. `GET /game/actions` offre
+un seduto con poteri, da un morto o da un membro del branco che può attaccare: 400 (il cucciolo solo la prima notte, che non può attaccare, dorme come gli altri); due volte: 409. `GET /game/actions` offre
 al seduto senza poteri una sola voce `SLEEP` (required, senza bersagli).
 
 **Scelte non scritte nella sezione 3** (vedi anche `docs/expected-behavior.md`, sezione 6): `GET /game/actions` in MASTER_FREE mostra anche i voti già

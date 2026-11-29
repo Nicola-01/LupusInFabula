@@ -186,23 +186,43 @@ ha poteri, e una notte senza azioni si chiude.
   `required` = true;
 - la conferma è definitiva: una seconda `SLEEP` nella stessa notte dà 409;
 - `SLEEP` da un seduto con un'azione notturna (il veggente, per esempio) dà 400;
-- `SLEEP` da un morto dà 400; `SLEEP` da un membro vivo del branco dà 400 (il branco conferma il suo attacco
-  come sempre, anche il cucciolo che non può attaccare);
+- `SLEEP` da un morto dà 400; `SLEEP` da un membro vivo del branco dà 400 quando il branco può attaccare (il
+  branco conferma il suo attacco come sempre);
+- **membro del branco che non può attaccare** (regola H): se nessun membro vivo del branco può attaccare
+  stanotte (`NightResolver.packMayAttack` falso: oggi solo il cucciolo da solo la prima notte), quel membro
+  vivo senza poteri manda `SLEEP` ed è offerto `SLEEP` come agli altri; il cucciolo che può attaccare
+  (seconda notte) riceve `MAUL` e `SLEEP` dà 400;
 - `SLEEP` con un bersaglio, o insieme ad altre azioni, dà 400;
 - `SLEEP` non compare mai nel log (`game_action`) né nel motore: la notte si risolve senza di lui.
 
 **Chiusura della notte.** La notte si chiude quando:
-- ogni seduto vivo fuori dal branco ha una conferma (la sua azione o `SLEEP`), e
+- ogni seduto vivo fuori dal branco ha una conferma (la sua azione o `SLEEP`), e anche ogni membro vivo del
+  branco quando il branco non può attaccare (regola H), e
 - il branco è d'accordo (oppure non può attaccare, come prima).
 
 Casi:
 - con un veggente e cinque contadini: il veggente conferma, i contadini no → la notte resta `NIGHT`;
   l'ultimo contadino che manda `SLEEP` la chiude (`subphase` = `VOTE`);
+- il cucciolo da solo la prima notte: `SLEEP` gli è offerto e accettato; la notte resta `NIGHT` finché lui
+  non dorme (anche se tutti i contadini hanno già confermato); la seconda notte non può dormire e riceve `MAUL`;
 - un contadino morto non conferma: non è tra i vivi, non gli si chiede nulla, e il suo `SLEEP` dà 400;
 - `TIMEOUT` con `SLEEP` mancanti: la notte si chiude lo stesso con le conferme arrivate, come prima
   (chi non ha confermato non fa nulla).
 
 **Test.** `MasterFreeFlowTest`: `nightWaitsForTheLastFarmerToSleep`, `seerCannotSleep_andASecondSleepIsConflict`,
 `sleepIsOfferedToAFarmerNotToTheSeer`, `timeoutResolvesTheNightEvenWithMissingSleeps`;
-`MasterFreeFixesFlowTest`: `deadFarmerCannotSleepAtNight`. Gli altri test di notte chiamano `sleepers(game)` all'inizio
+`MasterFreeFixesFlowTest`: `deadFarmerCannotSleepAtNight`; `SleepEdgeFlowTest`: `nightWithoutPowersCloses` (il
+cucciolo solo: il `SLEEP` è accettato, la notte chiude dopo di lui), `lonePuppyOnNightOneGetsTheSleepOption`,
+`puppyOnNightTwoMaulsAndCannotSleep`. `puppyAndPackCannotSleep` non cambia (c'è un lupo vivo: il branco attacca). Gli altri test di notte chiamano `sleepers(game)` all'inizio
 della notte (i contadini confermano `SLEEP`, poi il resto della notte come prima).
+
+## 7. Sottofase nello stato — `da testare`
+
+- `GET /game/status/{publicId}` e la risposta di `POST /game/status/{publicId}` contengono `subphase`:
+  `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2` o `EXTRA`.
+- Una partita nuova ha `subphase` = `NIGHT`; dopo la notte (POST `/game/actions/{publicId}` che la chiude)
+  è `VOTE`.
+- Il campo è pubblico: lo vede anche un visitatore anonimo.
+
+**Test.** `GameCommandFlowTest`: `timer_startsAtCreation_restartsInEachSubphase_andStopsInExtra` (creazione: `NIGHT`;
+dopo la notte: `VOTE`).

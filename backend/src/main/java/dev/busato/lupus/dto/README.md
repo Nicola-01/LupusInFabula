@@ -228,8 +228,8 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
   `GET /game/list`. `master` dice se il chiamante è il master.
 - `VillageResponse` — `GET /api/village/{publicId}`: `{publicId, isMaster, winner, settings}`. La
   chiave JSON è proprio `isMaster` (non `master`), perché il frontend la legge con quel nome.
-- `GameStatusResponse` — `GET /game/status/{publicId}`: `{publicId, master, round, phase, startedAt,
-  endedAt, winner, settings}`. `endedAt` e `winner` sono `null` finché la partita è in corso.
+- `GameStatusResponse` — `GET /game/status/{publicId}`: `{publicId, master, round, phase, subphase, startedAt,
+  endedAt, winner, settings}`; `subphase` è la sottofase (`GameSubPhase`), visibile anche agli anonimi. `endedAt` e `winner` sono `null` finché la partita è in corso.
 - `GamePlayerResponse` — un posto di `GET /game/players/{publicId}`: `{username, seat, role, dead,
   deathRound, deathPhase}`. `role` è `null` se il ruolo non è visibile a chi chiede (vedi
   `RoleVisibility` in `service/README.md`). `dead` non è un campo dell'entity: è calcolato da
