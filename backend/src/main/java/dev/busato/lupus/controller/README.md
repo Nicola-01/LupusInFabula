@@ -233,8 +233,9 @@ richieste HTTP senza avviare Tomcat; `jsonPath("$.detail")` legge un campo del J
 
 ## Stato della partita (sola lettura)
 
-Quattro `GET` sulla partita. Come `/api/village`, sono leggibili da qualunque utente loggato: a
-cambiare è la risposta, in base a chi chiede (vedi `service/README.md`).
+Quattro `GET` sulla partita. Sono **pubbliche**: anche senza login si può guardare una partita (vedi
+`security/README.md`, "Letture pubbliche"). A cambiare è la risposta, in base a chi chiede: senza
+login si è spettatori (vedi `service/README.md`).
 
 | Metodo e URL | Risposta | Errori |
 |---|---|---|

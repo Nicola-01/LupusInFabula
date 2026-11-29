@@ -15,6 +15,10 @@ The backend is being rewritten from scratch in `backend/` (Spring Boot 4.2, Java
 - The user is learning Spring: explain every choice (why, alternatives), in Italian.
 - **Every code implementation/modification goes through a subagent with `model: haiku`**: the main agent designs the change, gives the subagent a precise spec (files, contents, verification commands), reviews the result, then explains it to the user.
 - **Every package has a `README.md`** (and `dev/busato/lupus/README.md` explains beans in general). Keep them up to date: when you add/change a class, annotation or pattern, update the README of that package. When the user asks a question about something in a package (an annotation, a concept, a choice), answer it **and** add the explanation to that package's README (or the root one if it is general). New packages get their own README.
+- **Two chats: implementation and tests.** This chat implements; a separate Claude Code chat (opened in `backend/`, its brief is `backend/docs/test-campaign-prompt.md`) writes the tests, through Haiku subagents, and never touches `src/main` (bugs are only reported in `backend/docs/test-bugs.md`, `@Disabled("BUG: ...")`). After every implementation:
+  1. add a section to `backend/docs/expected-behavior.md` with the expected behaviour (rules, endpoints, inputs → expected outputs/status codes, edge cases), marked `da testare`;
+  2. wake the test chat (ListAgents → SendMessage to the peer session in `backend/`) and ask it to write the tests for that section with Haiku subagents, then mark it `testato`;
+  3. bugs it reports are fixed here, then the section is sent again.
 
 ## Commands
 

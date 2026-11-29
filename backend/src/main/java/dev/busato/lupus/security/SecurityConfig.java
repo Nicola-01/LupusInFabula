@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -83,6 +84,9 @@ public class SecurityConfig {
             .accessDeniedHandler((req, res, ex) -> resolver.resolveException(req, res, null, ex)))
         // same protected URLs as the old UserFilter; pages and static files stay public
         .authorizeHttpRequests(auth -> auth
+            // read-only views of a game are public (anyone can watch); first match wins, so this goes before the rule below
+            .requestMatchers(HttpMethod.GET, "/game/status/*", "/game/players/*", "/game/configuration/*", "/game/live")
+            .permitAll()
             .requestMatchers("/user/**", "/game/**", "/api/session", "/api/village/**")
             .authenticated()
             .anyRequest().permitAll())

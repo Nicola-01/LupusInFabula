@@ -407,6 +407,21 @@ Sembra strano, ma il risultato giusto è un **404** dal service (`GameNotFoundEx
 che direbbe "non sei il master" di una partita che non c'è. Il controllo di esistenza resta al service,
 che è l'unico a sapere cosa vuol dire "non trovata".
 
+## Letture pubbliche della partita: l'ordine dei matcher
+
+Le quattro `GET` di sola lettura sulla partita (`/game/status/{id}`, `/game/players/{id}`,
+`/game/configuration/{id}`, `/game/live`) sono **pubbliche**: chiunque può guardare una partita, anche
+senza account. Lo decide la regola `permitAll()` messa **prima** di quella `authenticated()` su
+`/game/**`. Il matcher è **per metodo**: la stessa URL con `POST` (`POST /game/status/{id}`, i comandi
+del master) resta protetta, perché non cade nella regola pubblica.
+
+**Il primo matcher che corrisponde vince.** Spring Security non sceglie la regola più specifica: scorre
+le regole nell'ordine in cui le abbiamo scritte e si ferma alla prima. Per questo la regola pubblica
+sta sopra quella generale `/game/**`: messa dopo, non avrebbe effetto.
+
+Chi guarda senza login è uno spettatore: `@AuthenticationPrincipal` vale `null` e la visibilità dei
+ruoli si calcola come per uno spettatore loggato (`RoleVisibility`). A partita finita tutti vedono tutti.
+
 ## Classi
 
 - `SecurityConfig` — `@Configuration @EnableWebSecurity @EnableMethodSecurity`: i bean `PasswordEncoder` (BCrypt),

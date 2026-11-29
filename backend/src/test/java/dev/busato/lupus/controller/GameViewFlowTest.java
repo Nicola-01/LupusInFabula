@@ -203,6 +203,25 @@ class GameViewFlowTest {
   }
 
   @Test
+  void players_anonymous_seesNoRolesWhileRunning_andAllAfterTheEnd() throws Exception {
+    mockMvc
+        .perform(get("/game/players/" + gameA))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(6)))
+        .andExpect(jsonPath("$[*].role", everyItem(nullValue())));
+
+    Game ended = gameRepository.findByPublicId(gameA).orElseThrow();
+    ended.setEndedAt(Instant.now());
+    ended.setWinner(WinFaction.FARMERS);
+    gameRepository.flush();
+
+    mockMvc
+        .perform(get("/game/players/" + gameA))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[*].role", everyItem(notNullValue())));
+  }
+
+  @Test
   void live_listsOpenGames_andDropsTheEndedOne() throws Exception {
     mockMvc
         .perform(get("/game/live").session(sessions.get("spectator")))

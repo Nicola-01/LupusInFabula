@@ -4,6 +4,13 @@ Per ognuna: cosa fa oggi il codice e cosa ho testato nel frattempo.
 
 Tutte risposte il 2026-11-29: decisioni nelle regole 31 e 52–55 di `docs/rules.md`; il punto 5 è il bug T4; B18, B20 e B21 restano fuori.
 
+## Sezione 1 di `expected-behavior.md` (lettura senza account)
+
+1. **POST anonimo senza token CSRF.** `POST /game/status/{id}` senza sessione e senza CSRF risponde
+   403, non 401: il filtro CSRF di Spring rifiuta la richiesta prima del controllo del login. Va
+   bene 403, o deve essere 401? Test: `AnonymousViewFlowTest.anonymousPostWithoutCsrfIs401`
+   (`@Disabled("QUESTION: ...")`).
+
 ## Cose fatte di notte, da sapere
 
 - Ho modificato `~/.claude/statusline.js` aggiungendo una riga che scrive il limite di utilizzo in

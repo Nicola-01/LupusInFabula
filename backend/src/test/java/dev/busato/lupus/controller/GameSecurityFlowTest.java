@@ -1,6 +1,7 @@
 package dev.busato.lupus.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -170,12 +171,34 @@ class GameSecurityFlowTest {
     return "{\"votes\": [" + String.join(", ", items) + "]}";
   }
 
+  /** The four read-only views are public: no session, and the game is still answered. */
+  @Test
+  void publicReadOnlyViewsAreOpenToAnonymous() throws Exception {
+    String game = create(MASTER, FIVE);
+
+    mockMvc.perform(get("/game/status/" + game)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.publicId").value(game));
+    mockMvc.perform(get("/game/players/" + game)).andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(5)));
+    mockMvc.perform(get("/game/configuration/" + game)).andExpect(status().isOk());
+    mockMvc.perform(get("/game/live")).andExpect(status().isOk());
+    mockMvc.perform(get("/game/status/nope")).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void anonymousCannotCommandOrPlayOrReadActions() throws Exception {
+    String game = create(MASTER, FIVE);
+
+    mockMvc
+        .perform(post("/game/status/" + game).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"command\": \"END_GAME\"}"))
+        .andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/game/actions/" + game)).andExpect(status().isUnauthorized());
+    assertThat(state(game).getEndedAt()).isNull();
+  }
+
   @Test
   void anonymousGets401() throws Exception {
-    mockMvc.perform(get("/game/status/x")).andExpect(status().isUnauthorized());
-    mockMvc.perform(get("/game/players/x")).andExpect(status().isUnauthorized());
-    mockMvc.perform(get("/game/configuration/x")).andExpect(status().isUnauthorized());
-    mockMvc.perform(get("/game/live")).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/game/list")).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/game/actions/x")).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/api/village/x")).andExpect(status().isUnauthorized());

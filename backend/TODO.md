@@ -54,6 +54,7 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 - [x] Visibilità dei ruoli (`RoleVisibility`): master tutto, giocatore il suo e i compagni (lupi, mason), spettatore niente, a fine partita tutto; morti nascosti
 - [x] In MASTER_FREE il master vede solo le sue cose
 - [x] `GET /game/live`: bacheca delle partite in corso (max 50)
+- [x] Lettura della partita senza account (status, players, configuration, live)
 - [x] DORKY diventato lupo (ora calcolato in `Table.inPack`, usato da `RoleVisibility`)
 
 ## 5. Logica di gioco

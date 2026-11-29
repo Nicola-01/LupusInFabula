@@ -19,7 +19,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read-only views of a game: what any logged user can ask about a game, roles filtered per viewer. */
+/** Read-only views of a game: anyone (also anonymous) can ask, roles filtered per viewer (null = spectator). */
 @Service
 @RequiredArgsConstructor
 public class GameViewService {
@@ -36,7 +36,7 @@ public class GameViewService {
     return gameMapper.mapToStatus(game(publicId));
   }
 
-  /** The seats in order; each role is shown only if {@link RoleVisibility#canSee} allows the viewer. */
+  /** The seats in order; each role is shown only if {@link RoleVisibility#canSee} allows the viewer (null = anonymous). */
   @Transactional(readOnly = true)
   public List<GamePlayerResponse> players(UUID viewerId, String publicId) {
     Game game = game(publicId);

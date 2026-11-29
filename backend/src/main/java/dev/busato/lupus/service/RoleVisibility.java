@@ -16,10 +16,12 @@ final class RoleVisibility {
 
   /**
    * Game over, or the master of a game that has one (not MASTER_FREE): sees every role. Uses the id
-   * because the master has no seat.
+   * because the master has no seat. A null viewer (anonymous) sees only what canSee gives: nothing.
    */
   static boolean seesAll(Game game, UUID viewerId) {
     if (game.getEndedAt() != null) return true;
+    // anonymous spectator: no id, so no master either
+    if (viewerId == null) return false;
     // in master-free the master is a normal player: his view comes from canSee
     return viewerId.equals(game.getMaster().getId())
         && !game.getSettings().contains(GameSetting.MASTER_FREE);

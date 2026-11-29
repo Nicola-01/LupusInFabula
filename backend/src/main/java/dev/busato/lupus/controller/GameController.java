@@ -82,10 +82,11 @@ public class GameController {
     return ResponseEntity.ok(gameCommandService.command(publicId, body));
   }
 
+  // public: an anonymous caller has no principal (null), so he is a spectator
   @GetMapping("/game/players/{publicId}")
   public ResponseEntity<List<GamePlayerResponse>> players(
       @AuthenticationPrincipal PlayerPrincipal me, @PathVariable String publicId) {
-    return ResponseEntity.ok(gameViewService.players(me.id(), publicId));
+    return ResponseEntity.ok(gameViewService.players(me == null ? null : me.id(), publicId));
   }
 
   @GetMapping("/game/configuration/{publicId}")
