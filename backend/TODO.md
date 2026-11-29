@@ -90,7 +90,9 @@ Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove im
 
 ## 8. Integrazione
 
-- [ ] `GET /config.js` (versione app per il frontend)
+- [ ] Versione dell'app nel bundle alla build (build-arg `APP_VERSION` dal branch `release/vX.Y.Z` → Vite `define`), niente `GET /config.js`: la versione mostrata è sempre quella della UI caricata. (FinanceWebApp usa `config.js` a runtime perché una sola immagine serve demo e prod; qui c'è una sola installazione.)
+- [ ] Aggiornamento automatico: la build scrive anche `version.json` (servito `no-cache`); il frontend lo rilegge quando la scheda torna visibile e a ogni cambio pagina; se la versione è diversa, il prossimo cambio pagina è un caricamento completo (UI nuova). Mai ricaricare in mezzo a un form o durante la partita senza un cambio pagina. Niente service worker.
+- [ ] `index.html` con `Cache-Control: no-cache`, asset di Vite (nomi con hash) con cache lunga `immutable`: senza, un browser può tenere la UI vecchia dopo una release
 - [ ] Servire il frontend buildato + fallback delle pagine React (oggi `PageController`, `ErrorPageConfig`)
 - [ ] Adattare il frontend al nuovo JSON
 - [ ] `Dockerfile` e `docker-compose.yml` della radice puntano a `backend/`
