@@ -4,6 +4,7 @@ import dev.busato.lupus.dto.ActionsResponse;
 import dev.busato.lupus.dto.ConfigurationResponse;
 import dev.busato.lupus.dto.CreateGameRequest;
 import dev.busato.lupus.dto.CreateGameResponse;
+import dev.busato.lupus.dto.GameCommandRequest;
 import dev.busato.lupus.dto.GamePlayerResponse;
 import dev.busato.lupus.dto.GameStatusResponse;
 import dev.busato.lupus.dto.GameSummaryResponse;
@@ -13,6 +14,7 @@ import dev.busato.lupus.dto.PlayResponse;
 import dev.busato.lupus.dto.SettingResponse;
 import dev.busato.lupus.dto.VillageResponse;
 import dev.busato.lupus.security.PlayerPrincipal;
+import dev.busato.lupus.service.GameCommandService;
 import dev.busato.lupus.service.GamePlayService;
 import dev.busato.lupus.service.GameService;
 import dev.busato.lupus.service.GameViewService;
@@ -40,6 +42,7 @@ public class GameController {
   private final GameService gameService;
   private final GameViewService gameViewService;
   private final GamePlayService gamePlayService;
+  private final GameCommandService gameCommandService;
 
   @GetMapping("/game/settings")
   public ResponseEntity<List<SettingResponse>> settings() {
@@ -69,6 +72,14 @@ public class GameController {
   @GetMapping("/game/status/{publicId}")
   public ResponseEntity<GameStatusResponse> status(@PathVariable String publicId) {
     return ResponseEntity.ok(gameViewService.status(publicId));
+  }
+
+  // master only: the same URL as the GET above, the POST sends a command (end, rewind, timer, skip the first vote)
+  @PostMapping("/game/status/{publicId}")
+  @PreAuthorize("@gameAccess.isMaster(#publicId, principal)")
+  public ResponseEntity<GameStatusResponse> command(
+      @PathVariable String publicId, @Valid @RequestBody GameCommandRequest body) {
+    return ResponseEntity.ok(gameCommandService.command(publicId, body));
   }
 
   @GetMapping("/game/players/{publicId}")

@@ -24,7 +24,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UuidGenerator;
 
-/** A player taking part in a game, with his role. */
+/** A player taking part in a game, with his role. The four death fields are all null (alive) or all set. */
 @Getter
 @Setter
 @Builder
@@ -40,7 +40,9 @@ import org.hibernate.annotations.UuidGenerator;
     indexes = @Index(columnList = "player_id"))
 @Check(
     constraints =
-        "(death_round IS NULL) = (death_phase IS NULL) AND (death_round IS NULL) = (died_at IS NULL)")
+        "(death_round IS NULL) = (death_phase IS NULL)"
+            + " AND (death_round IS NULL) = (died_at IS NULL)"
+            + " AND (death_round IS NULL) = (death_subphase IS NULL)")
 public class GamePlayer {
 
   @Id
@@ -72,6 +74,11 @@ public class GamePlayer {
   /** Phase of death; {@code null} = alive. */
   @Enumerated(EnumType.STRING)
   private GamePhase deathPhase;
+
+  /** Subphase of death (NIGHT, the vote, a ballot or EXTRA); {@code null} = alive. */
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20)
+  private GameSubPhase deathSubphase;
 
   /** Moment of death; {@code null} = alive. */
   private Instant diedAt;

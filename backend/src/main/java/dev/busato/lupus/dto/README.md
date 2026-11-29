@@ -201,6 +201,15 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
 - `DeckResponse` — `id`, `name`, `players`, `roles`. Stessa forma di `DeckRequest` più l'`id`: il
   frontend può rimandare la risposta in `PUT` senza trasformarla.
 
+## Timer e comandi del master
+
+`CreateGameRequest.timerMinutes` è opzionale: `@Min(1) @Max(30)`, `null` = nessun timer. `GameStatusResponse`
+ha due campi in più, `timerMinutes` e `deadline` (`null` se non c'è timer o se non ne parte uno).
+
+`GameCommandRequest` è il body di `POST /game/status/{publicId}`: `command` (obbligatorio) e `minutes`,
+usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche quando `minutes` manca
+(`null` passa la validazione e il 400 arriva dal service).
+
 ## Classi
 
 - `RoleResponse` — un ruolo (`name` è la costante dell'enum, es. `"WOLF"`; `type`, `withWhoWins`, `maxNumber`, `description`).

@@ -323,6 +323,15 @@ La risposta è un `ActionsResponse` (`round`, `phase`, `subphase`, `actions`). U
 `actions: []` invece del 409 della `POST`. È la lettura che il frontend fa prima di mostrare i bottoni
 al master: non deve conoscere le regole, le legge dal motore.
 
+## `POST /game/status/{publicId}` (solo master)
+
+Stesso URL del `GET` dello stato, con il metodo `POST`: la lettura è di tutti, il comando solo del master
+(`@PreAuthorize("@gameAccess.isMaster(...)")`). Body `{"command": "TIMER_EXTEND", "minutes": 3}` (`minutes`
+solo per `TIMER_EXTEND`, 1-10). Risposta 200 con il nuovo `GameStatusResponse`. Errori: 400 comando non
+valido nello stato attuale (il `detail` dice perché), 404 partita inesistente, 409 partita finita (salvo i
+`PREVIOUS_*`), 403 se chi chiama non è il master. Il `GET` dello stato sta sotto `/game/**`, quindi richiede
+il login come le altre letture di partita.
+
 ## Classi
 
 - `DeckController` — mazzi salvati: lista, creazione, modifica e cancellazione dei propri, lista

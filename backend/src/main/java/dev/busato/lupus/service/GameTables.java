@@ -1,11 +1,15 @@
 package dev.busato.lupus.service;
 
 import dev.busato.lupus.engine.PastAction;
+import dev.busato.lupus.exceptions.GameNotFoundException;
+import dev.busato.lupus.exceptions.InvalidActionException;
 import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
 import dev.busato.lupus.model.GamePlayer;
+import dev.busato.lupus.model.GameSetting;
+import dev.busato.lupus.repository.GameRepository;
 import java.util.Collection;
 import java.util.List;
 
@@ -16,6 +20,15 @@ import java.util.List;
 final class GameTables {
 
   private GameTables() {}
+
+  /** The game, if the master can act on it now: 404 if missing, 400 in a master-free game. */
+  static Game playable(GameRepository gameRepository, String publicId) {
+    Game game = gameRepository.findByPublicId(publicId).orElseThrow(() -> new GameNotFoundException(publicId));
+    if (game.getSettings().contains(GameSetting.MASTER_FREE)) {
+      throw new InvalidActionException("In a master-free game the players send their own actions");
+    }
+    return game;
+  }
 
   /** The table now: the deaths written on the seats are already visible, the log is in insertion order. */
   static Table of(Game game, Collection<GamePlayer> seats, List<GameAction> log) {

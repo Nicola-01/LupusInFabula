@@ -404,13 +404,33 @@ a un ballottaggio, o già alla fase dopo il rogo. Per questo `Game` ha un campo 
   dopo un sorteggio (`BALLOT_2`) il votato non si può ricalcolare: il sorteggio dipende dal `Random`.
   I candidati del ballottaggio invece **non** si salvano: si ricalcolano dal voto, che è deterministico.
 
+## Timer e sottofase di morte
+
+`Game.timerMinutes` è la durata scelta dal master alla creazione (1-30 minuti, `null` = nessun timer).
+`Game.deadline` è quando scade la sottofase in corso (`null` = nessun timer attivo). Sono due campi
+distinti perché la durata non cambia mai, mentre la scadenza si sposta a ogni sottofase e a ogni
+proroga. Il backend non fa scadere nulla da solo: vedi `service/README.md`, "Timer".
+
+`GamePlayer.deathSubphase` dice in quale sottofase è morto un posto. `deathRound` e `deathPhase`
+non bastano: di giorno ci sono VOTE, BALLOT_1, BALLOT_2 ed EXTRA, e per riavvolgere la partita
+serve sapere esattamente dove è successa la morte. I quattro campi di morte (`deathRound`,
+`deathPhase`, `deathSubphase`, `diedAt`) vanno insieme: il `@Check` di `GamePlayer` vuole o tutti
+`null` (vivo) o tutti pieni.
+
+`ddl-auto=update` aggiunge la colonna ma **non riscrive i `CHECK`**: sul DB di sviluppo il vincolo è
+stato sostituito a mano, altrimenti non farebbe rispettare il quarto campo.
+
+`GameCommand` è l'enum dei comandi del master (`END_GAME`, `PREVIOUS_PHASE`, `PREVIOUS_SUBPHASE`,
+`SKIP_DAY`, `TIMER_EXTEND`, `TIMER_EXPIRE`). Non è salvato: arriva nel body di `POST /game/status`.
+
 ## Classi
 
 Entity (tabelle), tutte con `id` UUID v7:
 - `Player` — utente registrato (`username`, `email`, `passwordHash`, `deletedAt` per la cancellazione logica; `email` è `null` solo se l'account è cancellato).
 - `Friendship` — "segue" unidirezionale tra due `Player`.
 - `Game` — partita: `publicId` (per gli URL), `master`, `round`, `phase`, `subphase` (passo corrente, sopra), `eliminatedSeat` (votato, sopra), `winner`, `settings`, `deck` (carte scelte dal master, vedi sopra), `players` (con `@BatchSize`, vedi sopra).
-- `GamePlayer` — un giocatore in una partita: `role`, `seat` (posto al tavolo), morte (`deathRound`, `deathPhase`, `diedAt`).
+- `GamePlayer` — un giocatore in una partita: `role`, `seat` (posto al tavolo), morte (`deathRound`, `deathPhase`, `deathSubphase`, `diedAt`).
+- `GameCommand` — i comandi del master fuori dalle sottofasi di gioco (vedi `service/README.md`).
 - `GameAction` — riga del log: chi (`actor`) ha fatto cosa (`type`) a chi (`target`), in quale round e fase.
 - `Deck` — mazzo salvato di un utente: `owner`, `name` (unico per proprietario), `players`, `roles` (jsonb), `createdAt` (vedi sopra).
 

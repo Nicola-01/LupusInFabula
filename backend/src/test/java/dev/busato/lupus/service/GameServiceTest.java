@@ -75,7 +75,7 @@ class GameServiceTest {
   }
 
   private static CreateGameRequest request(Set<GameSetting> settings, Map<Role, Integer> roles, String... usernames) {
-    return new CreateGameRequest(List.of(usernames), roles, settings);
+    return new CreateGameRequest(List.of(usernames), roles, settings, null);
   }
 
   /** Six players, not the master: WOLF 2, SEER 1, FARMER 3 is a valid deck for them. */

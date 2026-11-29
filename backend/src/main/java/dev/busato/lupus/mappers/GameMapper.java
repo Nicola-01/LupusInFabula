@@ -43,7 +43,9 @@ public class GameMapper {
         game.getStartedAt(),
         game.getEndedAt(),
         game.getWinner(),
-        copySettings(game));
+        copySettings(game),
+        game.getTimerMinutes(),
+        game.getDeadline());
   }
 
   /** {@code role} stays null when {@code showRole} is false. */

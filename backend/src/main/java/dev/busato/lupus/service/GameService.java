@@ -73,7 +73,7 @@ public class GameService {
     List<Player> seated = seatPlayers(master, request.players(), masterFree);
     List<Role> hand = deal(cards(request.roles()), seated.size(), larger);
 
-    Game game = saveGame(master, settings, request.roles(), seated, hand);
+    Game game = saveGame(master, settings, request.timerMinutes(), request.roles(), seated, hand);
     log.info("Game created: {} by {}", game.getPublicId(), master.getUsername());
     return new CreateGameResponse(game.getPublicId());
   }
@@ -152,21 +152,24 @@ public class GameService {
     }
   }
 
-  /** Saves the game (free public id, non-zero deck) and one GamePlayer per seat. */
+  /** Saves the game (free public id, non-zero deck, timer of the first night) and one GamePlayer per seat. */
   private Game saveGame(
       Player master,
       Set<GameSetting> settings,
+      Integer timerMinutes,
       Map<Role, Integer> roles,
       List<Player> seated,
       List<Role> hand) {
-    Game game =
-        gameRepository.save(
-            Game.builder()
-                .publicId(freePublicId())
-                .master(master)
-                .settings(settings)
-                .deck(nonZeroDeck(roles))
-                .build());
+    Game built =
+        Game.builder()
+            .publicId(freePublicId())
+            .master(master)
+            .settings(settings)
+            .deck(nonZeroDeck(roles))
+            .timerMinutes(timerMinutes)
+            .build();
+    GameTimer.restart(built); // the first subphase is the night of round 1
+    Game game = gameRepository.save(built);
     gamePlayerRepository.saveAll(seatsOf(game, seated, hand));
     return game;
   }

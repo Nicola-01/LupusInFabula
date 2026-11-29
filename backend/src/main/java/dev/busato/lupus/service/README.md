@@ -469,6 +469,59 @@ saltare il controllo dei cambiamenti e il database può trattarla come sola lett
 dà una lista vuota invece del 409, perché la domanda "cosa posso mandare?" ha una risposta valida
 anche quando la risposta è "niente".
 
+## Timer: `GameTimer` (il backend non fa scadere niente)
+
+`Game.deadline` è quando scade la sottofase in corso; `null` = nessun timer. Il backend **non fa
+scadere nulla da solo**: non c'è un job che guarda l'orologio. Il frontend del master fa il conto alla
+rovescia e, a tempo scaduto, manda lui il comando (`TIMER_EXPIRE`, o un `PREVIOUS_*`). Perché: un timer
+lato server obbligherebbe a decidere cosa succede a scadenza (la notte passa? il voto va a caso?), e nelle
+partite con master quella scelta spetta al master. Il backend tiene solo la scadenza.
+
+`GameTimer` (package-private, solo `static`) ha tre metodi:
+- `restart`: nuova sottofase → scadenza = ora + `timerMinutes`. Niente timer se la partita non ne ha, è
+  finita, o siamo in `EXTRA` (il dopo-rogo non ha tempo).
+- `extend`: aggiunge minuti alla scadenza se è ancora nel futuro, altrimenti parte da adesso. Così la
+  proroga funziona anche dopo la scadenza.
+- `expire`: scadenza = adesso.
+
+`GamePlayService.play` riavvia il timer solo se cambiano round o sottofase, o se la partita finisce: una
+peste durante il voto non lo riavvia. Il WebSocket (step 6) manderà un aggiornamento solo quando la
+scadenza cambia, non a ogni secondo: il conto alla rovescia è locale al frontend.
+
+## Comandi del master: `GameCommandService`
+
+`POST /game/status/{publicId}` (solo master) esegue un comando fuori dai passi di gioco. Ogni comando
+riuscito pubblica un `GameUpdatedEvent`. Su una partita **finita** si accettano solo i due
+`PREVIOUS_*`, che la riaprono: gli altri comandi danno 409.
+
+- `END_GAME`: pareggio (`DRAW`), subito, qualunque sia la sottofase.
+- `SKIP_DAY`: solo nel giorno del round 1, nel voto, e solo se in quel voto non è ancora registrato
+  nulla. Va al round 2, notte.
+- `TIMER_EXTEND` (minuti obbligatori, 400 senza timer), `TIMER_EXPIRE` (400 senza timer).
+
+### Riavvolgere: il "punto" e la regola
+
+Un **punto** è una coppia (round, sottofase). I punti si ordinano per round e poi per sottofase
+(NIGHT < VOTE < BALLOT_1 < BALLOT_2 < EXTRA), quindi la notte di un round viene prima del suo giorno.
+Un punto "ha qualcosa" se c'è un'azione con quel round e quella sottofase, o un posto morto in quel punto.
+
+- `PREVIOUS_SUBPHASE`: il bersaglio è l'ultimo punto, non dopo quello attuale, che ha qualcosa, **EXTRA
+  escluso**. Se nella sottofase attuale è già successo qualcosa, la si rifà; altrimenti si torna a quella
+  prima.
+- `PREVIOUS_PHASE`: la stessa regola, sulle fasi. Il bersaglio è l'inizio della fase trovata: (round,
+  NIGHT) o (round, VOTE).
+- Nessun bersaglio: 400 "Nothing to undo".
+
+Perché EXTRA non è mai un bersaglio: il votato dell'EXTRA può venire dal sorteggio del secondo
+ballottaggio (`Random`), e non si può rigiocare allo stesso modo. Si rifà quindi il voto. Perché "ha
+qualcosa" e non "è la sottofase precedente": una sottofase senza azioni e senza morti non ha lasciato
+niente da annullare, e il punto giusto è l'ultimo in cui la partita ha davvero fatto un passo.
+
+Il rewind applica quattro cose: cancella le azioni dal bersaglio in poi (`GameActionRepository.deleteFrom`),
+azzera le morti dal bersaglio in poi, rimette round, fase e sottofase, e riapre la partita (`endedAt` e
+`winner` a `null`) prima di riavviare il timer. I candidati del ballottaggio non si salvano: si
+ricalcolano dai voti rimasti, come già fa `GamePlayService`.
+
 ## Classi
 
 - `GamePlayService` — `POST /game/actions/{publicId}` e `GET` (le opzioni): carica la partita, chiama il
@@ -493,3 +546,6 @@ anche quando la risposta è "niente".
   partita. Solo metodi `static`, niente bean: non ha dipendenze.
 - `GameViewService` — letture della partita: stato, posti (con i ruoli visibili a chi chiama),
   configurazione, bacheca delle partite in corso. Separato da `GameService`, che le crea.
+- `GameTimer` — la scadenza della sottofase (`restart`, `extend`, `expire`). Non fa scadere nulla.
+- `GameCommandService` — i comandi del master (`POST /game/status/{publicId}`) e il rewind a un punto.
+- `GameTables.playable` — controllo condiviso dai passi di gioco e dai comandi: 404 se manca, 400 in partita senza master.

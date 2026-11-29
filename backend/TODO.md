@@ -68,9 +68,10 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 - [x] Secondo blocco di ruoli (berserker, esploratore, cucciolo, dorky, kamikaze con le visite, giuda)
 - [x] Peste di giorno: unzione a catena, morte in qualunque sottofase
 - [x] Impostazioni `DORKY_SEEN_AS_WOLF`, `WOLVES_KNOW_DORKY`
-- [ ] 5b: comandi del master (fine partita, round precedente) e timer
+- [x] 5b: comandi del master (fine partita, round precedente, salta giorno) e timer
 - [ ] 5c: `MASTER_FREE`
 - [ ] 5d: `ILLUSIONIST_BLOCK` lato giocatore, eventi
+- [ ] Lupo che attacca obbligatorio solo se in partita c'e' un ruolo che dipende da chi attacca (illusionista, kamikaze, ...); altrimenti l'attacco e' del branco e nel log l'attore e' "wolfpack"
 - [ ] Molti test unitari: è la parte con più regole
 - [x] Pubblicare un evento a ogni cambio di stato (azione, fase, fine partita), così lo step 6 (WebSocket) lo ascolta senza toccare la logica
 

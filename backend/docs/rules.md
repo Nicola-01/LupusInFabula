@@ -600,7 +600,7 @@ Regole:
 - **1. Minimo giocatori:** 5 giocatori piu' il master (il PDF, p. 3, conta il master nei cinque; il vecchio codice contava 5 esclusi il master, `GCRR:129`). In MASTER_FREE il master e' uno dei 5.
 - **2. Hobbit:** immune al branco quando ci sono piu' lupi vivi, anche a esploratore e berserker (il vecchio codice lo uccide: `GAPRR:914-923`, `1083-1099`). Con un solo lupo vivo puo' essere sbranato, ma il cavaliere lo protegge (regola 7).
 - **3. Kamikaze:** se muore di notte, per qualunque causa, esplode e uccide **tutti quelli che quella notte sono andati a casa sua** (vedi "visita" in `new-roles.md`): l'attaccante del branco, il cavaliere che lo proteggeva, l'untore, il veggente, lo sceriffo (anche se e' lui ad averlo ucciso), ... Conta anche chi e' stato bloccato dall'illusionista: e' uscito, solo il suo potere non ha avuto effetto Il vecchio codice uccideva solo l'attaccante (`GAPRR:1043-1067`). Si disinnesca solo con il nuovo ruolo "lupo artificiere" (`new-roles.md`); finche' quel ruolo non c'e', nessun disinnesco.
-- **4. Timer:** impostazione della partita con durata regolabile. Riparte da capo a ogni sottofase (NIGHT, VOTE, BALLOT_1, BALLOT_2). Il master puo' prorogarlo (+3 min) o farlo scadere. Vale anche con il master. Sostituisce i "3 minuti di discussione" del PDF (p. 3, sezione 9, M4).
+- **4. Timer:** impostazione della partita con durata regolabile, 1-30 minuti alla creazione, `null` = nessun timer. Riparte da capo a ogni sottofase (NIGHT, VOTE, BALLOT_1, BALLOT_2), non in EXTRA. Il master puo' prorogarlo di 1-10 minuti, anche dopo la scadenza (la proroga parte da adesso), o farlo scadere. Vale anche con il master. In una partita con master il backend non fa scadere nulla: tiene solo la scadenza e il frontend fa il conto alla rovescia. Sostituisce i "3 minuti di discussione" del PDF (p. 3, sezione 9, M4).
 - **5. Ordine dei voti:** nessun controllo (il vecchio codice controlla l'ordine alfabetico, `GAPRR:590-623`); ogni voto si salva quando arriva.
 - **6. Carpentiere:** automatico, come nel vecchio codice (`GAPRR:530-541`).
 - **7. Cavaliere:** protegge anche l'hobbit.
@@ -628,11 +628,32 @@ Regole:
 - **28. Dorky che indica un lupo:** entra nel branco anche se la mossa e' bloccata dall'illusionista. Indicare un berserker, un esploratore o un cucciolo conta allo stesso modo.
 - **29. Esplosione del kamikaze:** se il kamikaze muore di notte, uccide anche i visitatori della notte (attaccante, cavaliere, illusionista che lo ha bloccato), anche se protetto. Un solo livello.
 - **30. Dorky senza lupi:** entra nel branco se non ci sono lupi vivi contando il cucciolo (come la regola 19).
-- **31. Cucciolo fuori dal branco:** resta fuori se il dorky e' entrato nel branco (il cucciolo entra solo se non c'e' nessun altro membro vivo, dorky compreso).
+- **31. Cucciolo e branco:** il cucciolo e' sempre nel branco (il branco e' l'insieme dei lupi che si conoscono tra loro, regola 40), ma attacca solo quando non c'e' nessun altro membro vivo, dorky entrato compreso (e non la prima notte da solo, regola 18).
 - **32. Veggente e cucciolo:** il cucciolo e' lupo solo quando e' nel branco e puo' attaccare (regola 18); la prima notte da solo e' "buono".
 - **33. Veggente e dorky:** il dorky e' lupo se e' nel branco; fuori dal branco e' lupo solo con l'impostazione `DORKY_SEEN_AS_WOLF`.
 - **34. Vittoria e cucciolo fuori dal branco:** il cucciolo vivo conta per i lupi anche se fuori dal branco (sa di essere un lupo).
 - **35. Impostazione `WOLVES_KNOW_DORKY` (in un verso solo):** con l'impostazione, chi e' lupo-aware (nel branco o cucciolo) vede il ruolo del dorky anche se questi e' fuori dal branco. Il dorky invece non vede i lupi finche' non entra: il verso e' uno solo.
+- **36. Fine partita (`END_GAME`):** pareggio (`DRAW`), subito, in qualunque sottofase. Ferma il timer.
+- **37. Salta giorno (`SKIP_DAY`):** solo nel giorno del round 1 e solo prima di ogni voto: se in quel voto non e' registrato nulla (ne' voto, ne' morte). Va al round 2, notte (sezione 8.3).
+- **38. Riavvolgere (`PREVIOUS_PHASE`, `PREVIOUS_SUBPHASE`):** il bersaglio e' l'ultimo punto (round, sottofase) non dopo quello attuale che ha qualcosa registrato (un'azione o una morte). EXTRA non e' mai un bersaglio: il votato puo' venire dal sorteggio di BALLOT_2, che non si rigioca, quindi si rifa' il voto. `PREVIOUS_PHASE` va all'inizio della fase trovata (notte o voto). Senza bersaglio: 400. Cancella le azioni e le morti dal bersaglio in poi, e riapre anche una partita finita (vincitore e fine tolti).
+
+- **39. Cavaliere, ripetizione:** conta solo la notte precedente, bloccata o no. Protezione su X la notte N (anche bloccata) = X vietato la notte N+1. X, poi Y (anche bloccata), poi X: ammesso.
+- **40. Branco e hobbit:** il branco e' l'insieme dei lupi che si vedono a vicenda (lupo, berserker, esploratore, dorky entrato, e il **cucciolo sempre**, anche quando non puo' attaccare). L'hobbit puo' essere ucciso (branco, esplorazione, furia) solo se il branco vivo a inizio notte ha **un solo** membro. Es.: lupo + cucciolo vivi = 2, hobbit immune.
+- **41. Kamikaze protetto:** contro il `MAUL` il cavaliere lo salva e non esplode nulla. Contro `EXPLORE` o `RAGE` muore anche se protetto, ed esplode: muoiono tutti i visitatori della notte, anche quelli protetti dal cavaliere (es. il veggente protetto che lo ha sondato muore).
+- **42. Furia su un bersaglio immune** (criceto, hobbit con branco > 1): il bersaglio non muore, il berserker muore lo stesso (se non bloccato).
+- **43. Blocco del branco:** il blocco dell'illusionista ferma l'attacco solo se colpisce il lupo che attacca; bloccare un altro lupo del branco non ha effetto (e quel lupo non visita nessuno).
+- **44. Medium su cucciolo e dorky morti:** li vede sempre lupi.
+- **45. Dorky che indica un lupo:** e' nel branco da subito, gia' per il controllo della vittoria di quel mattino.
+- **46. Cucciolo unico lupo dall'inizio** (mazzo senza altri lupi): la prima notte non sbrana, dalla seconda si' (regola 18).
+- **47. Unzione dell'untore morto:** l'untore ucciso nella stessa notte ha unto lo stesso; la catena di peste del giorno continua anche se l'untore e' morto.
+- **48. Candidato morto di peste dopo il voto:** esce dai candidati senza ricalcolo (A 3, B 2, C 1, D 1: candidati A e B; se B muore, A va al rogo da solo).
+- **49. Medium obbligato:** se c'e' almeno un morto (e non e' la prima notte) il medium guarda per forza.
+- **50. Visibilita' dei morti:** un giocatore morto vede solo quello che vedrebbe da vivo.
+- **51. Morte per peste istantanea:** la morte per unzione avviene subito, in qualunque sottofase del giorno (VOTE, BALLOT_1, BALLOT_2, EXTRA), e la vittoria si controlla subito dopo: se scatta, la partita finisce li'. Es.: un solo lupo, unto, siamo in VOTE: dice si', muore, vincono i villici, senza finire il voto. Allo stesso modo il rogo controlla la vittoria appena avviene: il giullare giustiziato vince subito, e una peste successiva non c'e' piu'.
+- **52. Master fuori dal tavolo:** senza MASTER_FREE il master non e' un giocatore (e' solo il master della partita): se compare nella lista dei giocatori la creazione e' rifiutata.
+- **53. Bloccato senza azione:** chi e' bloccato dall'illusionista viene avvisato al mattino anche se non aveva azioni (senza `ILLUSIONIST_BLOCK`).
+- **54. Vendetta di Sam facoltativa:** per non vendicarsi non si manda l'azione; un `REVENGE` senza bersaglio e' un errore.
+- **55. `LARGER_ROLE_NUMBER`:** richiede piu' carte che giocatori (carte > giocatori); con carte = giocatori la creazione e' rifiutata.
 
 **MASTER_FREE**
 - **A.** Le risposte di veggente, medium e dorky le da' l'app, in privato, **al mattino** (alla risoluzione della notte), cosi' il blocco dell'illusionista e' gia' noto.

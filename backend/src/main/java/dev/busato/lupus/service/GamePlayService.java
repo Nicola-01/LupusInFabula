@@ -19,14 +19,12 @@ import dev.busato.lupus.engine.VictoryChecker;
 import dev.busato.lupus.engine.Vote;
 import dev.busato.lupus.engine.VoteOutcome;
 import dev.busato.lupus.exceptions.GameEndedException;
-import dev.busato.lupus.exceptions.GameNotFoundException;
 import dev.busato.lupus.exceptions.InvalidActionException;
 import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
 import dev.busato.lupus.model.GamePhase;
 import dev.busato.lupus.model.GamePlayer;
-import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.GameSubPhase;
 import dev.busato.lupus.model.WinFaction;
 import dev.busato.lupus.repository.GameActionRepository;
@@ -65,10 +63,11 @@ public class GamePlayService {
   /** Plays the current subphase of the game with the actions or votes of the request. */
   @Transactional
   public PlayResponse play(String publicId, PlayRequest request) {
-    Game game = playable(publicId);
+    Game game = GameTables.playable(gameRepository, publicId);
     if (game.getEndedAt() != null) throw new GameEndedException();
 
     GameSubPhase before = game.getSubphase();
+    int round = game.getRound();
     Board board = board(game);
     PlayResponse response =
         switch (before) {
@@ -76,10 +75,18 @@ public class GamePlayService {
           case VOTE, BALLOT_1, BALLOT_2 -> day(board, before, request);
           case EXTRA -> extra(board, actions(board, request.actions()));
         };
+    restartTimerIfMoved(game, round, before);
     // nobody listens yet: the WebSocket of the live game will
     events.publishEvent(new GameUpdatedEvent(publicId));
     log.info("Game {}: {} -> {}", publicId, before, game.getSubphase());
     return response;
+  }
+
+  /** A new subphase (or the end of the game) gets a new timer; a plague in the same subphase does not. */
+  private static void restartTimerIfMoved(Game game, int round, GameSubPhase before) {
+    if (game.getRound() != round || game.getSubphase() != before || game.getEndedAt() != null) {
+      GameTimer.restart(game);
+    }
   }
 
   /**
@@ -88,7 +95,7 @@ public class GamePlayService {
    */
   @Transactional(readOnly = true)
   public ActionsResponse options(String publicId) {
-    Game game = playable(publicId);
+    Game game = GameTables.playable(gameRepository, publicId);
     if (game.getEndedAt() != null) {
       return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of());
     }
@@ -100,15 +107,6 @@ public class GamePlayService {
             .map(o -> new ActionOptionResponse(o.type(), names(b, o.actors()), names(b, o.targets()), o.required()))
             .toList();
     return new ActionsResponse(game.getRound(), game.getPhase(), subphase, options);
-  }
-
-  /** The game, if the master can play it now: 404 if missing, 400 in a master-free game. */
-  private Game playable(String publicId) {
-    Game game = gameRepository.findByPublicId(publicId).orElseThrow(() -> new GameNotFoundException(publicId));
-    if (game.getSettings().contains(GameSetting.MASTER_FREE)) {
-      throw new InvalidActionException("In a master-free game the players send their own actions");
-    }
-    return game;
   }
 
   /**
@@ -135,7 +133,7 @@ public class GamePlayService {
     for (Action a : actions) {
       save(b, GamePhase.DAY, step, a.type(), a.actor(), a.target(), false);
     }
-    kill(b, deaths, GamePhase.DAY);
+    kill(b, deaths, GamePhase.DAY, step);
 
     Optional<WinFaction> winner = VictoryChecker.check(b.table(), null);
     if (winner.isPresent()) {
@@ -168,7 +166,7 @@ public class GamePlayService {
   private PlayResponse night(Board b, List<Action> actions) {
     NightResult result = NightResolver.resolve(b.table(), actions);
     saveNight(b, result);
-    kill(b, result.deaths(), GamePhase.NIGHT);
+    kill(b, result.deaths(), GamePhase.NIGHT, GameSubPhase.NIGHT);
     endNight(b);
     return respond(
         b, names(b, result.deaths()), null, List.of(), insightsOf(b, result), names(b, result.toldBlocked()));
@@ -224,7 +222,7 @@ public class GamePlayService {
     int eliminated = b.game().getEliminatedSeat();
     ExtraOutcome outcome = DayResolver.extra(b.table(), eliminated, actions);
     saveExtra(b, outcome, actions);
-    kill(b, outcome.deaths(), GamePhase.DAY);
+    kill(b, outcome.deaths(), GamePhase.DAY, GameSubPhase.EXTRA);
     endAfterExtra(b, eliminated, outcome);
     return respond(b, names(b, outcome.deaths()), eliminated, List.of(), List.of(), List.of());
   }
@@ -355,13 +353,14 @@ public class GamePlayService {
             .build());
   }
 
-  /** Writes the deaths on the seats (the three death fields go together: see the @Check on GamePlayer). */
-  private static void kill(Board b, Collection<Integer> seats, GamePhase phase) {
+  /** Writes the deaths on the seats (the four death fields go together: see the @Check on GamePlayer). */
+  private static void kill(Board b, Collection<Integer> seats, GamePhase phase, GameSubPhase subphase) {
     Instant now = Instant.now();
     for (int seat : seats) {
       GamePlayer gp = b.bySeat().get(seat);
       gp.setDeathRound(b.game().getRound());
       gp.setDeathPhase(phase);
+      gp.setDeathSubphase(subphase);
       gp.setDiedAt(now);
     }
   }

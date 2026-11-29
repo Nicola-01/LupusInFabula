@@ -175,6 +175,18 @@ memoria, avvisando con `HHH90003004` ("firstResult/maxResults specified with col
 applying in memory"). Per questo le collezioni non si caricano in questa query ma dopo, con
 `@BatchSize` (vedi `model/README.md`).
 
+## Cancellare la cronologia da un punto: `deleteFrom`
+
+`@Modifying` dice a Spring che la query JPQL `DELETE` scrive e non legge: il metodo torna `void` e non
+carica nessuna riga, la cancellazione è una sola istruzione SQL. Serve al rewind (vedi
+`service/README.md`, "Comandi del master"). Non c'è `clearAutomatically`: staccherebbe dal contesto anche
+la partita, e le modifiche fatte dopo andrebbero perse.
+
+Perché `a.subphase IN :subphases` e non `a.subphase >= :from`: le sottofasi sono salvate come testo
+(`@Enumerated(STRING)`). In JPQL `>=` confronta le stringhe in ordine alfabetico, e "BALLOT_1" < "EXTRA" <
+"NIGHT" < "VOTE" non è l'ordine di gioco. La lista delle sottofasi da cancellare si calcola in Java, con
+l'ordine dell'enum, e la query riceve solo un `IN`.
+
 ## Classi
 
 - `PlayerRepository` — tabella `player`, chiave `UUID id`.
