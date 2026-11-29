@@ -37,7 +37,15 @@ public final class NightResolver {
 
   /** Validates the whole night (master mode: all actions in one request), then applies it. */
   public static NightResult resolve(Table table, List<Action> actions) {
-    validate(table, actions);
+    return resolve(table, actions, true);
+  }
+
+  /**
+   * complete = every expected action was sent. False = the timer expired (MASTER_FREE): missing actions
+   * count as nothing, so a missing seer or a pack that did not attack is valid.
+   */
+  public static NightResult resolve(Table table, List<Action> actions, boolean complete) {
+    validate(table, actions, complete);
     NightState state = new NightState();
     List<ResolvedAction> resolved = applyInOrder(table, actions, state);
     berserkerDeath(resolved, state);
@@ -47,19 +55,22 @@ public final class NightResolver {
   }
 
   /** Checks the whole night before anything is applied, so a bad request changes nothing. */
-  private static void validate(Table table, List<Action> actions) {
+  private static void validate(Table table, List<Action> actions, boolean complete) {
     Map<Integer, List<Action>> bySeat = new HashMap<>();
     for (Action action : actions) {
       checkAction(table, action);
       bySeat.computeIfAbsent(action.actor(), s -> new ArrayList<>()).add(action);
     }
     checkOneActionPerSeat(table, bySeat);
-    checkPackAttack(table, actions);
-    checkRequiredActions(table, bySeat);
+    checkAtMostOneAttack(actions);
+    if (complete) {
+      checkPackSentAttack(table, actions);
+      checkRequiredActions(table, bySeat);
+    }
   }
 
-  /** One action: the actor is alive, the role may send it tonight, and the target (if any) is allowed. */
-  private static void checkAction(Table table, Action action) {
+  /** One action: the actor is alive, the role may send it tonight, and the target (if any) is allowed. Public for MASTER_FREE, which checks each confirmation alone. */
+  public static void checkAction(Table table, Action action) {
     Seat actor = checkActor(table, action.actor());
     RoleBehavior behavior = Roles.of(actor.role());
     if (!behavior.nightActions(table, actor).contains(action.type())) {
@@ -110,23 +121,33 @@ public final class NightResolver {
     }
   }
 
-  /** If an alive pack member can attack, the pack sends exactly one attack: a maul, an explore or two rages. */
-  private static void checkPackAttack(Table table, List<Action> actions) {
-    boolean packCanAttack =
-        table.alive().stream()
-            .filter(table::inPack)
-            .anyMatch(s -> Roles.of(s.role()).nightActions(table, s).stream().anyMatch(PACK_ATTACKS::contains));
-    if (!packCanAttack) return;
+  /** The pack sends no attack, or exactly one: a maul, an explore or two rages (never a mix). */
+  public static void checkAtMostOneAttack(List<Action> actions) {
     long mauls = count(actions, ActionType.MAUL);
     long explores = count(actions, ActionType.EXPLORE);
     long rages = count(actions, ActionType.RAGE);
+    boolean none = mauls == 0 && explores == 0 && rages == 0;
     boolean oneAttack =
         (mauls == 1 && explores == 0 && rages == 0)
             || (mauls == 0 && explores == 1 && rages == 0)
             || (mauls == 0 && explores == 0 && rages == 2);
-    if (!oneAttack) {
-      throw new InvalidActionException("The pack must send exactly one attack: one maul, one explore or two rages");
+    if (!none && !oneAttack) {
+      throw new InvalidActionException("The pack can send only one attack: one maul, one explore or two rages");
     }
+  }
+
+  /** If an alive pack member can attack, the complete night must include the pack's attack. */
+  private static void checkPackSentAttack(Table table, List<Action> actions) {
+    if (packMayAttack(table) && actions.stream().noneMatch(a -> PACK_ATTACKS.contains(a.type()))) {
+      throw new InvalidActionException("The pack must send one attack: one maul, one explore or two rages");
+    }
+  }
+
+  /** True if an alive pack member can attack tonight: then the pack must agree on one attack (rules.md MASTER_FREE B). */
+  public static boolean packMayAttack(Table table) {
+    return table.alive().stream()
+        .filter(table::inPack)
+        .anyMatch(s -> Roles.of(s.role()).nightActions(table, s).stream().anyMatch(PACK_ATTACKS::contains));
   }
 
   /** Non-pack seats with an action that cannot be passed must send it (the sheriff may send nothing). */

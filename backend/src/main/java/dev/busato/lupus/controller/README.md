@@ -197,6 +197,7 @@ richieste HTTP senza avviare Tomcat; `jsonPath("$.detail")` legge un campo del J
 | `POST /game/create` | `{players: [...], roles: {"WOLF": 2, ...}, settings: ["MASTER_FREE", ...]}` | 201 `{publicId}` + header `Location: /village/{publicId}` | 400 regole (con `players` per i giocatori), 409 già in partita |
 | `GET /game/list` | — | 200 `{publicId, startedAt, endedAt, winner, master}` dell'**ultima** partita | 404 nessuna partita |
 | `GET /api/village/{publicId}` | — | 200 `{publicId, isMaster, winner, settings}` | 404 |
+| `GET /game/insights/{publicId}` | — | 200 `{insights: [{player, round, type, target, wolf}], blocked: [{player, round}]}` (login richiesto) | 401 anonimo, 404 partita |
 
 - **`players` è in ordine di posto**: il primo della lista siede al posto 1. Le chiavi di `roles` e
   i valori di `settings` sono i nomi delle costanti dell'enum (`"WOLF"`, `"MASTER_FREE"`).
@@ -211,6 +212,12 @@ richieste HTTP senza avviare Tomcat; `jsonPath("$.detail")` legge un campo del J
   master la vista da giocatore.
 - **Chi può leggere `/api/village`**: per ora qualunque utente loggato può leggere `/api/village` di
   qualsiasi partita, come nel vecchio backend. Chi vede cosa è lo step 4 di `TODO.md`.
+- **`GET /game/insights/{publicId}`** dice a chi lo chiede le risposte private (veggente, medium, dorky) e
+  i round in cui è stato bloccato. Sta sotto `/game/**`, quindi serve il login (401 se anonimo). Chi vede
+  cosa è in `RoleVisibility.seesAnswersOf`: tutto per il master di una partita con master e a partita
+  finita, solo le proprie per un giocatore seduto, niente per gli altri. Perché una GET e non un evento
+  nella POST: vedi `service/README.md`, "Risposte private".
+
 
 ## `DeckController` (mazzi salvati)
 
@@ -454,3 +461,10 @@ Senza `refresh`:
 
 Solo username e password richiedono il `refresh`: sono gli unici dati che stanno nel principal e
 nella firma del cookie. Il cambio della sola email non tocca né l'uno né l'altra.
+
+## MASTER_FREE in `GameController`
+
+- `GET` e `POST /game/actions/{id}`: `@PreAuthorize("@gameAccess.canPlay(...)")`, e ricevono il
+  `@AuthenticationPrincipal` perché in MASTER_FREE la risposta dipende da chi chiede.
+- `POST /game/status/{id}`: `@gameAccess.canCommand(#publicId, #body.command(), principal)`. La SpEL
+  legge il corpo, già validato da `@Valid` (il parametro si chiama `body`).

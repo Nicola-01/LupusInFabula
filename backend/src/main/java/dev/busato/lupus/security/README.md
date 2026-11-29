@@ -501,3 +501,12 @@ Note:
   l'utente (che era `anonymous`). Il nome è comunque nel messaggio.
 - `Signup:` è scritto in `AuthService` (non è un evento di sicurezza): il signup non ha un
   evento Spring dedicato.
+
+## `GameAccess` in MASTER_FREE: `canPlay` e `canCommand`
+
+- `canPlay(publicId, me)`: partita con master → il master; MASTER_FREE → un giocatore seduto (anche
+  morto: vota). Partita inesistente → true, così risponde il service con 404.
+- `canCommand(publicId, command, me)`: `TIMEOUT` usa `canPlay`, tutti gli altri comandi sono del
+  master. Il creatore di una MASTER_FREE è anche un giocatore, quindi può tutto.
+Le regole di chi può fare cosa stanno qui, non nel service: il controller le applica con `@PreAuthorize`
+prima che il metodo parta. Un anonimo riceve 401 dal filtro, prima della SpEL.

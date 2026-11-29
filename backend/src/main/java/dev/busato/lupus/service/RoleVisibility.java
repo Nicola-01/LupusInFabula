@@ -28,6 +28,14 @@ final class RoleVisibility {
   }
 
   /**
+   * Whose private answers (seer, medium, dorky, blocks) a viewer reads: everybody's if seesAll, otherwise only
+   * his own. A spectator (null viewer) or a seated player who is not the asker reads none.
+   */
+  static boolean seesAnswersOf(Game game, UUID viewerId, UUID playerId) {
+    return seesAll(game, viewerId) || (viewerId != null && viewerId.equals(playerId));
+  }
+
+  /**
    * A player's view, rule by rule (the first that applies). {@code viewer} null = doesn't play (spectator,
    * master without a seat): sees nothing. The table is built once by the caller from the log.
    */

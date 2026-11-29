@@ -10,7 +10,7 @@ Regole per la chat dei test:
 
 ---
 
-## 1. Lettura della partita senza account — `testato` (`AnonymousViewFlowTest`; 1 domanda: CSRF anonimo dà 403, vedi `test-questions.md`)
+## 1. Lettura della partita senza account — `testato` (`AnonymousViewFlowTest`; CSRF anonimo: 403, deciso)
 
 Decisione dell'utente: chiunque, anche senza account, può guardare una partita.
 
@@ -50,7 +50,7 @@ limite:
 
 ---
 
-## 3. MASTER_FREE (5c) — `in implementazione`
+## 3. MASTER_FREE (5c) — `testato` (casi limite in `MasterFreeEdgeFlowTest`; 4 domande in `test-questions.md`) (`MasterFreeFlowTest`, 17 test; implementazione in `service/MasterFreeService`)
 
 Riferimento: `rules.md` §12, MASTER_FREE A–D, regole 1, 4, 52. Nelle partite MASTER_FREE il master è
 uno dei giocatori, non vede tutto e gioca come gli altri.
@@ -116,7 +116,17 @@ non viene salvata. Una POST è una conferma.
 private (`insights`, `toldBlocked`), nemmeno a chi chiude la notte: si leggono con
 `GET /game/insights/{id}`.
 
-## 4. Risposte private e ILLUSIONIST_BLOCK (5d) — `in implementazione`
+**Note di implementazione (decisioni non scritte nella sezione):**
+- Nessuna peste in EXTRA in MASTER_FREE: la sezione prevede le segnalazioni solo in VOTE/BALLOT_1/BALLOT_2.
+- Una notte in cui non si richiede nessuna conferma (es. solo contadini, branco senza attacco possibile)
+  non si chiude da sola: serve un `TIMEOUT` (o la prossima conferma, che però non arriva).
+- Un votante vivo al ballottaggio che muore per peste prima di votare non conta più (i voti si filtrano
+  sui votanti attuali).
+- `GET /game/actions` in MASTER_FREE continua a offrire il VOTE anche a chi ha già votato: il 409 avvisa.
+- Le segnalazioni di peste sono di chiunque sia vivo, unto compreso (la sezione non lo esclude).
+- Il `TIMEOUT` è accettato anche in EXTRA nel codice, ma in EXTRA non c'è timer, quindi dà 400.
+
+## 4. Risposte private e ILLUSIONIST_BLOCK (5d) — `testato` (casi limite in `InsightsEdgeFlowTest`)
 
 Riferimento: regole 23, 53, MASTER_FREE A.
 
@@ -136,3 +146,9 @@ Riferimento: regole 23, 53, MASTER_FREE A.
 - **con l'impostazione:** `blocked` è sempre vuoto; il veggente bloccato non ha risposta, come se
   nulla fosse (regola 23);
 - in tutti e due i casi, nella risposta della POST del master, `toldBlocked` segue le stesse regole.
+
+**Note di implementazione:**
+- Il blocco non ha colonne nuove: si ricava dalle righe `BLOCK` del log (non bloccate, con bersaglio).
+- Partita finita: le risposte e i blocchi sono di tutti, anche per uno spettatore o un anonimo (come i ruoli
+  a partita finita in `GET /game/players`).
+- `toldBlocked` nella POST del master era già corretto in `NightResolver` (regola 53 e 23): coperto solo da test.

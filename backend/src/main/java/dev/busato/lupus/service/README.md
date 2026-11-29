@@ -354,6 +354,24 @@ se il ruolo non è visibile, nel JSON vale `role: null`. Il service decide, il m
 **Spettatori**: chiunque sia loggato può leggere qualunque partita, come nel vecchio backend. Uno
 spettatore però vede solo le informazioni pubbliche: stato, posti, chi è vivo o morto, mazzo.
 
+## Risposte private: `InsightService`
+
+Le risposte di veggente, medium e dorky si salvano sulla riga dell'azione (`GameAction.seenWolf`), quando
+la notte viene risolta. Perché sulla riga e non in una tabella nuova: la risposta è il risultato di
+quell'azione, e il log è già la storia della partita; una tabella a parte si dovrebbe tenere allineata.
+
+La lettura è una GET (`GET /game/insights/{publicId}`) e non un campo della POST: la risposta esiste
+solo dopo la risoluzione (in `MASTER_FREE` il master non la riceve nella POST, e il giocatore la legge al
+mattino). Le righe si creano solo alla risoluzione, quindi la lista è vuota durante la notte per
+costruzione: nessun controllo di orario da fare.
+
+Il blocco (regola 53) si ricava dal log: una riga `BLOCK` non bloccata con `target` = il giocatore, anche se
+lui non ha azioni. Con `ILLUSIONIST_BLOCK` la lista è vuota (regola 23). Nessuna colonna nuova.
+
+Chi vede cosa è `RoleVisibility.seesAnswersOf`, che riusa `seesAll`: tutto per il master di una partita con
+master e a partita finita; un giocatore seduto vede solo le righe in cui lui è l'autore (o il bersaglio, per
+i blocchi); uno spettatore o un anonimo non vede niente finché la partita non finisce.
+
 ## Stream: `filter`, `findFirst`, `map`, `toList` (esempio: `GameViewService.players`)
 
 ```java
@@ -570,3 +588,47 @@ ricalcolano dai voti rimasti, come già fa `GamePlayService`.
 - `GameTimer` — la scadenza della sottofase (`restart`, `extend`, `expire`). Non fa scadere nulla.
 - `GameCommandService` — i comandi del master (`POST /game/status/{publicId}`) e il rewind a un punto.
 - `GameTables.playable` — controllo condiviso dai passi di gioco e dai comandi: 404 se manca, 400 in partita senza master.
+
+## MASTER_FREE: `GameSteps`, `MasterFreeService`, `GamePlayService`
+
+I passi del gioco (notte, voto, rogo, peste, EXTRA, chiusura del giorno) stanno in `GameSteps`, un
+`@Component` senza transazione proprio: lo usano sia il master (`GamePlayService`) sia MASTER_FREE
+(`MasterFreeService`). Così la regola c'è una volta sola. `GamePlayService.play` smista: partita con
+master → passi del master; MASTER_FREE → `MasterFreeService.play`.
+
+**Bozze e conferme.** In MASTER_FREE una POST è una conferma: resta in `pending_action` e non cambia il
+gioco finché il passo non è completo. Fuori dal branco è definitiva (un secondo invio: 409). Nel
+branco chi attacca può cambiare idea: ogni membro vivo sostituisce la sua conferma precedente.
+
+**Accordo del branco.** Se il branco può attaccare, la notte si risolve solo quando **tutti** i membri
+vivi (cucciolo compreso) hanno mandato la stessa coppia (tipo, attaccante, vittima). Il confronto usa
+un insieme di stringhe per membro (`shapeOf`), così l'ordine delle righe non conta. Il controllo di
+"può attaccare" è `NightResolver.packMayAttack`, la validazione di ogni azione è `NightResolver.checkAction`:
+le regole restano nel motore.
+
+**Chiusura delle sottofasi.**
+- NIGHT: ogni vivo fuori dal branco con un'azione notturna ha confermato, e il branco è d'accordo.
+  Allora `GameSteps.night(..., complete=true)`, cioè lo stesso codice del master.
+- VOTE / BALLOT: quando hanno votato tutti i votanti (`DayResolver.voters`). Solo i voti dei votanti
+  attuali contano: un votante morto durante un ballottaggio non vota più.
+- EXTRA: solo Sam (morto, votato) può mandare `REVENGE` o una richiesta vuota.
+- Dopo il rogo, se il votato non è un Sam morto, il giorno si chiude subito nella stessa risposta.
+- Quando la sottofase cambia (o la partita finisce) le conferme in sospeso si cancellano.
+
+**Timer scaduto (`TIMEOUT`).** Il backend non ha un job che scade alle deadline: al `TIMEOUT` controlla
+che la scadenza sia passata (altrimenti 400, senza timer 400). Di notte risolve con le conferme
+arrivate (il branco senza accordo non attacca); di giorno ogni votante senza voto vota a caso tra i
+bersagli validi. Nelle partite con master il `TIMEOUT` è 400: lo manda il master.
+
+**Unto che parla.** Ogni giocatore vivo può segnalare l'unto (`PLAGUE`, `actor` = sé). Più della metà
+dei vivi segnala lo stesso unto → la peste si applica come con il master, con l'untore (anche morto)
+come attore. Le segnalazioni di quell'unto si cancellano.
+
+**Nessuna fuga di informazioni.** Ogni risposta di MASTER_FREE passa da `withoutPrivate`: `insights` e
+`toldBlocked` sono sempre vuoti, anche a chi chiude la notte. Le risposte private si leggono con
+`GET /game/insights/{id}`.
+
+**Scelte non scritte nella sezione 3** (vedi anche `docs/expected-behavior.md`): nessuna peste in EXTRA
+in MASTER_FREE (la sezione la prevede solo in VOTE/BALLOT); una notte senza nessuna conferma richiesta
+non si chiude da sola (serve un `TIMEOUT`); `GET /game/actions` in MASTER_FREE mostra anche i voti già
+dati (la scelta resta offerta, il 409 avvisa).

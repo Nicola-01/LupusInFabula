@@ -251,3 +251,11 @@ Due dettagli:
   che `\` è il carattere di escape: `a_b` cerca proprio `a_b`, non `axb`.
 - **`max(g.publicId)`**: un giocatore dovrebbe essere in una sola partita aperta; `max` garantisce
   che la sottoquery restituisca una riga sola anche se per un bug fossero due.
+
+## `PendingActionRepository` (MASTER_FREE)
+
+- `findByGameAndRoundAndSubphase`: le conferme della sottofase in corso. Il metodo deriva la query dal
+  nome, senza JPQL: Spring Data legge `game`, `round` e `subphase` dal nome del metodo.
+- `deleteByGame`: un **delete derivato** carica le righe e le rimuove una per una (a differenza di un
+  `@Modifying` JPQL, che non tocca il contesto di persistenza). Serve quando una sottofase si risolve o
+  si torna indietro.

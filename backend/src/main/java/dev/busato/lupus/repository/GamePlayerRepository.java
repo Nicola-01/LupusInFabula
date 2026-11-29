@@ -17,4 +17,7 @@ public interface GamePlayerRepository extends JpaRepository<GamePlayer, UUID> {
   /** The seats of a game in seat order; the player is fetched for the username. */
   @Query("SELECT gp FROM GamePlayer gp JOIN FETCH gp.player WHERE gp.game = :game ORDER BY gp.seat")
   List<GamePlayer> findSeats(Game game);
+
+  /** True if the player has a seat in the game with this public id (MASTER_FREE access). */
+  boolean existsByGame_PublicIdAndPlayer_Id(String publicId, UUID playerId);
 }

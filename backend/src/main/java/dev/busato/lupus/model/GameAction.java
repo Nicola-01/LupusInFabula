@@ -80,4 +80,7 @@ public class GameAction {
   @Column(nullable = false)
   @Builder.Default
   private boolean blocked = false;
+
+  /** For INVESTIGATE, LOOK and POINT not blocked: the answer given in the morning (true = wolf). Null otherwise. */
+  private Boolean seenWolf;
 }

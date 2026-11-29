@@ -6,10 +6,26 @@ Tutte risposte il 2026-11-29: decisioni nelle regole 31 e 52–55 di `docs/rules
 
 ## Sezione 1 di `expected-behavior.md` (lettura senza account)
 
-1. **POST anonimo senza token CSRF.** `POST /game/status/{id}` senza sessione e senza CSRF risponde
-   403, non 401: il filtro CSRF di Spring rifiuta la richiesta prima del controllo del login. Va
-   bene 403, o deve essere 401? Test: `AnonymousViewFlowTest.anonymousPostWithoutCsrfIs401`
-   (`@Disabled("QUESTION: ...")`).
+Risposta (2026-11-29): 403 va bene, il filtro CSRF viene prima del controllo del login. Il test è diventato `AnonymousViewFlowTest.anonymousPostWithoutCsrfIs403` ed è attivo.
+
+## Sezioni 3 e 4 di `expected-behavior.md` (MASTER_FREE, risposte private)
+
+Note di implementazione che mi sembrano in contrasto con `rules.md` o con la sezione stessa:
+
+1. **Peste in EXTRA in MASTER_FREE.** Secondo la nota, in MASTER_FREE le segnalazioni di peste
+   valgono solo in VOTE, BALLOT_1 e BALLOT_2. Ma la regola 10 dice che l'unto muore "in qualunque
+   sottofase del giorno, EXTRA compresa", e in MASTER_FREE l'EXTRA esiste quando il votato è Sam.
+   Un unto che parla mentre Sam sceglie la vendetta può morire? Per ora non è testato.
+2. **Notte senza conferme e senza timer.** Secondo la nota, una notte in cui nessuno deve
+   confermare (es. il branco non può attaccare e gli altri sono tutti contadini) si chiude solo con
+   `TIMEOUT`. Senza timer però `TIMEOUT` dà 400, quindi la partita resta bloccata per sempre. La
+   notte deve risolversi da sola quando non c'è nessuna conferma richiesta?
+3. **Risposte a partita finita, da anonimo.** La sezione 4 dice che `GET /game/insights` richiede il
+   login, la nota dice che a partita finita le risposte sono di tutti "anche per uno spettatore o un
+   anonimo". Un anonimo su una partita finita riceve 401 o le risposte? Per ora è testato solo lo
+   spettatore loggato.
+4. **L'unto che segnala se stesso.** Le segnalazioni possono venire da qualunque vivo, unto
+   compreso: l'unto può contribuire alla propria maggioranza. Va bene? Per ora non è testato.
 
 ## Cose fatte di notte, da sapere
 

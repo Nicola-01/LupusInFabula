@@ -13,5 +13,7 @@ public enum GameCommand {
   /** Adds minutes to the running timer, also after it expired. */
   TIMER_EXTEND,
   /** Makes the running timer expire now. */
-  TIMER_EXPIRE
+  TIMER_EXPIRE,
+  /** MASTER_FREE only, after the deadline: the step resolves with what the players sent (any seated player may send it). */
+  TIMEOUT
 }

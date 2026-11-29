@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -193,15 +192,15 @@ class AnonymousViewFlowTest {
     mockMvc.perform(get("/api/village/" + game)).andExpect(status().isUnauthorized());
   }
 
+  // the CSRF filter runs before the login check: an anonymous POST without token is refused with 403 (user decision)
   @Test
-  @Disabled("QUESTION: anonymous POST without CSRF gives 403, expected 401")
-  void anonymousPostWithoutCsrfIs401() throws Exception {
+  void anonymousPostWithoutCsrfIs403() throws Exception {
     String game = create(MASTER, FIVE);
 
     mockMvc
         .perform(post("/game/status/" + game).contentType(MediaType.APPLICATION_JSON)
             .content("{\"command\": \"END_GAME\"}"))
-        .andExpect(status().isUnauthorized());
+        .andExpect(status().isForbidden());
     assertThat(state(game).getEndedAt()).isNull();
   }
 

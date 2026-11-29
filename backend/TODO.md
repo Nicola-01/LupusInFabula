@@ -63,15 +63,15 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 - [x] Motore puro in `engine/` (primo blocco di ruoli), `POST /game/actions/{id}` per il master, una sottofase per richiesta
 - [x] `POST /game/actions/{id}` per il master: azioni notturne, voto diurno, sottofase EXTRA
 - [x] `GET /game/actions/{id}`: azioni possibili e bersagli validi per il master
-- [ ] azioni inviate dai giocatori (`MASTER_FREE`, 5c)
+- [x] azioni inviate dai giocatori (`MASTER_FREE`, 5c)
 - [x] Risoluzione delle azioni per ruolo (protezione, blocco, peste, …), morti, cambio sottofase (per il master)
 - [x] Condizioni di vittoria (`VictoryChecker`), chiusura della partita
 - [x] Secondo blocco di ruoli (berserker, esploratore, cucciolo, dorky, kamikaze con le visite, giuda)
 - [x] Peste di giorno: unzione a catena, morte in qualunque sottofase
 - [x] Impostazioni `DORKY_SEEN_AS_WOLF`, `WOLVES_KNOW_DORKY`
 - [x] 5b: comandi del master (fine partita, round precedente, salta giorno) e timer
-- [ ] 5c: `MASTER_FREE`
-- [ ] 5d: `ILLUSIONIST_BLOCK` lato giocatore, eventi
+- [x] 5c: `MASTER_FREE` (conferme, accordo del branco, voti, peste della maggioranza, `TIMEOUT`)
+- [x] 5d: `ILLUSIONIST_BLOCK` lato giocatore, eventi (risposte private e bloccati: `GET /game/insights`)
 - [ ] Lupo che attacca obbligatorio solo se in partita c'e' un ruolo che dipende da chi attacca (illusionista, kamikaze, ...); altrimenti l'attacco e' del branco e nel log l'attore e' "wolfpack"
 - [ ] Molti test unitari: è la parte con più regole
 - [x] Pubblicare un evento a ogni cambio di stato (azione, fase, fine partita), così lo step 6 (WebSocket) lo ascolta senza toccare la logica

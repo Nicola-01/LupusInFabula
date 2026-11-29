@@ -7,7 +7,8 @@ import java.time.Instant;
 
 /**
  * The deadline of the running subphase. The backend never expires anything by itself: it only keeps the
- * deadline, the frontend counts down and the master sends the command when time is up.
+ * deadline, the frontend counts down and the master sends the command when time is up. In MASTER_FREE
+ * the backend checks the deadline when a player sends TIMEOUT.
  */
 final class GameTimer {
 
@@ -20,6 +21,16 @@ final class GameTimer {
     } else {
       game.setDeadline(Instant.now().plus(Duration.ofMinutes(game.getTimerMinutes())));
     }
+  }
+
+  /** True if the game moved on since the start of a step: another round or subphase, or it ended. */
+  static boolean moved(Game game, int round, GameSubPhase before) {
+    return game.getRound() != round || game.getSubphase() != before || game.getEndedAt() != null;
+  }
+
+  /** Restarts the timer if the game moved on; a plague in the same subphase does not. */
+  static void restartIfMoved(Game game, int round, GameSubPhase before) {
+    if (moved(game, round, before)) restart(game);
   }
 
   /** Adds minutes to the deadline, from the deadline or from now if it already passed. Caller checks it is running. */

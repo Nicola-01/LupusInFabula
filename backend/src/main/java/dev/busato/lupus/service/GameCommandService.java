@@ -14,6 +14,7 @@ import dev.busato.lupus.model.WinFaction;
 import dev.busato.lupus.repository.GameActionRepository;
 import dev.busato.lupus.repository.GamePlayerRepository;
 import dev.busato.lupus.repository.GameRepository;
+import dev.busato.lupus.repository.PendingActionRepository;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -38,12 +39,14 @@ public class GameCommandService {
   private final GameRepository gameRepository;
   private final GamePlayerRepository gamePlayerRepository;
   private final GameActionRepository gameActionRepository;
+  private final PendingActionRepository pendingActions;
+  private final MasterFreeService masterFree;
   private final GameMapper gameMapper;
   private final ApplicationEventPublisher events;
 
   /** Applies the command and answers the new state of the game. */
   public GameStatusResponse command(String publicId, GameCommandRequest request) {
-    Game game = GameTables.playable(gameRepository, publicId);
+    Game game = GameTables.find(gameRepository, publicId);
     apply(game, request);
     events.publishEvent(new GameUpdatedEvent(publicId));
     log.info("Game {}: command {}", publicId, request.command());
@@ -54,6 +57,8 @@ public class GameCommandService {
   private void apply(Game game, GameCommandRequest request) {
     GameCommand command = request.command();
     if (game.getEndedAt() != null && !isRewind(command)) throw new GameEndedException();
+    // confirmations not resolved yet belong to the step that is being undone or ended
+    if (clearsPending(command)) pendingActions.deleteByGame(game);
     switch (command) {
       case END_GAME -> endGame(game);
       case PREVIOUS_PHASE -> rewindTo(game, previousPhaseTarget(game));
@@ -61,11 +66,22 @@ public class GameCommandService {
       case SKIP_DAY -> skipDay(game);
       case TIMER_EXTEND -> extendTimer(game, request.minutes());
       case TIMER_EXPIRE -> expireTimer(game);
+      case TIMEOUT -> timeout(game);
     }
   }
 
   private static boolean isRewind(GameCommand command) {
     return command == GameCommand.PREVIOUS_PHASE || command == GameCommand.PREVIOUS_SUBPHASE;
+  }
+
+  private static boolean clearsPending(GameCommand command) {
+    return isRewind(command) || command == GameCommand.END_GAME || command == GameCommand.SKIP_DAY;
+  }
+
+  /** The timer ran out: only MASTER_FREE resolves the step itself; with a master, the master sends the step. */
+  private void timeout(Game game) {
+    if (!GameTables.isMasterFree(game)) throw new InvalidActionException("The master sends the step himself");
+    masterFree.timeout(game);
   }
 
   /** The game ends as a draw, now. */

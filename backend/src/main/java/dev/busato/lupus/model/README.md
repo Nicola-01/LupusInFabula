@@ -462,3 +462,16 @@ libera, così chi la usava può registrarsi di nuovo. Per questo `UserService.de
   falso che ogni query deve riconoscere; `null` dice esattamente "non c'è più".
 - `ddl-auto=update` non aggiunge un `CHECK` né toglie un `NOT NULL` a una tabella esistente: per
   questo lo schema è stato ricreato.
+
+## MASTER_FREE (5c): `PendingAction`, `seenWolf`, `TIMEOUT`
+
+- **`PendingAction`** (tabella `pending_action`): una conferma non ancora risolta di una partita
+  MASTER_FREE (chi l'ha mandata, chi agisce, su chi, in quale sottofase). Non è un'azione di gioco:
+  quando la sottofase si risolve le righe vengono cancellate, e lo stesso succede a ogni "torna
+  indietro". Le partite con master non ne creano mai. Perché una tabella a parte e non `GameAction`:
+  il log è la storia di ciò che è successo, le conferme sono bozze impegnate che possono ancora
+  cambiare (il branco).
+- **`GameAction.seenWolf`** (nullable): la risposta privata di veggente, medium e dorky, salvata con
+  l'azione (per `GET /game/insights`, sezione 4). `null` se l'azione è bloccata o non dà risposta.
+- **`GameCommand.TIMEOUT`**: il timer è scaduto. Lo può mandare un giocatore seduto, solo in
+  MASTER_FREE (vedi `service/MasterFreeService`).

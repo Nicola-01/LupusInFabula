@@ -248,3 +248,19 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 - `PlayResponse` — la risposta della stessa richiesta: round, fase e sottofase dopo l'azione, morti,
   rogo, candidati, risposte private, bloccati, vincitore (vedi `controller/README.md`).
 - `InsightResponse` — una risposta privata di veggente o medium, da mostrare al master.
+
+## MASTER_FREE: `ActionsResponse` e le voci nuove
+
+- `ActionsResponse` ha `pending` (le mie conferme, e quelle del branco se sono vivo nel branco) e
+  `plagueReports` (per ogni unto: quante segnalazioni e quante ne servono). Nelle partite con master
+  le due liste sono vuote, non `null`.
+- `PendingResponse` e `PlagueReportResponse` usano nomi utente, non posti, come le altre risposte.
+
+## Risposte private: `InsightsResponse`
+
+- `PrivateInsightResponse(player, round, type, target, wolf)`: una risposta (veggente, medium, dorky) con
+  il round e il tipo di azione, perché la GET le elenca tutte, non solo quelle della notte appena risolta.
+- `BlockedResponse(player, round)`: un round in cui il giocatore è stato bloccato.
+- `InsightsResponse(insights, blocked)`: le due liste insieme, così il frontend fa una sola chiamata.
+- `InsightResponse` (senza `s`) resta com'è: è la risposta della notte dentro `PlayResponse`, un'altra
+  forma (manca il round e il tipo).

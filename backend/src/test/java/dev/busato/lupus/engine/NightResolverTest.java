@@ -585,9 +585,10 @@ class NightResolverTest {
     List<Seat> seats = List.of(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.SEER), alive(4, Role.FARMER));
     List<Action> outside = List.of(act(3, ActionType.INVESTIGATE, 2), act(1, ActionType.MAUL, 4), act(2, ActionType.POINT, 1));
 
-    assertEquals(List.of(new Insight(3, 2, false)),
+    // the dorky's own pointing at the wolf adds his answer (Insight(2, 1, true)) after the seer's
+    assertEquals(List.of(new Insight(3, 2, false), new Insight(2, 1, true)),
         NightResolver.resolve(new Table(2, seats, List.of(), NO_SETTINGS), outside).insights());
-    assertEquals(List.of(new Insight(3, 2, true)),
+    assertEquals(List.of(new Insight(3, 2, true), new Insight(2, 1, true)),
         NightResolver.resolve(new Table(2, seats, List.of(), EnumSet.of(GameSetting.DORKY_SEEN_AS_WOLF)), outside).insights());
   }
 
@@ -600,5 +601,85 @@ class NightResolverTest {
         List.of(act(3, ActionType.INVESTIGATE, 2), act(2, ActionType.MAUL, 4)));
 
     assertEquals(List.of(new Insight(3, 2, true)), r.insights());
+  }
+
+  // partial night (MASTER_FREE, timer expired): missing actions count as nothing
+
+  @Test
+  void partialNightWithoutSeerIsValid() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.SEER), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    assertEquals(Set.of(3), NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3)), false).deaths());
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3))));
+  }
+
+  @Test
+  void partialNightWithoutPackAttackIsValid() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.FARMER), alive(3, Role.FARMER));
+
+    assertTrue(NightResolver.resolve(t, List.of(), false).deaths().isEmpty());
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of()));
+  }
+
+  @Test
+  void partialNightStillRejectsTwoMauls() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.WOLF), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    assertThrows(
+        InvalidActionException.class,
+        () -> NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3), act(2, ActionType.MAUL, 4)), false));
+  }
+
+  @Test
+  void partialNightStillRejectsAnInvalidTarget() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.WOLF), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 2)), false));
+  }
+
+  @Test
+  void partialNightStillRejectsASingleRage() {
+    Table t = table(alive(1, Role.BERSERKER), alive(2, Role.FARMER), alive(3, Role.FARMER));
+
+    assertThrows(InvalidActionException.class, () -> NightResolver.resolve(t, List.of(act(1, ActionType.RAGE, 2)), false));
+  }
+
+  // dorky answer (MASTER_FREE A): his pointing gives an insight unless he is blocked
+
+  @Test
+  void dorkyPointingAtWolfGetsWolfInsight() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3), act(2, ActionType.POINT, 1)));
+
+    assertEquals(List.of(new Insight(2, 1, true)), r.insights());
+  }
+
+  @Test
+  void dorkyPointingAtPuppyGetsWolfInsight() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER), alive(4, Role.PUPPY));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3), act(2, ActionType.POINT, 4)));
+
+    assertEquals(List.of(new Insight(2, 4, true)), r.insights());
+  }
+
+  @Test
+  void dorkyPointingAtFarmerGetsNotWolfInsight() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER), alive(4, Role.FARMER));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.MAUL, 3), act(2, ActionType.POINT, 4)));
+
+    assertEquals(List.of(new Insight(2, 4, false)), r.insights());
+  }
+
+  @Test
+  void blockedDorkyGetsNoInsight() {
+    Table t = table(alive(1, Role.WOLF), alive(2, Role.DORKY), alive(3, Role.FARMER), alive(4, Role.ILLUSIONIST));
+
+    NightResult r =
+        NightResolver.resolve(t, List.of(act(4, ActionType.BLOCK, 2), act(1, ActionType.MAUL, 3), act(2, ActionType.POINT, 1)));
+
+    assertTrue(r.insights().isEmpty());
   }
 }

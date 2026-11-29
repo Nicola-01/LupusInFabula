@@ -173,7 +173,7 @@ cavaliere.
 
 ### `NightResolver`: valida tutto, poi applica
 
-`NightResolver.resolve(table, actions)` è una lista di passi, ognuno in un metodo privato:
+`NightResolver.resolve(table, actions[, complete])` è una lista di passi, ognuno in un metodo privato:
 `validate`, `applyInOrder`, `berserkerDeath`, `kamikazeExplosion`, `toldBlocked`.
 
 **1. Validazione di tutta la notte** (`validate`). Prima di applicare qualcosa, controlla l'intera
@@ -183,10 +183,19 @@ lista (il master invia tutte le azioni insieme):
   (`checkTarget`, che controlla `targets`);
 - `checkOneActionPerSeat`: un'azione per posto, tranne il berserker con **due** `RAGE` su bersagli
   diversi;
-- `checkPackAttack`: se un membro vivo del branco può attaccare, il branco manda **esattamente un
-  attacco**: un `MAUL`, o un `EXPLORE`, o due `RAGE`. Niente miscele;
+- `checkAtMostOneAttack`: il branco manda **al più un attacco**: un `MAUL`, o un `EXPLORE`, o due
+  `RAGE`. Niente miscele, niente doppi;
+- `checkPackSentAttack`: se un membro vivo del branco può attaccare, la notte completa deve contenere
+  quell'attacco (il controllo "almeno uno");
 - `checkRequiredActions`: i posti fuori dal branco con un'azione obbligatoria (il dorky che non è
-  ancora entrato) devono mandarla.
+  ancora entrato) devono mandarla. Anche questo solo nella notte completa.
+
+**Il flag `complete`.** `resolve(table, actions, complete)`: con `true` (default, `resolve(table, actions)`)
+la notte è completa e i due controlli "almeno uno" girano. Con `false` il timer è scaduto (MASTER_FREE):
+chi non ha agito non fa nulla (regola C), quindi un veggente senza azione è valido e il branco può non
+attaccare. Restano tutti gli altri controlli (un'azione per posto, bersagli validi, niente doppi attacchi),
+perché un'azione *inviata* deve essere comunque corretta. Perché un flag e non due metodi: la validazione
+è la stessa, cambia solo la parte "cosa manca", e così non si duplica il codice.
 
 Se qualcosa non va, lancia `InvalidActionException` con un messaggio che dice cosa (il controller
 lo rimanda come 400). Perché validare **prima** di applicare: se la validazione fallisse a metà,
@@ -349,6 +358,11 @@ sempre ancora uccidere un lupo.
 
 ## Veggente, medium e vittoria
 
+- Il dorky fuori dal branco, quando punta (non bloccato), riceve una risposta al mattino: lupo se il
+  bersaglio è lupo, berserker, esploratore o cucciolo (`CORE_PACK` o `PUPPY`, la stessa condizione che lo
+  fa entrare nel branco). Perché: in MASTER_FREE la risposta la dà l'app, in privato, e il blocco
+  dell'illusionista è già noto al mattino (rules.md MASTER_FREE A). Un dorky bloccato non riceve nulla,
+  come un veggente bloccato.
 - Il veggente usa `SeerBehavior.seenAsWolf(table, target)`. Lupo, berserker ed esploratore sono
   lupi. Il cucciolo è lupo solo se **può attaccare** stanotte (la prima notte da solo è "buono", e
   con un altro membro del branco vivo è "buono"). Il dorky è lupo se è nel branco; se non è ancora
@@ -405,3 +419,8 @@ Notte:
 Giorno:
 - `DayResolver` — voto (`vote`), rogo (`stake`), peste (`plague`), vendetta (`revenge`), unto del giorno (`anointedToday`).
 - `VictoryChecker` — chi vince, se qualcuno, dopo notte o giorno.
+
+## Validazione riusata da MASTER_FREE
+
+`NightResolver` espone `checkAction`, `checkAtMostOneAttack` e `packMayAttack`: il service MASTER_FREE
+controlla ogni conferma con le stesse regole del master, invece di copiarle. Il motore resta puro.

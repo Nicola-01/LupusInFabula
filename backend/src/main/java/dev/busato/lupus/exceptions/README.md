@@ -66,3 +66,9 @@ codice: non le possiamo cambiare. Le trasformiamo in `ProblemDetail` nel `Global
   già lo status, invece di farlo tradurre al controller. Il motore valida tutta la richiesta prima di
   applicare, quindi un 400 non lascia nulla di scritto.
 - `GameEndedException` — 409, la partita è già finita: non si mandano più azioni.
+
+## `ConflictException`
+
+409 generico per un'azione che entra in conflitto con ciò che è già registrato, per esempio una
+seconda conferma nella stessa sottofase in MASTER_FREE. Le altre eccezioni 409 hanno un significato
+preciso (`GameEndedException`, `InGameException`, `AlreadyUsedException`).
