@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
 import dev.busato.lupus.model.Role;
@@ -113,6 +114,16 @@ class InsightsFlowTest {
     return mockMvc.perform(get("/game/insights/" + publicId).session(sessions.get(user)));
   }
 
+  /** Every living seat without a night power confirms SLEEP: the night closes when all have confirmed (MASTER_FREE). */
+  private void sleepers(String publicId) throws Exception {
+    for (String user : everyone(publicId)) {
+      String json = mockMvc.perform(get("/game/actions/" + publicId).session(sessions.get(user)))
+          .andReturn().getResponse().getContentAsString();
+      if (((List<?>) JsonPath.read(json, "$.actions[?(@.type == 'SLEEP')]")).isEmpty()) continue;
+      play(user, publicId, actions(act(user, "SLEEP", null))).andExpect(status().isOk());
+    }
+  }
+
   private List<GamePlayer> seats(String publicId) {
     Game game = gameRepository.findByPublicId(publicId).orElseThrow();
     return gamePlayerRepository.findSeats(game);
@@ -187,7 +198,7 @@ class InsightsFlowTest {
   }
 
   @Test
-  void afterTheEnd_everybodySeesTheAnswers() throws Exception {
+  void afterTheEnd_onlyTheOwnerAndTheMasterSeeTheAnswers() throws Exception {
     String game = create(5, "\"WOLF\": 1, \"SEER\": 1, \"FARMER\": 3", null);
     String seer = userWithRole(game, Role.SEER);
     String wolf = userWithRole(game, Role.WOLF);
@@ -202,8 +213,12 @@ class InsightsFlowTest {
     play("master", game, votes(seer, wolf))
         .andExpect(jsonPath("$.winner").value("FARMERS"));
 
-    insightsOf(a, game).andExpect(jsonPath("$.insights", hasSize(1))).andExpect(jsonPath("$.insights[0].player").value(seer));
-    insightsOf("outsider", game).andExpect(jsonPath("$.insights", hasSize(1)));
+    // after the end the answers are still private: the owner and the master (who runs the game) only
+    insightsOf(seer, game).andExpect(jsonPath("$.insights", hasSize(1))).andExpect(jsonPath("$.insights[0].player").value(seer));
+    insightsOf("master", game).andExpect(jsonPath("$.insights", hasSize(1)));
+    insightsOf(a, game).andExpect(jsonPath("$.insights", empty()));
+    insightsOf(wolf, game).andExpect(jsonPath("$.insights", empty()));
+    insightsOf("outsider", game).andExpect(jsonPath("$.insights", empty()));
   }
 
   @Test
@@ -335,6 +350,8 @@ class InsightsFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(wolf, game, actions(act(wolf, "MAUL", farmer))).andExpect(jsonPath("$.subphase").value("NIGHT"));
     insightsOf(seer, game).andExpect(jsonPath("$.insights", empty()));
 
@@ -357,6 +374,8 @@ class InsightsFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     String illusionist = userWithRole(game, Role.ILLUSIONIST);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
 
     play(illusionist, game, actions(act(illusionist, "BLOCK", seer))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());

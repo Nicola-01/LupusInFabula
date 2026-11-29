@@ -368,9 +368,10 @@ costruzione: nessun controllo di orario da fare.
 Il blocco (regola 53) si ricava dal log: una riga `BLOCK` non bloccata con `target` = il giocatore, anche se
 lui non ha azioni. Con `ILLUSIONIST_BLOCK` la lista è vuota (regola 23). Nessuna colonna nuova.
 
-Chi vede cosa è `RoleVisibility.seesAnswersOf`, che riusa `seesAll`: tutto per il master di una partita con
-master e a partita finita; un giocatore seduto vede solo le righe in cui lui è l'autore (o il bersaglio, per
-i blocchi); uno spettatore o un anonimo non vede niente finché la partita non finisce.
+Chi vede cosa è `RoleVisibility.seesAnswersOf`: tutto solo per il master di una partita con master (non
+MASTER_FREE), che gestisce la partita; un giocatore seduto vede solo le righe in cui lui è l'autore (o il
+bersaglio, per i blocchi), **anche a partita finita**; uno spettatore o un anonimo non vede niente. Non
+riusa `seesAll`: la fine partita apre i ruoli (`GET /game/players`), non le risposte private.
 
 ## Stream: `filter`, `findFirst`, `map`, `toList` (esempio: `GameViewService.players`)
 
@@ -607,11 +608,13 @@ un insieme di stringhe per membro (`shapeOf`), così l'ordine delle righe non co
 le regole restano nel motore.
 
 **Chiusura delle sottofasi.**
-- NIGHT: ogni vivo fuori dal branco con un'azione notturna ha confermato, e il branco è d'accordo.
+- NIGHT: ogni vivo fuori dal branco ha confermato (la sua azione, o `SLEEP` se non ha poteri), e il branco è d'accordo.
   Allora `GameSteps.night(..., complete=true)`, cioè lo stesso codice del master.
 - VOTE / BALLOT: quando hanno votato tutti i votanti (`DayResolver.voters`). Solo i voti dei votanti
   attuali contano: un votante morto durante un ballottaggio non vota più.
-- EXTRA: solo Sam (morto, votato) può mandare `REVENGE` o una richiesta vuota.
+- EXTRA: Sam (morto, votato) manda `REVENGE` o una richiesta vuota, e il giorno si chiude. Finché Sam aspetta,
+  anche i vivi possono segnalare l'unto (vedi sotto): la sottofase resta EXTRA. Segnalazione e `REVENGE`
+  nella stessa richiesta: 400.
 - Dopo il rogo, se il votato non è un Sam morto, il giorno si chiude subito nella stessa risposta.
 - Quando la sottofase cambia (o la partita finisce) le conferme in sospeso si cancellano.
 
@@ -622,13 +625,18 @@ bersagli validi. Nelle partite con master il `TIMEOUT` è 400: lo manda il maste
 
 **Unto che parla.** Ogni giocatore vivo può segnalare l'unto (`PLAGUE`, `actor` = sé). Più della metà
 dei vivi segnala lo stesso unto → la peste si applica come con il master, con l'untore (anche morto)
-come attore. Le segnalazioni di quell'unto si cancellano.
+come attore. Le segnalazioni di quell'unto si cancellano. L'unto non può segnalare se stesso (400). In EXTRA
+la segnalazione passa da `GameSteps.plagueAfterStake` (la sottofase resta EXTRA), non da `dayPlague`.
 
 **Nessuna fuga di informazioni.** Ogni risposta di MASTER_FREE passa da `withoutPrivate`: `insights` e
 `toldBlocked` sono sempre vuoti, anche a chi chiude la notte. Le risposte private si leggono con
 `GET /game/insights/{id}`.
 
-**Scelte non scritte nella sezione 3** (vedi anche `docs/expected-behavior.md`): nessuna peste in EXTRA
-in MASTER_FREE (la sezione la prevede solo in VOTE/BALLOT); una notte senza nessuna conferma richiesta
-non si chiude da sola (serve un `TIMEOUT`); `GET /game/actions` in MASTER_FREE mostra anche i voti già
+**`SLEEP`: tutti confermano ogni notte.** Un vivo senza poteri notturni (fuori dal branco) manda `SLEEP`
+(`actor` = sé, nessun bersaglio): così la notte non rivela chi ha poteri e si chiude quando tutti hanno
+confermato. `SLEEP` è solo una riga di `pending_action`: `nightActions` la filtra, il motore non la vede. Da
+un seduto con poteri, da un morto o da un membro del branco: 400; due volte: 409. `GET /game/actions` offre
+al seduto senza poteri una sola voce `SLEEP` (required, senza bersagli).
+
+**Scelte non scritte nella sezione 3** (vedi anche `docs/expected-behavior.md`, sezione 6): `GET /game/actions` in MASTER_FREE mostra anche i voti già
 dati (la scelta resta offerta, il 409 avvisa).

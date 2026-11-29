@@ -117,6 +117,16 @@ class InsightsEdgeFlowTest {
         .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"%s\"}".formatted(command)));
   }
 
+  /** Every living seat without a night power confirms SLEEP: the night closes when all have confirmed (MASTER_FREE). */
+  private void sleepers(String publicId) throws Exception {
+    for (String user : everyone(publicId)) {
+      String json = mockMvc.perform(get("/game/actions/" + publicId).session(sessions.get(user)))
+          .andReturn().getResponse().getContentAsString();
+      if (((List<?>) JsonPath.read(json, "$.actions[?(@.type == 'SLEEP')]")).isEmpty()) continue;
+      play(user, publicId, actions(act(user, "SLEEP", null))).andExpect(status().isOk());
+    }
+  }
+
   private List<GamePlayer> seats(String publicId) {
     Game game = gameRepository.findByPublicId(publicId).orElseThrow();
     return gamePlayerRepository.findSeats(game);
@@ -215,6 +225,8 @@ class InsightsEdgeFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     String body =
         play(wolf, game, actions(act(wolf, "MAUL", farmer)))
@@ -257,6 +269,8 @@ class InsightsEdgeFlowTest {
     String illusionist = userWithRole(game, Role.ILLUSIONIST);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(illusionist, game, actions(act(illusionist, "BLOCK", seer))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     play(wolf, game, actions(act(wolf, "MAUL", farmer))).andExpect(jsonPath("$.subphase").value("VOTE"));
@@ -272,6 +286,8 @@ class InsightsEdgeFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     String illusionist = userWithRole(game, Role.ILLUSIONIST);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
 
     play(illusionist, game, actions(act(illusionist, "BLOCK", seer))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
@@ -333,7 +349,7 @@ class InsightsEdgeFlowTest {
   }
 
   @Test
-  void outsiderSeesNothing_untilTheEndedGame_thenSeesAll() throws Exception {
+  void outsiderSeesNothing_evenAfterTheEndedGame_ownerKeepsHisOwn() throws Exception {
     String game = create(MASTER_PLAYERS, "\"WOLF\": 1, \"SEER\": 1, \"FARMER\": 4");
     String seer = userWithRole(game, Role.SEER);
     String wolf = userWithRole(game, Role.WOLF);
@@ -343,9 +359,11 @@ class InsightsEdgeFlowTest {
     insightsOf(OUTSIDER, game).andExpect(jsonPath("$.insights", empty())).andExpect(jsonPath("$.blocked", empty()));
 
     command(BOSS, game, "END_GAME").andExpect(status().isOk());
-    insightsOf(OUTSIDER, game)
+    insightsOf(OUTSIDER, game).andExpect(jsonPath("$.insights", empty())).andExpect(jsonPath("$.blocked", empty()));
+    insightsOf(seer, game)
         .andExpect(jsonPath("$.insights", hasSize(1)))
         .andExpect(jsonPath("$.insights[0].player").value(seer));
+    insightsOf(BOSS, game).andExpect(jsonPath("$.insights", hasSize(1)));
   }
 
   @Test
@@ -366,6 +384,8 @@ class InsightsEdgeFlowTest {
     String game = create(FREE_PLAYERS, "\"WOLF\": 1, \"SEER\": 1, \"FARMER\": 5", "MASTER_FREE");
     String seer = userWithRole(game, Role.SEER);
     String wolf = userWithRole(game, Role.WOLF);
+
+    sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     play(wolf, game, actions(act(wolf, "MAUL", seer)))

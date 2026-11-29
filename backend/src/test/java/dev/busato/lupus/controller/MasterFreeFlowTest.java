@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
@@ -114,6 +115,15 @@ class MasterFreeFlowTest {
     return mockMvc.perform(get("/game/actions/" + publicId).session(sessions.get(user)));
   }
 
+  /** Every living seat without a night power confirms SLEEP: the night closes when all have confirmed (MASTER_FREE). */
+  private void sleepers(String publicId) throws Exception {
+    for (String user : everyone(publicId)) {
+      String json = actionsOf(user, publicId).andReturn().getResponse().getContentAsString();
+      if (((List<?>) JsonPath.read(json, "$.actions[?(@.type == 'SLEEP')]")).isEmpty()) continue;
+      play(user, publicId, actions(act(user, "SLEEP", null))).andExpect(status().isOk());
+    }
+  }
+
   /** One night action as JSON; target null = no target. */
   private static String act(String actor, String type, String target) {
     return "{\"actor\": \"%s\", \"type\": \"%s\", \"target\": %s}"
@@ -210,6 +220,8 @@ class MasterFreeFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(wolf, game, actions(act(wolf, "MAUL", farmer)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.subphase").value("NIGHT"))
@@ -238,6 +250,8 @@ class MasterFreeFlowTest {
     String farmerA = usersWithRole(game, Role.FARMER).get(0);
     String farmerB = usersWithRole(game, Role.FARMER).get(1);
 
+    sleepers(game);
+
     play(seer, game, actions(act(seer, "INVESTIGATE", wolfA))).andExpect(status().isOk());
     play(wolfA, game, actions(act(wolfA, "MAUL", farmerA)))
         .andExpect(jsonPath("$.subphase").value("NIGHT"));
@@ -257,6 +271,8 @@ class MasterFreeFlowTest {
     String sheriff = userWithRole(game, Role.SHERIFF);
     String wolf = userWithRole(game, Role.WOLF);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
 
     play(wolf, game, actions(act(wolf, "MAUL", farmer)))
         .andExpect(jsonPath("$.subphase").value("NIGHT"));
@@ -295,6 +311,8 @@ class MasterFreeFlowTest {
     List<String> farmers = usersWithRole(game, Role.FARMER);
     String dead = farmers.get(0);
 
+    sleepers(game);
+
     play(wolf, game, actions(act(wolf, "MAUL", dead))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
 
@@ -320,6 +338,8 @@ class MasterFreeFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     List<String> farmers = usersWithRole(game, Role.FARMER);
     String dead = farmers.get(0);
+
+    sleepers(game);
 
     play(wolf, game, actions(act(wolf, "MAUL", dead))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
@@ -348,6 +368,7 @@ class MasterFreeFlowTest {
     String anointed = farmers.get(1);
 
     // the night: the wolf mauls, the spreader anoints (the anointed survives the night)
+    sleepers(game);
     play(wolf, game, actions(act(wolf, "MAUL", dead))).andExpect(status().isOk());
     play(spreader, game, actions(act(spreader, "PLAGUE", anointed)))
         .andExpect(jsonPath("$.subphase").value("VOTE"))
@@ -381,6 +402,8 @@ class MasterFreeFlowTest {
     String seer = userWithRole(game, Role.SEER);
     List<String> farmers = usersWithRole(game, Role.FARMER);
 
+    sleepers(game);
+
     play(wolf, game, actions(act(wolf, "MAUL", farmers.get(0)))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     // everyone votes Sam except Sam (votes the wolf) and the wolf (votes Sam, one vote for the wolf)
@@ -413,6 +436,8 @@ class MasterFreeFlowTest {
     List<String> farmers = usersWithRole(game, Role.FARMER);
     String dead = farmers.get(0);
     String victim = farmers.get(1);
+
+    sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", wolves.get(0)))).andExpect(status().isOk());
     play(wolves.get(0), game, actions(act(wolves.get(0), "MAUL", dead))).andExpect(status().isOk());
@@ -487,6 +512,8 @@ class MasterFreeFlowTest {
     String seer = userWithRole(game, Role.SEER);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(wolf, game, actions(act(wolf, "MAUL", farmer))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     play(wolf, game, vote(wolf, seer)).andExpect(status().isOk());
@@ -510,6 +537,8 @@ class MasterFreeFlowTest {
     String wolf = userWithRole(game, Role.WOLF);
     String farmer = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(wolf, game, actions(act(wolf, "MAUL", farmer))).andExpect(status().isOk());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     // now in the VOTE: a first vote is pending
@@ -531,5 +560,126 @@ class MasterFreeFlowTest {
             .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"END_GAME\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.winner").value("DRAW"));
+  }
+
+  @Test
+  void samExtra_reportsKillTheAnointed_subphaseStaysExtra_thenRevengeClosesTheDay() throws Exception {
+    String game = create("\"PLAGUE_SPREADER\": 1, \"WOLF\": 1, \"SAM\": 1, \"SEER\": 1, \"FARMER\": 3");
+    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
+    String wolf = userWithRole(game, Role.WOLF);
+    String sam = userWithRole(game, Role.SAM);
+    String seer = userWithRole(game, Role.SEER);
+    List<String> farmers = usersWithRole(game, Role.FARMER);
+    String dead = farmers.get(0);
+    String anointed = farmers.get(1);
+    String last = farmers.get(2);
+
+    // night: the wolf mauls, the seer looks at the wolf, the spreader anoints
+    sleepers(game);
+    play(wolf, game, actions(act(wolf, "MAUL", dead))).andExpect(status().isOk());
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
+    play(spreader, game, actions(act(spreader, "PLAGUE", anointed)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+    // VOTE: everybody votes Sam, Sam votes the wolf: Sam and the wolf go to ballot 1
+    play(wolf, game, vote(wolf, sam)).andExpect(status().isOk());
+    play(sam, game, vote(sam, wolf)).andExpect(status().isOk());
+    play(seer, game, vote(seer, sam)).andExpect(status().isOk());
+    play(dead, game, vote(dead, sam)).andExpect(status().isOk());
+    play(anointed, game, vote(anointed, sam)).andExpect(status().isOk());
+    play(last, game, vote(last, sam)).andExpect(status().isOk());
+    play(spreader, game, vote(spreader, sam))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(sam, wolf)));
+    // ballot 1: the alive non-candidates vote Sam, the last one sends him to the stake
+    play(seer, game, vote(seer, sam)).andExpect(status().isOk());
+    play(anointed, game, vote(anointed, sam)).andExpect(status().isOk());
+    play(last, game, vote(last, sam)).andExpect(status().isOk());
+    play(spreader, game, vote(spreader, sam))
+        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.eliminated").value(sam));
+
+    // EXTRA: a report and a revenge in one request is refused; the anointed cannot report himself
+    play(wolf, game, actions(act(wolf, "PLAGUE", anointed), act(wolf, "REVENGE", last)))
+        .andExpect(status().isBadRequest());
+    play(anointed, game, actions(act(anointed, "PLAGUE", anointed))).andExpect(status().isBadRequest());
+
+    // five alive: a majority is three reports; the subphase stays EXTRA
+    play(spreader, game, actions(act(spreader, "PLAGUE", anointed)))
+        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.deaths", empty()));
+    play(wolf, game, actions(act(wolf, "PLAGUE", anointed))).andExpect(jsonPath("$.deaths", empty()));
+    play(seer, game, actions(act(seer, "PLAGUE", anointed)))
+        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.deaths", contains(anointed)))
+        .andExpect(jsonPath("$.winner", nullValue()));
+
+    // Sam's revenge closes the day: round 2 starts with the night
+    play(sam, game, actions(act(sam, "REVENGE", last)))
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"))
+        .andExpect(jsonPath("$.deaths", contains(last)));
+  }
+
+  /** Night of the farmers: the night stays open until the last farmer sleeps (every living seat confirms). */
+  @Test
+  void nightWaitsForTheLastFarmerToSleep() throws Exception {
+    String game = create(WOLF_SEER_FARMERS);
+    String seer = userWithRole(game, Role.SEER);
+    String wolf = userWithRole(game, Role.WOLF);
+    List<String> farmers = usersWithRole(game, Role.FARMER);
+
+    play(wolf, game, actions(act(wolf, "MAUL", farmers.get(0)))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    for (String farmer : farmers.subList(0, 4)) {
+      play(farmer, game, actions(act(farmer, "SLEEP", null))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    }
+    play(farmers.get(4), game, actions(act(farmers.get(4), "SLEEP", null)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(farmers.get(0))));
+  }
+
+  /** SLEEP is for a seat without night power: the seer is refused, and a second SLEEP is a conflict. */
+  @Test
+  void seerCannotSleep_andASecondSleepIsConflict() throws Exception {
+    String game = create(WOLF_SEER_FARMERS);
+    String seer = userWithRole(game, Role.SEER);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    play(seer, game, actions(act(seer, "SLEEP", null))).andExpect(status().isBadRequest());
+    play(farmer, game, actions(act(farmer, "SLEEP", null))).andExpect(status().isOk());
+    play(farmer, game, actions(act(farmer, "SLEEP", null))).andExpect(status().isConflict());
+  }
+
+  /** The farmer is offered SLEEP (required, no target); the seer gets only his investigation. */
+  @Test
+  void sleepIsOfferedToAFarmerNotToTheSeer() throws Exception {
+    String game = create(WOLF_SEER_FARMERS);
+    String seer = userWithRole(game, Role.SEER);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    actionsOf(farmer, game)
+        .andExpect(jsonPath("$.actions", hasSize(1)))
+        .andExpect(jsonPath("$.actions[0].type").value("SLEEP"))
+        .andExpect(jsonPath("$.actions[0].actors", contains(farmer)))
+        .andExpect(jsonPath("$.actions[0].targets", empty()))
+        .andExpect(jsonPath("$.actions[0].required").value(true));
+    actionsOf(seer, game)
+        .andExpect(jsonPath("$.actions", hasSize(1)))
+        .andExpect(jsonPath("$.actions[0].type").value("INVESTIGATE"));
+  }
+
+  /** The timer resolves the night even if the farmers did not sleep. */
+  @Test
+  void timeoutResolvesTheNightEvenWithMissingSleeps() throws Exception {
+    String game = create(WOLF_SEER_FARMERS, 5);
+    String wolf = userWithRole(game, Role.WOLF);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    play(wolf, game, actions(act(wolf, "MAUL", farmer))).andExpect(status().isOk());
+    expireDeadline(game);
+    mockMvc.perform(post("/game/status/" + game).with(csrf()).session(sessions.get("p-one"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"TIMEOUT\"}"))
+        .andExpect(status().isOk());
+    actionsOf("master", game).andExpect(jsonPath("$.subphase").value("VOTE"));
   }
 }

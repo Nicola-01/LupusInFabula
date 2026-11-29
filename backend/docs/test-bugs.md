@@ -74,3 +74,15 @@ sezione 12.
   - Ottenuto: 201.
 - **Causa probabile:** con `larger == true`, `GameService.deal` non controlla `deck.size() > seated`.
 - **Test:** `GameCreationFlowTest.largerRoleNumberWithSameCountIsInvalid`
+
+## T5 — MASTER_FREE: all'unto viene offerto di segnalare se stesso
+
+**Risolto:** `MasterFreeService.options` toglie il sedile di chi chiede dai bersagli `PLAGUE` (e scarta l'opzione se non ne resta).
+
+- **Regola:** sezione 5.2 di `expected-behavior.md` (l'unto non segnala se stesso). Il README del
+  motore stabilisce che le opzioni offerte e la validazione della POST seguono le stesse regole.
+- **Scenario:** MASTER_FREE, in `VOTE`; l'unto chiede `GET /game/actions/{id}`.
+  - Atteso: nessuna opzione `PLAGUE` che abbia lui stesso tra i bersagli.
+  - Ottenuto: un'opzione `PLAGUE` con bersaglio sé stesso, che la POST poi rifiuta con 400.
+- **Test:** `MasterFreeFixesFlowTest.anointedOptionsDoNotOfferHimself`. Quando il bug è corretto,
+  il test controlla anche l'altra metà del caso: un altro vivo vede l'unto tra i bersagli.

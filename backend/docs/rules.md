@@ -660,3 +660,7 @@ Regole:
 - **B.** I lupi confermano la coppia (bersaglio, attaccante); la notte si risolve quando tutti i lupi vivi hanno confermato la stessa coppia.
 - **C.** Timer scaduto: di giorno chi non ha votato vota a caso tra i bersagli validi; di notte chi non ha agito non fa nulla.
 - **D.** L'unto muore se, parlando, dice "si'" o "no": in MASTER_FREE un giocatore vivo lo segnala e la morte vale se la maggioranza dei vivi conferma. Con il master lo segna il master (sottofase EXTRA).
+- **E.** Peste in EXTRA: se il votato e' un Sam morto, finche' Sam aspetta i vivi possono segnalare l'unto come in VOTE; con la maggioranza muore subito, la vittoria si controlla e la sottofase resta EXTRA. La vendetta di Sam o la richiesta vuota chiudono sempre il giorno; segnalazione e vendetta nella stessa richiesta sono un 400.
+- **F.** L'unto non puo' segnalare se stesso (400). La maggioranza resta "piu' della meta' dei vivi": l'unto conta tra i vivi, ma non segnala.
+- **G.** Le risposte private (veggente, medium, dorky, blocchi) si leggono solo da chi le ha ricevute, anche a partita finita. Il master di una partita con master le vede tutte; spettatori, anonimi e gli altri giocatori ricevono una lista vuota. I ruoli a fine partita restano visibili a tutti in `GET /game/players`: questa regola riguarda solo le risposte.
+- **H.** In MASTER_FREE ogni giocatore vivo conferma ogni notte, anche senza poteri (`SLEEP`): contro il meta gaming, e cosi' una notte senza azioni si chiude.

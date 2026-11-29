@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
@@ -119,6 +120,15 @@ class MasterFreeEdgeFlowTest {
         .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"%s\"}".formatted(command)));
   }
 
+  /** Every living seat without a night power confirms SLEEP: the night closes when all have confirmed (MASTER_FREE). */
+  private void sleepers(String publicId) throws Exception {
+    for (String user : everyone(publicId)) {
+      String json = actionsOf(user, publicId).andReturn().getResponse().getContentAsString();
+      if (((List<?>) JsonPath.read(json, "$.actions[?(@.type == 'SLEEP')]")).isEmpty()) continue;
+      play(user, publicId, actions(act(user, "SLEEP", null))).andExpect(status().isOk());
+    }
+  }
+
   /** One night action as JSON; target null = no target. */
   private static String act(String actor, String type, String target) {
     return "{\"actor\": \"%s\", \"type\": \"%s\", \"target\": %s}"
@@ -195,8 +205,16 @@ class MasterFreeEdgeFlowTest {
     loadGame(publicId).setDeadline(Instant.now().minusSeconds(1));
   }
 
+  /** Sets the role of every seat (bySeat[0] = seat 1): the roles are dealt at random, so the test fixes them. */
+  private void fixRoles(String publicId, Role... bySeat) {
+    for (GamePlayer gp : seats(publicId)) gp.setRole(bySeat[gp.getSeat() - 1]);
+    gamePlayerRepository.flush();
+    entityManager.clear();
+  }
+
   /** WOLF_SEER_FARMERS, night 1: the seer looks at the wolf, the wolf mauls the victim; the day starts at the vote. */
   private void nightOne(String game, String seer, String wolf, String victim) throws Exception {
+    sleepers(game);
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     play(wolf, game, actions(act(wolf, "MAUL", victim)))
         .andExpect(jsonPath("$.subphase").value("VOTE"))
@@ -225,6 +243,7 @@ class MasterFreeEdgeFlowTest {
 
   /** PLAGUE_WOLF_FARMERS, night 1: the wolf mauls the first farmer, the spreader anoints the second. */
   private void plagueNight(String game, String spreader, String wolf, List<String> farmers) throws Exception {
+    sleepers(game);
     play(wolf, game, actions(act(wolf, "MAUL", farmers.get(0)))).andExpect(status().isOk());
     play(spreader, game, actions(act(spreader, "PLAGUE", farmers.get(1))))
         .andExpect(jsonPath("$.subphase").value("VOTE"));
@@ -245,6 +264,8 @@ class MasterFreeEdgeFlowTest {
     List<String> farmers = usersWithRole(game, Role.FARMER);
     String f1 = farmers.get(0);
     String f2 = farmers.get(1);
+
+    sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
     play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
@@ -268,6 +289,8 @@ class MasterFreeEdgeFlowTest {
     String knight = userWithRole(game, Role.KNIGHT);
     String f1 = usersWithRole(game, Role.FARMER).get(0);
 
+    sleepers(game);
+
     play(knight, game, actions(act(knight, "PROTECT", f1))).andExpect(status().isOk());
     play(explorer, game, actions(act(explorer, "EXPLORE", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
     // the wolf confirms the same exploration: the pack agrees, the explorer passes the knight
@@ -286,6 +309,7 @@ class MasterFreeEdgeFlowTest {
     String f1 = usersWithRole(game, Role.FARMER).get(0);
 
     // with a living wolf the puppy cannot attack
+    sleepers(game);
     play(puppy, game, actions(act(puppy, "MAUL", f1))).andExpect(status().isBadRequest());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     // the puppy is a pack member and has not confirmed: the night stays open
@@ -302,6 +326,8 @@ class MasterFreeEdgeFlowTest {
     String puppy = userWithRole(game, Role.PUPPY);
     String seer = userWithRole(game, Role.SEER);
     String f1 = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
 
     play(puppy, game, actions(act(puppy, "MAUL", f1))).andExpect(status().isBadRequest());
     // the pack cannot attack, so the seer's confirmation alone closes the night
@@ -344,37 +370,110 @@ class MasterFreeEdgeFlowTest {
     play(farmers.get(0), game, vote(farmers.get(0), wolf)).andExpect(status().is4xxClientError());
   }
 
-  // 7 (rule C)
+  // 7a (rule C): one alive non-candidate; his timed-out vote sends one of the two candidates to the stake
   @Test
-  void timeoutInBallot1AndBallot2() throws Exception {
-    String game = create(WOLF_SEER_FARMERS, 5);
-    String seer = userWithRole(game, Role.SEER);
-    String wolf = userWithRole(game, Role.WOLF);
-    List<String> farmers = usersWithRole(game, Role.FARMER);
-    String second = farmers.get(1);
-    nightOne(game, seer, wolf, farmers.get(0));
-    dayToBallot1(game, seer, wolf, farmers);
+  void timeoutInBallot1() throws Exception {
+    // seven seats, four dead before the vote: F1 and F2 and the berserker (rage), the sheriff (shot at a farmer)
+    String game = create("\"WOLF\": 1, \"BERSERKER\": 1, \"SHERIFF\": 1, \"SEER\": 1, \"FARMER\": 3", 5);
+    fixRoles(game, Role.WOLF, Role.BERSERKER, Role.SHERIFF, Role.SEER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String wolf = table.get(0);
+    String berserker = table.get(1);
+    String sheriff = table.get(2);
+    String seer = table.get(3);
+    String f1 = table.get(4);
+    String f2 = table.get(5);
+    String f3 = table.get(6);
 
-    // nobody votes in ballot 1: the timer runs out and the voters vote at random
+    // night 1: the seer looks at F1, the sheriff shoots F3 (a villager: the sheriff dies), the pack rages on F1 and F2
+    sleepers(game);
+    play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
+    play(sheriff, game, actions(act(sheriff, "SHOT", f3))).andExpect(status().isOk());
+    play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(berserker, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(wolf, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+
+    // the vote: the wolf gets five votes, the seer two (from the wolf and F3): ballot 1 has the wolf and the seer
+    play(wolf, game, vote(wolf, seer)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(seer, game, vote(seer, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(f3, game, vote(f3, seer)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(f1, game, vote(f1, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(f2, game, vote(f2, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(berserker, game, vote(berserker, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(sheriff, game, vote(sheriff, wolf))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, seer)));
+
+    // ballot 1: nobody votes, F3 is the only alive non-candidate; the timer makes his random vote for a candidate
     expireDeadline(game);
     command("mf-p1", game, "TIMEOUT").andExpect(status().isOk());
-    assertThat(loadGame(game).getSubphase()).isNotEqualTo(GameSubPhase.BALLOT_1);
     assertThat(gameActionRepository.findLog(loadGame(game)))
         .filteredOn(a -> a.getType() == ActionType.VOTE && a.getSubphase() == GameSubPhase.BALLOT_1)
-        .isNotEmpty()
+        .hasSize(1)
         .allSatisfy(a -> {
-          assertThat(a.getTarget()).isNotNull();
-          assertThat(List.of(wolf, second)).contains(a.getTarget().getPlayer().getUsername());
-          assertThat(List.of(wolf, second)).doesNotContain(a.getActor().getPlayer().getUsername());
-          assertThat(a.getActor().getPlayer().getUsername()).isNotEqualTo(a.getTarget().getPlayer().getUsername());
+          assertThat(a.getActor().getPlayer().getUsername()).isEqualTo(f3);
+          assertThat(List.of(wolf, seer)).contains(a.getTarget().getPlayer().getUsername());
         });
+    // one candidate went to the stake, the other lives (the vote is one-sided: no tie)
+    assertThat(isDead(game, wolf) != isDead(game, seer)).isTrue();
+    assertThat(isDead(game, f3)).isFalse();
+  }
 
-    // a tie in ballot 1 goes to ballot 2: the timer runs out there too, and a candidate goes to the stake
-    if (loadGame(game).getSubphase() == GameSubPhase.BALLOT_2) {
-      expireDeadline(game);
-      command("mf-p1", game, "TIMEOUT").andExpect(status().isOk());
-    }
-    assertThat(isDead(game, wolf) || isDead(game, second)).isTrue();
+  // 7b (rule C): a tie in ballot 1 goes to ballot 2, where the timer sends the random votes
+  @Test
+  void timeoutInBallot2() throws Exception {
+    // the night of packAgreesOnTheBerserkersRage: F1, F2 and the berserker die; alive: wolf, seer, F3, F4
+    String game = create("\"WOLF\": 1, \"BERSERKER\": 1, \"SEER\": 1, \"FARMER\": 4", 5);
+    fixRoles(game, Role.WOLF, Role.BERSERKER, Role.SEER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String wolf = table.get(0);
+    String berserker = table.get(1);
+    String seer = table.get(2);
+    String f1 = table.get(3);
+    String f2 = table.get(4);
+    String f3 = table.get(5);
+    String f4 = table.get(6);
+
+    sleepers(game);
+
+    play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
+    play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(berserker, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(wolf, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+
+    // the vote: the wolf gets five votes, the seer two: ballot 1 has the wolf and the seer
+    play(f1, game, vote(f1, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(f2, game, vote(f2, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(berserker, game, vote(berserker, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(wolf, game, vote(wolf, seer)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(seer, game, vote(seer, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(f3, game, vote(f3, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(f4, game, vote(f4, seer))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, seer)));
+
+    // ballot 1: F3 votes the wolf, F4 votes the seer: a tie, both go to ballot 2
+    play(f3, game, vote(f3, wolf)).andExpect(status().isOk());
+    play(f4, game, vote(f4, seer))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_2"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, seer)));
+
+    // ballot 2: nobody votes, the timer runs out; the random votes of F3 and F4 are for the wolf or the seer,
+    // and whichever candidate gets the most (a random pick on a tie) goes to the stake
+    expireDeadline(game);
+    command("mf-p1", game, "TIMEOUT").andExpect(status().isOk());
+    assertThat(isDead(game, wolf) != isDead(game, seer)).isTrue();
+    assertThat(gameActionRepository.findLog(loadGame(game)))
+        .filteredOn(a -> a.getType() == ActionType.VOTE && a.getSubphase() == GameSubPhase.BALLOT_2)
+        .hasSize(2)
+        .allSatisfy(a -> {
+          assertThat(List.of(f3, f4)).contains(a.getActor().getPlayer().getUsername());
+          assertThat(List.of(wolf, seer)).contains(a.getTarget().getPlayer().getUsername());
+        });
   }
 
   // 8
@@ -421,22 +520,27 @@ class MasterFreeEdgeFlowTest {
   @Test
   void plagueMajorityCountsOnlyAlivePlayers() throws Exception {
     String game = create(PLAGUE_WOLF_FARMERS);
-    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
-    String wolf = userWithRole(game, Role.WOLF);
-    List<String> farmers = usersWithRole(game, Role.FARMER);
-    String f1 = farmers.get(0);
-    String f2 = farmers.get(1);
-    plagueNight(game, spreader, wolf, farmers);
+    // seat 1 the spreader, seat 2 the wolf, seats 3..7 farmers: the anointed is seat 5, its neighbours seats 4 and 6
+    fixRoles(game, Role.PLAGUE_SPREADER, Role.WOLF, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String spreader = table.get(0);
+    String wolf = table.get(1);
+    String f1 = table.get(2);
+    String left = table.get(3);
+    String f2 = table.get(4);
+    String right = table.get(5);
+    String seat7 = table.get(6);
+    plagueNight(game, spreader, wolf, List.of(f1, f2, left, right, seat7));
 
-    // F1 died at night: his report does not count
+    // F1 (seat 3) died at night: his report does not count
     report(f1, game, f2).andExpect(status().is4xxClientError());
     // six alive: a majority is four reports, three are not enough
     report(spreader, game, f2).andExpect(jsonPath("$.subphase").value("VOTE"));
-    report(farmers.get(2), game, f2).andExpect(jsonPath("$.subphase").value("VOTE"));
-    report(farmers.get(3), game, f2).andExpect(jsonPath("$.subphase").value("VOTE"));
+    report(left, game, f2).andExpect(jsonPath("$.subphase").value("VOTE"));
+    report(right, game, f2).andExpect(jsonPath("$.subphase").value("VOTE"));
     assertThat(isDead(game, f2)).isFalse();
 
-    report(farmers.get(4), game, f2)
+    report(seat7, game, f2)
         .andExpect(jsonPath("$.subphase").value("VOTE"))
         .andExpect(jsonPath("$.deaths", contains(f2)));
     assertThat(isDead(game, f2)).isTrue();
@@ -448,36 +552,37 @@ class MasterFreeEdgeFlowTest {
   @Test
   void plagueChainInMasterFree() throws Exception {
     String game = create(PLAGUE_WOLF_FARMERS);
-    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
-    String wolf = userWithRole(game, Role.WOLF);
-    List<String> farmers = usersWithRole(game, Role.FARMER);
-    String f2 = farmers.get(1);
-    plagueNight(game, spreader, wolf, farmers);
+    // seat 1 the spreader, seat 2 the wolf, seats 3..7 farmers: the anointed is seat 5, its neighbours seats 4 and 6
+    fixRoles(game, Role.PLAGUE_SPREADER, Role.WOLF, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String spreader = table.get(0);
+    String wolf = table.get(1);
+    String f1 = table.get(2);
+    String seat4 = table.get(3);
+    String f2 = table.get(4);
+    String seat6 = table.get(5);
+    String seat7 = table.get(6);
+    plagueNight(game, spreader, wolf, List.of(f1, f2, seat4, seat6, seat7));
     // six alive: four reports (the spreader and three farmers) kill F2
     report(spreader, game, f2).andExpect(status().isOk());
-    report(farmers.get(2), game, f2).andExpect(status().isOk());
-    report(farmers.get(3), game, f2).andExpect(status().isOk());
-    report(farmers.get(4), game, f2).andExpect(jsonPath("$.deaths", contains(f2)));
+    report(seat4, game, f2).andExpect(status().isOk());
+    report(seat6, game, f2).andExpect(status().isOk());
+    report(seat7, game, f2).andExpect(jsonPath("$.deaths", contains(f2)));
 
-    // five alive: the anointed are the nearest alive seats on each side of F2
-    String left = nearestAlive(game, f2, -1);
-    String right = nearestAlive(game, f2, 1);
-    String notAnointed =
-        everyone(game).stream()
-            .filter(u -> !isDead(game, u) && !u.equals(left) && !u.equals(right))
-            .findFirst()
-            .orElseThrow();
-    report(spreader, game, notAnointed).andExpect(status().is4xxClientError());
+    // five alive: the anointed are the nearest alive seats on each side of F2 (seats 4 and 6)
+    assertThat(nearestAlive(game, f2, -1)).isEqualTo(seat4);
+    assertThat(nearestAlive(game, f2, 1)).isEqualTo(seat6);
+    // seat 7 is alive but not anointed: rejected
+    report(spreader, game, seat7).andExpect(status().is4xxClientError());
 
     // the left neighbour: more than half of five is three reports, from alive players other than him
-    List<String> reporters = everyone(game).stream().filter(u -> !isDead(game, u) && !u.equals(left)).limit(3).toList();
-    report(reporters.get(0), game, left)
+    report(spreader, game, seat4)
         .andExpect(jsonPath("$.deaths", empty()));
-    report(reporters.get(1), game, left)
+    report(wolf, game, seat4)
         .andExpect(jsonPath("$.deaths", empty()));
-    assertThat(isDead(game, left)).isFalse();
-    report(reporters.get(2), game, left).andExpect(jsonPath("$.deaths", contains(left)));
-    assertThat(isDead(game, left)).isTrue();
+    assertThat(isDead(game, seat4)).isFalse();
+    report(seat7, game, seat4).andExpect(jsonPath("$.deaths", contains(seat4)));
+    assertThat(isDead(game, seat4)).isTrue();
   }
 
   // 12 (rewind)
@@ -491,6 +596,8 @@ class MasterFreeEdgeFlowTest {
     List<String> farmers = usersWithRole(game, Role.FARMER);
     String f1 = farmers.get(0);
     String f2 = farmers.get(1);
+
+    sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", w1))).andExpect(status().isOk());
     play(w1, game, actions(act(w1, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
@@ -521,6 +628,8 @@ class MasterFreeEdgeFlowTest {
     String seer = userWithRole(game, Role.SEER);
     List<String> farmers = usersWithRole(game, Role.FARMER);
     String f1 = farmers.get(0);
+
+    sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
     play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("VOTE"));

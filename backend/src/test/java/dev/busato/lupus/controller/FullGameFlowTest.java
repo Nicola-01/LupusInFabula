@@ -140,6 +140,13 @@ class FullGameFlowTest {
     return seats(publicId).stream().map(seat -> seat.getPlayer().getUsername()).toList();
   }
 
+  /** Sets the role of every seat (bySeat[0] = seat 1): the roles are dealt at random, so the test fixes them. */
+  private void fixRoles(String publicId, Role... bySeat) {
+    for (GamePlayer gp : seats(publicId)) gp.setRole(bySeat[gp.getSeat() - 1]);
+    gamePlayerRepository.flush();
+    entityManager.clear();
+  }
+
   private String nameAt(String publicId, int seat) {
     return seats(publicId).stream()
         .filter(gp -> gp.getSeat() == seat)
@@ -544,18 +551,14 @@ class FullGameFlowTest {
   @Test
   void lastCandidatesKilledByPlagueEndTheDay() throws Exception {
     String game = create(6, "\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 4");
-    String wolf = userWithRole(game, Role.WOLF);
-    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
-
-    // two adjacent farmers A and B (seat, seat+1): with six seats and four farmers there always is one
-    List<GamePlayer> table = seats(game);
-    int i = IntStream.range(0, table.size() - 1)
-        .filter(k -> table.get(k).getRole() == Role.FARMER && table.get(k + 1).getRole() == Role.FARMER)
-        .findFirst()
-        .orElseThrow();
-    String a = table.get(i).getPlayer().getUsername();
-    String b = table.get(i + 1).getPlayer().getUsername();
-    String c = farmers(game).stream().filter(f -> !f.equals(a) && !f.equals(b)).findFirst().orElseThrow();
+    // seats: 1 wolf, 2 spreader, 3 A, 4 B (its right neighbour), 5 C (mauled at night), 6 farmer
+    fixRoles(game, Role.WOLF, Role.PLAGUE_SPREADER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String wolf = table.get(0);
+    String spreader = table.get(1);
+    String a = table.get(2);
+    String b = table.get(3);
+    String c = table.get(4);
 
     // night 1: the spreader anoints A, the wolf mauls C (the anointed survives the night)
     step(game, actions(action(spreader, "PLAGUE", a), action(wolf, "MAUL", c)))

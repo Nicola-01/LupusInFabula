@@ -135,6 +135,13 @@ class StakeEdgeFlowTest {
         .toList();
   }
 
+  /** Sets the role of every seat (bySeat[0] = seat 1): the roles are dealt at random, so the test fixes them. */
+  private void fixRoles(String publicId, Role... bySeat) {
+    for (GamePlayer gp : seats(publicId)) gp.setRole(bySeat[gp.getSeat() - 1]);
+    gamePlayerRepository.flush();
+    entityManager.clear();
+  }
+
   private List<GameAction> log(String publicId) {
     return gameActionRepository.findLog(state(publicId));
   }
@@ -460,30 +467,16 @@ class StakeEdgeFlowTest {
   @Test
   void chainSkipsTheBurntSeat() throws Exception {
     String game = create(6, "\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 4");
-    String wolf = userWithRole(game, Role.WOLF);
-    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
-    List<GamePlayer> table = seats(game);
-    int n = table.size();
-
-    // A and B = A+1 are farmers; L = A-1 is preferably not the wolf
-    int a = IntStream.range(0, n)
-        .filter(k -> table.get(k).getRole() == Role.FARMER && table.get((k + 1) % n).getRole() == Role.FARMER)
-        .boxed()
-        .min(Comparator.comparingInt((Integer k) -> table.get(Math.floorMod(k - 1, n)).getRole() == Role.WOLF ? 1 : 0))
-        .orElseThrow();
-    String aName = table.get(a).getPlayer().getUsername();
-    String bName = table.get((a + 1) % n).getPlayer().getUsername();
-    // M, the mauled farmer: a farmer at A+2..A+4, so never A, B or L
-    String mName = IntStream.of((a + 2) % n, (a + 3) % n, (a + 4) % n)
-        .filter(k -> table.get(k).getRole() == Role.FARMER)
-        .mapToObj(k -> table.get(k).getPlayer().getUsername())
-        .findFirst()
-        .orElseThrow();
-    // X: the farmer left, alive, not A, B or M
-    String xName = farmers(game).stream()
-        .filter(f -> !f.equals(aName) && !f.equals(bName) && !f.equals(mName))
-        .findFirst()
-        .orElseThrow();
+    // seats: 1 wolf, 2 spreader, 3 A (anointed), 4 B (its right neighbour, burnt), 5 X, 6 M (mauled at night)
+    fixRoles(game, Role.WOLF, Role.PLAGUE_SPREADER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = seats(game).stream().map(gp -> gp.getPlayer().getUsername()).toList();
+    String wolf = table.get(0);
+    String spreader = table.get(1);
+    int a = 2; // index of A in the seat order
+    String aName = table.get(a);
+    String bName = table.get(3);
+    String xName = table.get(4);
+    String mName = table.get(5);
 
     // night 1: the spreader anoints A, the wolf mauls M
     step(game, actions(action(spreader, "PLAGUE", aName), action(wolf, "MAUL", mName)))

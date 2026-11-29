@@ -19,8 +19,14 @@ final class RoleVisibility {
    * because the master has no seat. A null viewer (anonymous) sees only what canSee gives: nothing.
    */
   static boolean seesAll(Game game, UUID viewerId) {
-    if (game.getEndedAt() != null) return true;
-    // anonymous spectator: no id, so no master either
+    return game.getEndedAt() != null || runsGame(game, viewerId);
+  }
+
+  /**
+   * The master of a game that has one (not MASTER_FREE): he runs it, so he sees everything. Uses the id
+   * because the master has no seat. A null viewer (anonymous) is never the master.
+   */
+  private static boolean runsGame(Game game, UUID viewerId) {
     if (viewerId == null) return false;
     // in master-free the master is a normal player: his view comes from canSee
     return viewerId.equals(game.getMaster().getId())
@@ -28,11 +34,11 @@ final class RoleVisibility {
   }
 
   /**
-   * Whose private answers (seer, medium, dorky, blocks) a viewer reads: everybody's if seesAll, otherwise only
-   * his own. A spectator (null viewer) or a seated player who is not the asker reads none.
+   * Whose private answers (seer, medium, dorky, blocks) a viewer reads: the master of a game with a master reads
+   * everybody's; everybody else, also after the end, only his own. A spectator (null viewer) reads none.
    */
   static boolean seesAnswersOf(Game game, UUID viewerId, UUID playerId) {
-    return seesAll(game, viewerId) || (viewerId != null && viewerId.equals(playerId));
+    return runsGame(game, viewerId) || (viewerId != null && viewerId.equals(playerId));
   }
 
   /**

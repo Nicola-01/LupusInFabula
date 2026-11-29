@@ -270,4 +270,17 @@ class AnonymousViewFlowTest {
             .getContentAsString();
     assertThat(outsiderStatus).isEqualTo(anonymousStatus);
   }
+
+  // GET /game/insights needs a login: an anonymous request is refused, also after the end (user decision)
+  @Test
+  void anonymousInsightsAre401EvenAfterTheEnd() throws Exception {
+    String game = create(MASTER, FIVE);
+
+    mockMvc.perform(get("/game/insights/" + game)).andExpect(status().isUnauthorized());
+
+    endGame(MASTER, game).andExpect(status().isOk());
+
+    mockMvc.perform(get("/game/insights/" + game)).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/game/insights/nope")).andExpect(status().isUnauthorized());
+  }
 }

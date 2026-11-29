@@ -50,7 +50,7 @@ limite:
 
 ---
 
-## 3. MASTER_FREE (5c) — `testato` (casi limite in `MasterFreeEdgeFlowTest`; 4 domande in `test-questions.md`) (`MasterFreeFlowTest`, 17 test; implementazione in `service/MasterFreeService`)
+## 3. MASTER_FREE (5c) — `testato` (casi limite in `MasterFreeEdgeFlowTest`; 4 domande in `test-questions.md`) (`MasterFreeFlowTest`, 18 test; implementazione in `service/MasterFreeService`)
 
 Riferimento: `rules.md` §12, MASTER_FREE A–D, regole 1, 4, 52. Nelle partite MASTER_FREE il master è
 uno dei giocatori, non vede tutto e gioca come gli altri.
@@ -78,14 +78,15 @@ non viene salvata. Una POST è una conferma.
   ruolo con un'azione notturna conferma, altrimenti la notte non si chiude.
 
 **Quando si chiude una sottofase:**
-- `NIGHT`: quando ogni seduto vivo con un'azione notturna fuori dal branco ha confermato **e** il
-  branco è d'accordo (oppure non può attaccare). L'ultima conferma risolve la notte con le stesse
-  regole del master.
+- `NIGHT`: quando ogni seduto vivo fuori dal branco ha confermato (la sua azione, o `SLEEP` se non ha
+  poteri notturni) **e** il branco è d'accordo (oppure non può attaccare). L'ultima conferma risolve la
+  notte con le stesse regole del master. Vedi sezione 6.
 - `VOTE` / `BALLOT_1` / `BALLOT_2`: quando hanno votato tutti i votanti (al `VOTE` anche i morti). Il
   rogo e la vittoria sono istantanei, come con il master (regola 51).
 - `EXTRA`: se il votato è Sam ed è morto, Sam manda la vendetta (`REVENGE` con bersaglio) oppure una
-  richiesta vuota, e il giorno si chiude. Altrimenti `EXTRA` non c'è: dopo il rogo si passa subito
-  alla notte.
+  richiesta vuota, e il giorno si chiude. Finché Sam aspetta, anche i vivi possono segnalare l'unto
+  (sotto): la sottofase resta `EXTRA`. Segnalazione e vendetta nella stessa richiesta: 400. Altrimenti
+  `EXTRA` non c'è: dopo il rogo si passa subito alla notte.
 
 **Timer scaduto (regola C).** Comando `TIMEOUT` su `POST /game/status/{id}`:
 - lo può mandare qualunque giocatore seduto, o il master;
@@ -100,6 +101,8 @@ non viene salvata. Una POST è una conferma.
 - gli altri vivi confermano mandando la stessa segnalazione;
 - l'unto muore quando le segnalazioni distinte di giocatori vivi sono più della metà dei vivi;
 - poi vale tutto come con il master: catena, vittoria istantanea, candidati.
+- In EXTRA (se il votato è Sam morto) vale lo stesso, e la sottofase resta EXTRA.
+- L'unto non può segnalare se stesso: 400.
 - Una segnalazione su chi non è unto dà 400; una seconda segnalazione dello stesso giocatore sullo
   stesso unto, 409.
 
@@ -117,13 +120,12 @@ private (`insights`, `toldBlocked`), nemmeno a chi chiude la notte: si leggono c
 `GET /game/insights/{id}`.
 
 **Note di implementazione (decisioni non scritte nella sezione):**
-- Nessuna peste in EXTRA in MASTER_FREE: la sezione prevede le segnalazioni solo in VOTE/BALLOT_1/BALLOT_2.
-- Una notte in cui non si richiede nessuna conferma (es. solo contadini, branco senza attacco possibile)
-  non si chiude da sola: serve un `TIMEOUT` (o la prossima conferma, che però non arriva).
+- Una notte senza poteri (solo contadini) si chiude quando tutti i contadini vivi hanno mandato `SLEEP`
+  (sezione 6). Un `TIMEOUT` la chiude anche con conferme mancanti.
 - Un votante vivo al ballottaggio che muore per peste prima di votare non conta più (i voti si filtrano
   sui votanti attuali).
 - `GET /game/actions` in MASTER_FREE continua a offrire il VOTE anche a chi ha già votato: il 409 avvisa.
-- Le segnalazioni di peste sono di chiunque sia vivo, unto compreso (la sezione non lo esclude).
+- Le segnalazioni di peste sono di chiunque sia vivo, unto escluso (sezione 5).
 - Il `TIMEOUT` è accettato anche in EXTRA nel codice, ma in EXTRA non c'è timer, quindi dà 400.
 
 ## 4. Risposte private e ILLUSIONIST_BLOCK (5d) — `testato` (casi limite in `InsightsEdgeFlowTest`)
@@ -133,9 +135,9 @@ Riferimento: regole 23, 53, MASTER_FREE A.
 **`GET /game/insights/{id}`** (login richiesto). Le risposte si salvano con l'azione
 (`game_action.seen_wolf`), per `INVESTIGATE`, `LOOK` e `POINT` non bloccate.
 - **giocatore seduto:** solo le sue risposte, `[{round, type, target, wolf}]`, e `blocked` = i round
-  in cui è stato bloccato;
-- **master di una partita con master, oppure partita finita:** quelle di tutti, con `player`;
-- **altri:** lista vuota.
+  in cui è stato bloccato, anche a partita finita;
+- **master di una partita con master** (non MASTER_FREE): quelle di tutti, con `player`;
+- **altri** (spettatori, anonimi, altri giocatori, anche a partita finita): lista vuota.
 - Le risposte esistono solo dopo che la notte è stata risolta ("al mattino"): durante la notte le
   conferme non sono azioni salvate.
 - Il dorky riceve la sua risposta (`POINT`, `wolf` = ha indicato un lupo o il cucciolo).
@@ -149,6 +151,58 @@ Riferimento: regole 23, 53, MASTER_FREE A.
 
 **Note di implementazione:**
 - Il blocco non ha colonne nuove: si ricava dalle righe `BLOCK` del log (non bloccate, con bersaglio).
-- Partita finita: le risposte e i blocchi sono di tutti, anche per uno spettatore o un anonimo (come i ruoli
-  a partita finita in `GET /game/players`).
+- Partita finita: nessuna differenza, le risposte restano private (sezione 5). Solo i ruoli in
+  `GET /game/players` diventano visibili a tutti a partita finita.
 - `toldBlocked` nella POST del master era già corretto in `NightResolver` (regola 53 e 23): coperto solo da test.
+
+## 5. Correzioni MASTER_FREE dopo i test — `testato` (`MasterFreeFixesFlowTest`; bug T5; 1 domanda sull'anonimo)
+
+Riferimento: decisioni prese dopo i test delle sezioni 3 e 4 (`MasterFreeFlowTest`, `MasterFreeEdgeFlowTest`,
+`InsightsFlowTest`, `InsightsEdgeFlowTest`). Le sezioni 3 e 4 sopra sono già aggiornate.
+
+1. **Peste in EXTRA (MASTER_FREE).** Se il votato è Sam morto, i vivi possono segnalare l'unto come in VOTE:
+   con più della metà dei vivi l'unto muore subito, la vittoria si controlla, la sottofase resta `EXTRA`.
+   La vendetta di Sam (o la richiesta vuota) chiude ancora il giorno. Segnalazione e `REVENGE` nella stessa
+   richiesta: 400. Atteso: con 5 vivi, 3 segnalazioni fanno morire l'unto (`subphase` = `EXTRA`); poi la
+   `REVENGE` di Sam chiude il giorno (`round` 2, `NIGHT`).
+2. **Unto che non segnala se stesso.** `PLAGUE` con `actor` = `target` = l'unto: 400. La maggioranza resta
+   "più della metà dei vivi": l'unto conta tra i vivi, ma non può segnalare.
+3. **Risposte private anche a fine partita.** `GET /game/insights/{id}` richiede il login: anonimo, 401. Un
+   giocatore seduto vede solo le sue risposte e i suoi blocchi, anche dopo la fine; il master di una partita con
+   master le vede tutte; spettatori e gli altri utenti loggati non proprietari ricevono lista vuota. Atteso (`InsightsFlowTest`, dopo la fine): il veggente
+   vede la sua risposta, il contadino e il lupo `[]`, l'outsider `[]`, il master ne vede una.
+
+---
+
+## 6. Tutti confermano ogni notte (MASTER_FREE) — `testato` (casi limite in `SleepEdgeFlowTest`)
+
+Riferimento: `rules.md` §12, MASTER_FREE H, sezione 3 (NIGHT), regola 45. Decisione dell'utente: contro
+il meta gaming, ogni seduto vivo conferma ogni notte, anche senza poteri; così la notte non rivela chi
+ha poteri, e una notte senza azioni si chiude.
+
+**Conferma senza poteri (`SLEEP`).** Un vivo senza azioni notturne, fuori dal branco, manda
+`{actor: me, type: SLEEP, target: null}`:
+- `GET /game/actions` di notte gli offre una sola voce: `SLEEP`, `actors` = [me], `targets` = [],
+  `required` = true;
+- la conferma è definitiva: una seconda `SLEEP` nella stessa notte dà 409;
+- `SLEEP` da un seduto con un'azione notturna (il veggente, per esempio) dà 400;
+- `SLEEP` da un morto dà 400; `SLEEP` da un membro vivo del branco dà 400 (il branco conferma il suo attacco
+  come sempre, anche il cucciolo che non può attaccare);
+- `SLEEP` con un bersaglio, o insieme ad altre azioni, dà 400;
+- `SLEEP` non compare mai nel log (`game_action`) né nel motore: la notte si risolve senza di lui.
+
+**Chiusura della notte.** La notte si chiude quando:
+- ogni seduto vivo fuori dal branco ha una conferma (la sua azione o `SLEEP`), e
+- il branco è d'accordo (oppure non può attaccare, come prima).
+
+Casi:
+- con un veggente e cinque contadini: il veggente conferma, i contadini no → la notte resta `NIGHT`;
+  l'ultimo contadino che manda `SLEEP` la chiude (`subphase` = `VOTE`);
+- un contadino morto non conferma: non è tra i vivi, non gli si chiede nulla, e il suo `SLEEP` dà 400;
+- `TIMEOUT` con `SLEEP` mancanti: la notte si chiude lo stesso con le conferme arrivate, come prima
+  (chi non ha confermato non fa nulla).
+
+**Test.** `MasterFreeFlowTest`: `nightWaitsForTheLastFarmerToSleep`, `seerCannotSleep_andASecondSleepIsConflict`,
+`sleepIsOfferedToAFarmerNotToTheSeer`, `timeoutResolvesTheNightEvenWithMissingSleeps`;
+`MasterFreeFixesFlowTest`: `deadFarmerCannotSleepAtNight`. Gli altri test di notte chiamano `sleepers(game)` all'inizio
+della notte (i contadini confermano `SLEEP`, poi il resto della notte come prima).

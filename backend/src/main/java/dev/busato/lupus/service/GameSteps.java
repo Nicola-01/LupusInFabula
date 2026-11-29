@@ -252,7 +252,7 @@ class GameSteps {
   }
 
   /** The plague after the stake: the anointed die now, the victory is checked, the subphase stays EXTRA. */
-  private PlayResponse plagueAfterStake(Board b, List<Action> actions) {
+  PlayResponse plagueAfterStake(Board b, List<Action> actions) {
     Game game = b.game();
     List<Integer> deaths = DayResolver.plague(b.table(), actions, GameSubPhase.EXTRA);
     for (Action a : actions) {
