@@ -26,6 +26,7 @@ public class AuthController {
   private final AuthService authService;
   private final SessionAuthenticator sessionAuthenticator;
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Account created; the new user is logged in (session cookie)")
   @PostMapping("/signup")
   public ResponseEntity<Void> signup(
       @Valid @RequestBody SignupRequest body, HttpServletRequest request, HttpServletResponse response) {
@@ -34,10 +35,12 @@ public class AuthController {
     return ResponseEntity.status(HttpStatus.CREATED).build();
   }
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "Logged in (session cookie)")
   @PostMapping("/login")
   public ResponseEntity<Void> login(
       @Valid @RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
-    sessionAuthenticator.login(body.user(), body.password(), body.keepLogged(), request, response);
+    sessionAuthenticator.login(
+        body.user(), body.password(), Boolean.TRUE.equals(body.keepLogged()), request, response);
     return ResponseEntity.noContent().build();
   }
 

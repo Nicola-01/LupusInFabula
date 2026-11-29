@@ -86,8 +86,8 @@ class GameFlowTest {
     mockMvc
         .perform(get("/game/list").session(master))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.publicId").value(publicId))
-        .andExpect(jsonPath("$.master").value(true));
+        .andExpect(jsonPath("$[0].publicId").value(publicId))
+        .andExpect(jsonPath("$[0].master").value(true));
     mockMvc
         .perform(get("/api/session").session(master))
         .andExpect(status().isOk())
@@ -107,8 +107,8 @@ class GameFlowTest {
     mockMvc
         .perform(get("/game/list").session(firstPlayer))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.publicId").value(publicId))
-        .andExpect(jsonPath("$.master").value(false));
+        .andExpect(jsonPath("$[0].publicId").value(publicId))
+        .andExpect(jsonPath("$[0].master").value(false));
     mockMvc
         .perform(get("/api/village/" + publicId).session(firstPlayer))
         .andExpect(status().isOk())

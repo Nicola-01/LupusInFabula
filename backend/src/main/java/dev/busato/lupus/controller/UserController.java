@@ -60,6 +60,7 @@ public class UserController {
     return ResponseEntity.ok(profile);
   }
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "Account deleted; the session is ended")
   @DeleteMapping("/me")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal PlayerPrincipal me,
@@ -77,6 +78,7 @@ public class UserController {
     return ResponseEntity.ok(friendService.list(me.id()));
   }
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Friend added")
   @PostMapping("/me/friend")
   public ResponseEntity<FriendResponse> addFriend(
       @AuthenticationPrincipal PlayerPrincipal me, @Valid @RequestBody FriendRequest body) {
@@ -84,6 +86,7 @@ public class UserController {
   }
 
   // body on DELETE kept as in the old API
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "Friend removed")
   @DeleteMapping("/me/friend")
   public ResponseEntity<Void> removeFriend(
       @AuthenticationPrincipal PlayerPrincipal me, @Valid @RequestBody FriendRequest body) {

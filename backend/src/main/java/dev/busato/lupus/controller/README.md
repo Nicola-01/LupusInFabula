@@ -195,7 +195,7 @@ richieste HTTP senza avviare Tomcat; `jsonPath("$.detail")` legge un campo del J
 |---|---|---|---|
 | `GET /game/settings` | — | 200 `[{name, description}]` | |
 | `POST /game/create` | `{players: [...], roles: {"WOLF": 2, ...}, settings: ["MASTER_FREE", ...]}` | 201 `{publicId}` + header `Location: /village/{publicId}` | 400 regole (con `players` per i giocatori), 409 già in partita |
-| `GET /game/list` | — | 200 `{publicId, startedAt, endedAt, winner, master}` dell'**ultima** partita | 404 nessuna partita |
+| `GET /game/list` | — | 200 `[{publicId, startedAt, endedAt, winner, master}]`, le partite del chiamante, dalla più recente (max 50) | — (lista vuota se non ha giocato) |
 | `GET /api/village/{publicId}` | — | 200 `{publicId, isMaster, winner, settings}` | 404 |
 | `GET /game/insights/{publicId}` | — | 200 `{insights: [{player, round, type, target, wolf}], blocked: [{player, round}]}` (login richiesto) | 401 anonimo, 404 partita |
 
@@ -203,11 +203,14 @@ richieste HTTP senza avviare Tomcat; `jsonPath("$.detail")` legge un campo del J
   i valori di `settings` sono i nomi delle costanti dell'enum (`"WOLF"`, `"MASTER_FREE"`).
 - **`GET /game/create` non esiste più**: i ruoli disponibili sono in `GET /api/rules/roles`, con
   gli stessi dati di prima.
+- **`@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201" o "204", ...)`** sui
+  metodi che rispondono 201 o 204: springdoc non può dedurre il codice da un `ResponseEntity` (il
+  tipo di ritorno è solo il corpo), quindi senza l'annotazione la spec mostrerebbe 200.
 - **`ResponseEntity.created(uri)`** mette lo status 201 e l'header `Location`, cioè dove trovare
   la risorsa appena creata. Il corpo resta `{publicId}`, così il frontend può anche leggerlo
   senza seguire l'header.
-- **`GET /game/list`** restituisce **una sola** partita, l'ultima: il nome dell'URL è quello vecchio,
-  la lista completa non è ancora costruita. Il 404 vuol dire "non hai mai giocato".
+- **`GET /game/list`** restituisce un **array** di partite (come master o giocatore), dalla più
+  recente, al massimo 50. Se il chiamante non ha mai giocato l'array è vuoto (200), non un 404.
 - **`/api/village` restituisce le `settings`** perché in `MASTER_FREE` il frontend deve mostrare al
   master la vista da giocatore.
 - **Chi può leggere `/api/village`**: per ora qualunque utente loggato può leggere `/api/village` di

@@ -116,7 +116,7 @@ e si concentra sulle query e sui vincoli del database.
 | Metodo | Query equivalente | Usato da |
 |---|---|---|
 | `existsOpenGameOf(UUID)` | `SELECT count(g) > 0 FROM Game g WHERE g.endedAt IS NULL AND (g.master.id = ?1 OR EXISTS (...))` | creazione partita (409), cancellazione account (409) |
-| `findLatestOf(UUID, Limit)` | `WHERE g.master.id = ?1 OR EXISTS (...) ORDER BY g.startedAt DESC`, con `LIMIT` | `GameService.latest` (`GET /game/list`) |
+| `findLatestOf(UUID, Limit)` | `WHERE g.master.id = ?1 OR EXISTS (...) ORDER BY g.startedAt DESC`, con `LIMIT` | `GameService.list` (`GET /game/list`) |
 | `existsByPublicId(String)` | `SELECT ... WHERE public_id = ?` (restituisce `true`/`false`) | `GameService.create`, per trovare un `publicId` libero |
 | `findByPublicId(String)` | `WHERE public_id = ?` → `Optional<Game>` | `GameService.village` (`/api/village/{publicId}`) |
 
@@ -127,8 +127,8 @@ e si concentra sulle query e sui vincoli del database.
   alla prima riga trovata, quindi il costo non dipende da quante partite ha giocato il giocatore.
   Nel caso di `existsOpenGameOf` la sottoquery cerca in `GamePlayer` le righe del giocatore nella
   partita corrente della query esterna (`gp.game = g`).
-- **`findLatestOf`** ordina per `startedAt DESC` e riceve `Limit.of(1)`: la query restituisce al più
-  una partita. Con UUID v7 anche l'`id` cresce nel tempo (sono in ordine di creazione), ma
+- **`findLatestOf`** ordina per `startedAt DESC` e riceve `Limit.of(MAX_LIST)` (50): la query
+  restituisce al più 50 partite. Con UUID v7 anche l'`id` cresce nel tempo (sono in ordine di creazione), ma
   `startedAt` lo dice in modo esplicito e non dipende dal formato dell'id.
 
 ## Query dei mazzi (`DeckRepository`)

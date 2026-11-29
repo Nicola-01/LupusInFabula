@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -123,19 +124,19 @@ public class GameCommandService {
     if (game.getDeadline() == null) throw new InvalidActionException("No timer is running");
   }
 
-  /** The latest point before the current one, EXTRA excluded, that has something recorded. */
+  /** The latest point before the current one, EXTRA excluded, that is a rewind point (see rewindPoints). */
   private Point previousSubphaseTarget(Game game) {
     Point current = current(game);
-    return pointsWithRows(game).stream()
+    return rewindPoints(game).stream()
         .filter(p -> p.subphase() != GameSubPhase.EXTRA && p.compareTo(current) <= 0)
         .max(Comparator.naturalOrder())
         .orElseThrow(() -> new InvalidActionException("Nothing to undo"));
   }
 
-  /** The start of the latest phase (night or day) before the current one that has something recorded. */
+  /** The start of the latest phase (night or day) before the current one that is a rewind point (see rewindPoints). */
   private Point previousPhaseTarget(Game game) {
     Point currentPhase = current(game).phaseStart();
-    return pointsWithRows(game).stream()
+    return rewindPoints(game).stream()
         .map(Point::phaseStart)
         .filter(p -> p.compareTo(currentPhase) <= 0)
         .max(Comparator.naturalOrder())
@@ -186,6 +187,23 @@ public class GameCommandService {
                 .map(GameCommandService::deathPoint))
         .distinct()
         .toList();
+  }
+
+  /** Where a rewind may land: the points with something recorded, and the start of every earlier phase (a skipped day records nothing). */
+  private List<Point> rewindPoints(Game game) {
+    return Stream.concat(pointsWithRows(game).stream(), earlierPhaseStarts(game)).distinct().toList();
+  }
+
+  /** The night and the vote of each earlier round, and tonight if the day is running. */
+  private static Stream<Point> earlierPhaseStarts(Game game) {
+    int round = game.getRound();
+    Stream<Point> earlierRounds = IntStream.range(1, round)
+        .boxed()
+        .flatMap(r -> Stream.of(new Point(r, GameSubPhase.NIGHT), new Point(r, GameSubPhase.VOTE)));
+    Stream<Point> tonight = game.getPhase() == GamePhase.DAY
+        ? Stream.of(new Point(round, GameSubPhase.NIGHT))
+        : Stream.empty();
+    return Stream.concat(earlierRounds, tonight);
   }
 
   private static Point deathPoint(GamePlayer seat) {

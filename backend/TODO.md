@@ -96,4 +96,5 @@ Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove im
 - [ ] Servire il frontend buildato + fallback delle pagine React (oggi `PageController`, `ErrorPageConfig`)
 - [ ] Adattare il frontend al nuovo JSON
 - [ ] `Dockerfile` e `docker-compose.yml` della radice puntano a `backend/`
+- [x] OpenAPI con springdoc: /swagger-ui.html, copia in docs/openapi.yaml (rigenerare quando cambia l'API)
 - [ ] Rimuovere il vecchio backend `src/`, aggiornare `CLAUDE.md` e README

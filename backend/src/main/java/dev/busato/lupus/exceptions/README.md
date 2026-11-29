@@ -57,7 +57,6 @@ codice: non le possiamo cambiare. Le trasformiamo in `ProblemDetail` nel `Global
   username (come è stato inviato) al suo problema. Uso di `LinkedHashMap` invece di `HashMap`: le
   chiavi restano nell'ordine della richiesta, così il frontend le mostra come le ha scritte l'utente.
 - `GameNotFoundException` — 404, nessuna partita con quel `publicId`.
-- `NoGamesException` — 404, il giocatore non è mai stato master né giocatore di una partita.
 - `DeckNotFoundException` — 404, nessun mazzo con quell'id **tra quelli dell'utente**. Anche un
   mazzo esistente di un altro utente dà 404, per non rivelare che l'id esiste.
 - `InvalidActionException` — 400, un'azione non è valida nello stato attuale della partita; il

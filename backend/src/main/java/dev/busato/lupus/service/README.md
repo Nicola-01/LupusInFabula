@@ -552,6 +552,11 @@ Un punto "ha qualcosa" se c'è un'azione con quel round e quella sottofase, o un
   NIGHT) o (round, VOTE).
 - Nessun bersaglio: 400 "Nothing to undo".
 
+I bersagli sono i punti con qualcosa registrato (`pointsWithRows`) più l'inizio di ogni fase già passata
+(`rewindPoints`: notte e voto dei round precedenti, e la notte di oggi se il giorno è in corso). Serve al
+giorno saltato con `SKIP_DAY`: non registra nulla, ma è una fase passata a cui tornare, quindi da una
+notte del round 2 senza azioni `PREVIOUS_PHASE` va al voto del round 1 e non alla notte del round 1.
+
 Perché EXTRA non è mai un bersaglio: il votato dell'EXTRA può venire dal sorteggio del secondo
 ballottaggio (`Random`), e non si può rigiocare allo stesso modo. Si rifà quindi il voto. Perché "ha
 qualcosa" e non "è la sottofase precedente": una sottofase senza azioni e senza morti non ha lasciato
@@ -578,7 +583,7 @@ ricalcolano dai voti rimasti, come già fa `GamePlayService`.
   per chiavi enum, ordinata come l'enum). Tutti i tipi sono presenti anche se vuoti, così il
   frontend non deve gestire chiavi mancanti. Dipende solo dal mapper: nessun repository.
 - `GameService` — creazione della partita: controlli delle regole, distribuzione dei ruoli
-  (mazzo mescolato, `LARGER_ROLE_NUMBER`), `publicId`, salvataggio. Lettura dell'ultima partita
+  (mazzo mescolato, `LARGER_ROLE_NUMBER`), `publicId`, salvataggio. Lettura delle partite del giocatore (`list`, `GET /game/list`: array, dalla più recente, max 50)
   e della partita per `publicId`, con i mapper.
 - `DeckService` — salvataggio, modifica, lista e cancellazione dei mazzi salvati: regole sui ruoli
   e sulle carte (stesso `GameService.cards`), nome unico per utente.

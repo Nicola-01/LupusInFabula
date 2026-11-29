@@ -300,3 +300,39 @@ Quando il voto si apre (fine della notte, passaggio a un ballottaggio) la stanza
 `StandardWebSocketClient`, con il cookie di sessione nell'handshake per il master), solo per verificare
 `update` dopo un POST, `votes` del master rimandato e la bozza a chi si connette dopo. Il resto, se
 possibile, chiamando direttamente i metodi di `GameSocketHandler` con sessioni finte.
+
+## 10. Riavvolgere oltre un giorno saltato (regola 38) — `testato` (`RewindSkipDayFlowTest`)
+
+Bug segnalato dall'utente: notte 1 → `SKIP_DAY` → notte 2, poi `PREVIOUS_PHASE` tornava alla notte 1 invece
+che al giorno 1. Ora i bersagli di `PREVIOUS_PHASE` e `PREVIOUS_SUBPHASE` sono i punti con qualcosa
+registrato **più l'inizio di ogni fase già passata** (notte e voto di ogni round precedente, e la notte del
+round attuale se siamo di giorno). `EXTRA` resta escluso.
+
+- Notte 1 giocata, `SKIP_DAY`, notte 2 senza azioni: `PREVIOUS_PHASE` → round 1, `VOTE` (phase `DAY`), le
+  azioni della notte 1 restano; `PREVIOUS_SUBPHASE` → round 1, `VOTE`.
+- Stesso caso ma la notte 2 ha già azioni salvate (master: la notte 2 non è ancora chiusa, quindi in pratica
+  con il master non succede; in MASTER_FREE le conferme sono in `pending_action`, non nel log): il bersaglio
+  resta round 1 `VOTE`; con righe nel log della notte 2 sarebbe l'inizio della notte 2.
+- Notte 2 senza azioni dopo un giorno 1 **giocato** (voto, eventuale ballottaggio, rogo): `PREVIOUS_PHASE` →
+  round 1 `VOTE` (cancella voti e rogo del giorno 1, il condannato torna vivo); `PREVIOUS_SUBPHASE` → l'ultima
+  sottofase del giorno 1 con righe (es. `BALLOT_1`), mai `EXTRA`.
+- Round 1 `NIGHT` all'inizio (niente registrato): entrambi 400 "Nothing to undo" (invariato).
+- Round 1 `VOTE` senza voti: entrambi → round 1 `NIGHT` (la notte 1 viene cancellata e rigiocata).
+- Il timer riparte come in ogni rewind; una partita finita si riapre come prima.
+
+## 11. `/game/list` come lista, `keepLogged` facoltativo, OpenAPI — `testato` (`ListLoginOpenApiFlowTest`)
+
+**`GET /game/list`** (login richiesto, anonimo 401): array delle partite dell'utente, **da master o da
+giocatore** (seduto), in corso e finite, dalla più recente (`startedAt` decrescente), **al massimo 50**.
+Ogni elemento `{publicId, startedAt, endedAt, winner, master}` con `master` = l'utente ne è il master (in
+MASTER_FREE il creatore ha `master: true` anche se è seduto). Nessuna partita: **200 con `[]`** (prima era 404).
+Le partite di altri utenti non compaiono.
+
+**`POST /login`**: `keepLogged` si può omettere (= false, nessun cookie `remember-me`). Con credenziali giuste
+→ 204 e solo la sessione; credenziali sbagliate → 401 (non 400). `keepLogged: null` vale come omesso.
+
+**OpenAPI** (`GET /v3/api-docs`, pubblico, 200, JSON): basta un test che lo legga e controlli
+- `paths./game/list.get.responses.200` è un array di `GameSummaryResponse`;
+- `/signup` e `/game/create` dichiarano 201, `/login` 204, `/logout` è presente;
+- ogni operazione ha una risposta `default` con `$ref` a `ProblemDetail`;
+- `components.schemas.GamePlayerResponse.required` contiene tutti i campi e `role` ammette `null`.

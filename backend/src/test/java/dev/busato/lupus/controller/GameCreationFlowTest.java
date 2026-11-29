@@ -1,5 +1,6 @@
 package dev.busato.lupus.controller;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -160,7 +161,8 @@ class GameCreationFlowTest {
 
     mockMvc
         .perform(get("/game/list").session(sessions.get("c1-master")))
-        .andExpect(status().is4xxClientError());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(0)));
   }
 
   @Test

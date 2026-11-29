@@ -31,6 +31,7 @@ public class DeckController {
     return ResponseEntity.ok(deckService.mine(me.id()));
   }
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Deck created")
   @PostMapping("/user/me/deck")
   public ResponseEntity<DeckResponse> create(
       @AuthenticationPrincipal PlayerPrincipal me, @Valid @RequestBody DeckRequest body) {
@@ -45,6 +46,7 @@ public class DeckController {
     return ResponseEntity.ok(deckService.update(me.id(), deckId, body));
   }
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "Deck deleted")
   @DeleteMapping("/user/me/deck/{deckId}")
   public ResponseEntity<Void> delete(
       @AuthenticationPrincipal PlayerPrincipal me, @PathVariable UUID deckId) {

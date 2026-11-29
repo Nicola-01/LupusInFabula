@@ -1,0 +1,193 @@
+# Guida all'API per il frontend
+
+Il contratto preciso (URL, corpi, risposte, codici, errori `ProblemDetail`, campi nullable) è in `openapi.yaml`,
+generato dal codice. Con il backend
+avviato c'è anche la UI interattiva: http://localhost:9090/swagger-ui.html. Questa guida spiega **come si
+usa** l'API: i flussi, le regole che il frontend deve conoscere, cosa mostrare a chi.
+
+Il backend decide tutto: regole, bersagli validi, chi vede cosa. Il frontend **non ricalcola nessuna
+regola di gioco**: mostra quello che riceve e manda le scelte dell'utente. Se una richiesta è sbagliata il
+backend risponde 400 con la spiegazione.
+
+## 1. Convenzioni
+
+- JSON in camelCase. Gli enum sono stringhe con il nome della costante (`"WOLF"`, `"NIGHT"`, `"MAUL"`).
+- Date ISO-8601 in UTC (`"2026-11-29T20:15:00Z"`).
+- Le persone si identificano con lo **username** (anche nelle azioni di gioco), le partite con il
+  **`publicId`** (es. `"abc-def-ghi"`), che è anche l'URL della pagina.
+- Valori `null` = "assente" (es. `target: null` = nessun bersaglio, `winner: null` = partita in corso).
+
+## 2. Login, sessione, CSRF
+
+- **Sessione con cookie.** `POST /login` `{"user": "<username o email>", "password": "...", "keepLogged": true}`
+  → 204 e cookie `JSESSIONID` (più `remember-me` se `keepLogged`). `POST /signup`
+  `{"username","email","password"}` → 201, già loggato. `POST /logout` → 204.
+- **Chi sono:** `GET /api/session` → 200 `{user: {username, email}, gamemaster}` (`gamemaster` = `publicId`
+  della partita in corso di cui sei master, o null), oppure 401 se non sei loggato. È il modo per sapere
+  all'avvio se l'utente è loggato.
+- **CSRF (obbligatorio per POST/PUT/DELETE).** Il backend mette un cookie `XSRF-TOKEN` leggibile da JS; ogni
+  richiesta che modifica qualcosa deve rimandarne il valore nell'header `X-XSRF-TOKEN`. Senza: 403
+  `"Invalid or missing CSRF token"`. Ogni GET (verificato su `GET /api/rules/roles` e `GET /game/live`, anche da anonimo) imposta il cookie: fanne una all'avvio per riceverlo
+  il cookie, poi leggilo da `document.cookie` a ogni richiesta (cambia dopo login e logout). Il cookie
+  viaggia da solo con `fetch` sullo stesso dominio (`credentials: "same-origin"`, il default).
+- In sviluppo il frontend gira su Vite e un **proxy** inoltra al backend su `localhost:9090` i percorsi
+  `/game`, `/user`, `/api`, `/login`, `/signup`, `/logout`, `/v3`, e `/gameWS` con `ws: true`. Non usare
+  `changeOrigin`: il WebSocket accetta solo connessioni dallo stesso sito (stesso host nell'header
+  `Origin`). Se una pagina del frontend ha lo stesso percorso di un'API (es. una pagina `/login`), il proxy
+  deve inoltrare solo i non-GET (opzione `bypass`).
+
+## 3. Errori
+
+Ogni errore è un **ProblemDetail** (RFC 9457): `{"status": 400, "title": "Bad Request", "detail": "..."}`.
+- 400 di validazione: in più `errors: {campo: messaggio}` (es. password troppo corta) → mostrali sui campi.
+- 401 = non loggato (o credenziali sbagliate al login), 403 = non puoi (non sei il master, CSRF), 404 =
+  partita/utente inesistente, 409 = conflitto (es. conferma già data, username già usato, account con una
+  partita in corso).
+- Mostra `detail` all'utente: è pensato per essere letto.
+
+## 4. Mappa delle pagine e delle API
+
+| Pagina | API |
+|---|---|
+| Login / registrazione | `POST /login`, `POST /signup`, `POST /logout`, `GET /api/session` |
+| Home | `GET /game/live` (partite in corso, pubblico), `GET /game/list` (le mie, da master o giocatore, dalla più recente, max 50; `[]` se nessuna) |
+| Regole | `GET /api/rules/roles` (ruoli per fazione, con descrizione) |
+| Profilo mio | `GET/PUT/DELETE /user/me`, amici `GET/POST/DELETE /user/me/friend`, mazzi `GET/POST /user/me/deck`, `PUT/DELETE /user/me/deck/{id}` |
+| Profilo di un altro | `GET /user/{username}`, `GET /user/{username}/logs`, `GET /user/{username}/statistic`, `GET /user/{username}/deck` |
+| Ricerca utenti | `GET /user/search/{text}` |
+| Nuova partita | `GET /api/rules/roles`, `GET /game/settings`, amici e mazzi, `POST /game/create` |
+| Partita | `GET /api/village/{id}`, `GET /game/status/{id}`, `/game/players/{id}`, `/game/configuration/{id}`, `/game/logs/{id}`, `/game/insights/{id}`, `GET/POST /game/actions/{id}`, `POST /game/status/{id}`, WebSocket `/gameWS/{id}` |
+
+**Pubbliche (anche senza login):** `status`, `players`, `configuration`, `logs`, `live`, `/user/{username}/logs`
+e `/statistic`. Un visitatore può guardare una partita, ma vede solo ciò che è pubblico. Il resto chiede il
+login (401).
+
+## 5. Creare una partita
+
+`POST /game/create` → 201 `{publicId}`:
+```json
+{ "players": ["anna", "bob", "carl", "dan", "eve", "fred"],
+  "roles": {"WOLF": 1, "SEER": 1, "FARMER": 4},
+  "settings": ["MASTER_FREE"],
+  "timerMinutes": 3 }
+```
+- `players` in ordine di posto al tavolo (conta per i vicini della peste), almeno 5. Chi crea è il **master**: senza
+  `MASTER_FREE` non deve essere tra i giocatori; con `MASTER_FREE` gioca anche lui e deve esserci.
+- `roles`: quante carte per ruolo; devono essere tante quanti i giocatori (con `LARGER_ROLE_NUMBER` di più:
+  le carte in eccesso vengono scartate a caso). Il backend controlla equilibrio e massimi per ruolo
+  (400 con spiegazione).
+- `settings`: da `GET /game/settings` (nome + descrizione), `timerMinutes` 1–30 o null (niente timer).
+- Un utente può avere **una sola partita aperta**, da master o da giocatore: altrimenti 409 "You are already in a game".
+
+## 6. Come gira una partita
+
+Stato in `GET /game/status/{id}`: `round`, `phase` (`NIGHT`/`DAY`), `subphase`, `startedAt`, `endedAt`,
+`winner`, `settings`, `timerMinutes`, `deadline`, `master`.
+
+Ciclo di un round, `subphase`:
+1. `NIGHT`: i ruoli con un potere agiscono (lupi, veggente, cavaliere, ...).
+2. `VOTE`: votano tutti (anche i morti). Se c'è un pareggio → `BALLOT_1` (votano i vivi, tra i candidati) →
+   eventuale `BALLOT_2` (in caso di nuovo pareggio, sorteggio).
+3. `EXTRA` (solo se serve): dopo il rogo, i poteri del votato (vendetta di Sam, carpentiere) e la peste.
+4. Poi round successivo, di nuovo `NIGHT`. La partita finisce quando c'è un vincitore (`winner`,
+  `endedAt`).
+
+**`GET /game/actions/{id}` è il cuore della UI di gioco.** Dice cosa si può mandare adesso:
+`{round, phase, subphase, actions: [{type, actors, targets, required}], pending, plagueReports}`.
+- Ogni voce di `actions` è una cosa da decidere: `type` (es. `MAUL`), `actors` (chi può farla), `targets`
+  (bersagli validi), `required` (false = si può omettere, es. lo sceriffo che non spara).
+- `VOTE`: ogni `actor` è un votante, ognuno sceglie un bersaglio tra `targets` (non se stesso). Con il master
+  servono **tutti** i voti: nessuna astensione, altrimenti 400.
+- `MAUL`: **uno** degli `actors` (il lupo che attacca) su uno dei `targets`. Le altre voci: l'unico actor.
+- Lista vuota = niente da fare (partita finita, o in MASTER_FREE niente per te adesso).
+Il frontend costruisce il form da qui, senza conoscere i ruoli.
+
+**`POST /game/actions/{id}`** manda la sottofase:
+- `NIGHT` / `EXTRA`: `{"actions": [{"actor": "anna", "type": "MAUL", "target": "bob"}, ...]}`
+- `VOTE` / `BALLOT_*`: `{"votes": [{"voter": "anna", "target": "bob"}, ...]}`
+- **peste di giorno** (`VOTE`, `BALLOT_*`, `EXTRA`): una voce `PLAGUE` compare quando c'è un unto; si manda in
+  una POST **a parte** con solo `actions` (votes e actions insieme = 400). Con il master: actor = l'untore,
+  l'unto muore subito e la sottofase resta; poi si manda il voto.
+- risposta `PlayResponse`: nuovo `round/phase/subphase`, `deaths`, `eliminated` (il votato), `candidates` (del
+  ballottaggio), `insights` e `toldBlocked` (risposte private, solo al master), `winner`.
+
+**Comandi** `POST /game/status/{id}` `{"command": "...", "minutes": n}` (solo il master, tranne `TIMEOUT`):
+`END_GAME` (chiude con `winner` = `DRAW`), `PREVIOUS_SUBPHASE` / `PREVIOUS_PHASE` (torna indietro: annulla le
+azioni da quel punto, riapre anche una partita finita), `SKIP_DAY` (salta il giorno), `TIMER_EXTEND`
+(+`minutes`, 1–10), `TIMER_EXPIRE` (fa scadere il timer ora), `TIMEOUT` (vedi MASTER_FREE).
+Risposta: il nuovo status.
+
+**Timer.** `deadline` = quando scade la sottofase (null = niente timer, o in `EXTRA`). Il backend non fa
+scadere niente da solo: il frontend mostra il conto alla rovescia da `deadline` (aggiornato a ogni `update`
+del WebSocket, niente polling).
+
+## 7. Partita con il master
+
+Il master (chi ha creato la partita, senza `MASTER_FREE`) vede tutti i ruoli e manda lui ogni sottofase
+con le scelte che i giocatori gli dicono al tavolo. I giocatori nell'app guardano soltanto: ruolo proprio
+(e dei compagni) in `players`, morti, log, timer, le risposte private in `insights`.
+
+**Voti in diretta:** mentre il master compila il form del voto, manda la bozza sul WebSocket (sezione 9);
+tutti la vedono subito.
+
+## 8. MASTER_FREE
+
+Nessuno conduce: ogni giocatore seduto gioca dal suo telefono. Il creatore gioca come gli altri (vede solo
+le sue cose) ma può ancora usare i comandi.
+- `GET /game/actions/{id}` mostra **solo le voci in cui ci sei tu**. Mandi solo azioni tue: `actor` (o
+  `voter`) = il tuo username.
+- **Ogni giocatore vivo conferma ogni notte**, anche senza poteri: con l'azione `SLEEP` (offerta in
+  `actions`). Serve a non far capire chi ha un potere. La notte si chiude quando tutti hanno confermato.
+- La conferma è definitiva (seconda POST nella sottofase = 409). Eccezione: il **branco**. Ogni membro
+  vivo conferma la stessa scelta (`MAUL` con actor = il lupo che attacca e target = la vittima); finché
+  non sono d'accordo si può riconfermare. `pending` mostra le conferme del branco ai suoi membri.
+- **Peste:** durante il voto, se l'unto "parla", un vivo manda `PLAGUE` con actor = sé e target = l'unto;
+  altri confermano con la stessa azione. Non conta come voto (si vota comunque). `plagueReports` = `{target, reports, needed}`: con la maggioranza
+  l'unto muore subito.
+- **Timer scaduto:** qualunque giocatore manda il comando `TIMEOUT` quando `deadline` è passata: di notte chi
+  non ha confermato non fa nulla, di giorno chi non ha votato vota a caso.
+- Le risposte private non arrivano nella risposta della POST: si leggono da `GET /game/insights/{id}`.
+- I voti confermati sono pubblici in diretta (WebSocket, sezione 9).
+
+## 9. WebSocket `/gameWS/{publicId}`
+
+`new WebSocket((https ? "wss://" : "ws://") + location.host + "/gameWS/" + publicId)`. Pubblico (anche senza
+login); il login, se c'è, è letto dal cookie. Messaggi JSON di testo:
+
+| Messaggio | Direzione | Significato |
+|---|---|---|
+| `{"type":"update"}` | server → tutti | La partita è cambiata: **ricarica** status, players, actions, logs, insights. Nessun dato dentro. |
+| `{"type":"votes","votes":{"anna":"bob","carl":null}}` | server → tutti | Voti in diretta (votante → bersaglio, null = non ancora). Con il master: la sua bozza. In MASTER_FREE: i voti confermati, mandati dopo ogni `update` in VOTE/BALLOT_* (un `{}` all'apertura del voto = azzera). Chi si connette li riceve subito. |
+| `{"type":"votes","votes":{...}}` | master → server | Solo il master di una partita con master, durante VOTE/BALLOT_*: la bozza del form. Altrimenti ignorato. |
+
+Se la connessione cade, riaprila (e ricarica tutto: potresti aver perso degli `update`). Partita
+inesistente: il server chiude con codice 1003.
+
+## 10. Chi vede cosa
+
+Le risposte sono già filtrate per chi chiede; il frontend mostra quello che riceve. Per sapere se mostrare
+il form di gioco basta `GET /game/actions`: 200 = puoi giocare (anche con lista vuota), 403 = no.
+- `players`: `role` null = non lo puoi vedere. Il master (con master) vede tutti i ruoli; un giocatore il
+  suo e quelli dei compagni (branco, massoni, ...); un visitatore nessuno. **A partita finita tutti vedono
+  tutto.** `dead`, `deathRound`, `deathPhase`, `deathSubphase` sono pubblici.
+- `logs`: righe `{round, phase, subphase, type, actor, target, blocked, seenWolf}` in ordine di gioco.
+  Durante la partita: il giorno è pubblico (la peste di giorno con `actor` null, per non rivelare l'untore),
+  la notte solo le tue azioni e quelle del branco se ne fai parte. Il master e, a fine partita, chiunque
+  vedono tutto, anche `blocked` (bloccato dall'illusionista) e `seenWolf` (la risposta a veggente/medium).
+- `insights`: le tue risposte private (veggente, medium, dorky: `wolf` true/false) e i round in cui sei stato
+  bloccato. Login richiesto.
+- `configuration`: il mazzo della partita.
+
+## 11. Replay a fine partita
+
+Con `GET /game/logs/{id}` (a fine partita completo) e `GET /game/players/{id}` (ruoli e morti) si rivede la
+partita passo per passo: le righe sono in ordine (round, poi ordine di gioco), raggruppale per
+`round` + `subphase`; le morti si collocano con `deathRound` + `deathSubphase` (chi va al rogo muore in
+`EXTRA`).
+
+## 12. Storico e statistiche
+
+- `GET /user/{username}/logs`: le partite **finite** giocate, `{publicId, startedAt, endedAt, rounds, role,
+  faction, winner, won}`.
+- `GET /user/{username}/statistic`: `{mastered, roles: [{role, faction, played, wins}]}` (`mastered` = partite
+  fatte da master).

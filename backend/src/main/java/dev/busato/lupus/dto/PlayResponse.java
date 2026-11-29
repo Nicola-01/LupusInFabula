@@ -14,8 +14,8 @@ public record PlayResponse(
     GamePhase phase,
     GameSubPhase subphase,
     List<String> deaths,
-    String eliminated,
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) String eliminated,
     List<String> candidates,
     List<InsightResponse> insights,
     List<String> toldBlocked,
-    WinFaction winner) {}
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) WinFaction winner) {}

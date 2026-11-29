@@ -19,6 +19,7 @@ The backend is being rewritten from scratch in `backend/` (Spring Boot 4.2, Java
   1. add a section to `backend/docs/expected-behavior.md` with the expected behaviour (rules, endpoints, inputs → expected outputs/status codes, edge cases), marked `da testare`;
   2. wake the test chat (ListAgents → SendMessage to the peer session in `backend/`) and ask it to write the tests for that section with Haiku subagents, then mark it `testato`;
   3. bugs it reports are fixed here, then the section is sent again.
+- **Frontend chat.** A third chat builds a new frontend from scratch in `frontend-new/` (brief: `backend/docs/frontend-campaign-prompt.md`), from `backend/docs/frontend-guide.md` and `backend/docs/openapi.yaml` only; it never touches `backend/` and reports API problems in `backend/docs/frontend-issues.md`. When the API changes, update the guide and regenerate `openapi.yaml` (app running: `curl -s localhost:9090/v3/api-docs.yaml -o backend/docs/openapi.yaml`).
 
 ## Commands
 

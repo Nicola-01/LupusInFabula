@@ -1,0 +1,1849 @@
+openapi: 3.1.0
+info:
+  description: Session cookie auth + CSRF (XSRF-TOKEN cookie -> X-XSRF-TOKEN header).
+    Errors are RFC 9457 ProblemDetail. See docs/frontend-guide.md.
+  title: Lupus in Fabula API
+  version: remake
+servers:
+- description: Generated server url
+  url: http://localhost:9090
+paths:
+  /api/rules/roles:
+    get:
+      operationId: getRoles
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RolesByTypeResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - role-controller
+  /api/session:
+    get:
+      operationId: session
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - auth-controller
+  /api/village/{publicId}:
+    get:
+      operationId: village
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VillageResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/actions/{publicId}:
+    get:
+      operationId: options
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionsResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+    post:
+      operationId: play
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/configuration/{publicId}:
+    get:
+      operationId: configuration
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigurationResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/create:
+    post:
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGameRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateGameResponse"
+          description: "Game created; Location header points to /village/{publicId}"
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/insights/{publicId}:
+    get:
+      operationId: insights
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InsightsResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/list:
+    get:
+      operationId: list
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GameSummaryResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/live:
+    get:
+      operationId: live
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LiveGameResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/logs/{publicId}:
+    get:
+      operationId: log
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LogEntryResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/players/{publicId}:
+    get:
+      operationId: players
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GamePlayerResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/settings:
+    get:
+      operationId: settings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SettingResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /game/status/{publicId}:
+    get:
+      operationId: status
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameStatusResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+    post:
+      operationId: command
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GameCommandRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameStatusResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
+  /login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "204":
+          description: Logged in (session cookie)
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - auth-controller
+  /logout:
+    post:
+      responses:
+        "204":
+          description: Logged out
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      summary: "Logout: ends the session and removes the remember-me cookie"
+      tags:
+      - auth
+  /signup:
+    post:
+      operationId: signup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+        required: true
+      responses:
+        "201":
+          description: Account created; the new user is logged in (session cookie)
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - auth-controller
+  /user/me:
+    delete:
+      operationId: delete
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+        required: true
+      responses:
+        "204":
+          description: Account deleted; the session is ended
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+    get:
+      operationId: me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+    put:
+      operationId: update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+  /user/me/deck:
+    get:
+      operationId: mine
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeckResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - deck-controller
+    post:
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeckRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeckResponse"
+          description: Deck created
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - deck-controller
+  /user/me/deck/{deckId}:
+    delete:
+      operationId: delete_1
+      parameters:
+      - in: path
+        name: deckId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Deck deleted
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - deck-controller
+    put:
+      operationId: update_1
+      parameters:
+      - in: path
+        name: deckId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeckResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - deck-controller
+  /user/me/friend:
+    delete:
+      operationId: removeFriend
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FriendRequest"
+        required: true
+      responses:
+        "204":
+          description: Friend removed
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+    get:
+      operationId: friends
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FriendResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+    post:
+      operationId: addFriend
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FriendRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FriendResponse"
+          description: Friend added
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+  /user/search/{text}:
+    get:
+      operationId: search
+      parameters:
+      - in: path
+        name: text
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerSearchResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+  /user/{username}:
+    get:
+      operationId: profile
+      parameters:
+      - in: path
+        name: username
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+  /user/{username}/deck:
+    get:
+      operationId: of
+      parameters:
+      - in: path
+        name: username
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeckResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - deck-controller
+  /user/{username}/logs:
+    get:
+      operationId: logs
+      parameters:
+      - in: path
+        name: username
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserGameResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+  /user/{username}/statistic:
+    get:
+      operationId: statistic
+      parameters:
+      - in: path
+        name: username
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatisticResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
+components:
+  schemas:
+    ActionOptionResponse:
+      type: object
+      properties:
+        actors:
+          type: array
+          items:
+            type: string
+        required:
+          type: boolean
+        targets:
+          type: array
+          items:
+            type: string
+        type:
+          type: string
+          enum:
+          - VOTE
+          - MAUL
+          - INVESTIGATE
+          - PROTECT
+          - SHOT
+          - RAGE
+          - POINT
+          - EXPLORE
+          - BLOCK
+          - PLAGUE
+          - LOOK
+          - REVENGE
+          - LAST_CHANCE
+          - BLOWUP
+          - SLEEP
+      required:
+      - actors
+      - required
+      - targets
+      - type
+    ActionRequest:
+      type: object
+      properties:
+        actor:
+          type: string
+          minLength: 1
+        target:
+          type: string
+        type:
+          type: string
+          enum:
+          - VOTE
+          - MAUL
+          - INVESTIGATE
+          - PROTECT
+          - SHOT
+          - RAGE
+          - POINT
+          - EXPLORE
+          - BLOCK
+          - PLAGUE
+          - LOOK
+          - REVENGE
+          - LAST_CHANCE
+          - BLOWUP
+          - SLEEP
+      required:
+      - actor
+      - type
+    ActionsResponse:
+      type: object
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActionOptionResponse"
+        pending:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingResponse"
+        phase:
+          type: string
+          enum:
+          - NIGHT
+          - DAY
+        plagueReports:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlagueReportResponse"
+        round:
+          type: integer
+          format: int32
+        subphase:
+          type: string
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
+      required:
+      - actions
+      - pending
+      - phase
+      - plagueReports
+      - round
+      - subphase
+    BlockedResponse:
+      type: object
+      properties:
+        player:
+          type: string
+        round:
+          type: integer
+          format: int32
+      required:
+      - player
+      - round
+    ConfigurationResponse:
+      type: object
+      properties:
+        deck:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+      required:
+      - deck
+    CreateGameRequest:
+      type: object
+      properties:
+        players:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        roles:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+          minProperties: 1
+        settings:
+          type: array
+          items:
+            type: string
+            enum:
+            - MASTER_FREE
+            - ILLUSIONIST_BLOCK
+            - LARGER_ROLE_NUMBER
+            - DORKY_SEEN_AS_WOLF
+            - WOLVES_KNOW_DORKY
+          uniqueItems: true
+        timerMinutes:
+          type: integer
+          format: int32
+          maximum: 30
+          minimum: 1
+      required:
+      - players
+      - roles
+    CreateGameResponse:
+      type: object
+      properties:
+        publicId:
+          type: string
+      required:
+      - publicId
+    DeckRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 50
+          minLength: 0
+        players:
+          type: integer
+          format: int32
+          minimum: 5
+        roles:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+          minProperties: 1
+      required:
+      - name
+      - roles
+    DeckResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        players:
+          type: integer
+          format: int32
+        roles:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+      required:
+      - id
+      - name
+      - players
+      - roles
+    DeleteAccountRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+      required:
+      - currentPassword
+    FriendRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+      required:
+      - username
+    FriendResponse:
+      type: object
+      properties:
+        commonGames:
+          type: integer
+          format: int64
+        since:
+          type: string
+          format: date
+        username:
+          type: string
+      required:
+      - commonGames
+      - since
+      - username
+    GameCommandRequest:
+      type: object
+      properties:
+        command:
+          type: string
+          enum:
+          - END_GAME
+          - PREVIOUS_PHASE
+          - PREVIOUS_SUBPHASE
+          - SKIP_DAY
+          - TIMER_EXTEND
+          - TIMER_EXPIRE
+          - TIMEOUT
+        minutes:
+          type: integer
+          format: int32
+          maximum: 10
+          minimum: 1
+      required:
+      - command
+    GamePlayerResponse:
+      type: object
+      properties:
+        dead:
+          type: boolean
+        deathPhase:
+          type:
+          - string
+          - "null"
+          enum:
+          - NIGHT
+          - DAY
+        deathRound:
+          type:
+          - integer
+          - "null"
+          format: int32
+        deathSubphase:
+          type:
+          - string
+          - "null"
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
+        role:
+          type:
+          - string
+          - "null"
+          enum:
+          - CARPENTER
+          - FARMER
+          - HOBBIT
+          - KAMIKAZE
+          - KNIGHT
+          - MASON
+          - MEDIUM
+          - SAM
+          - SEER
+          - SHERIFF
+          - BERSERKER
+          - DORKY
+          - EXPLORER
+          - GIUDA
+          - PUPPY
+          - WOLF
+          - HAMSTER
+          - JESTER
+          - ILLUSIONIST
+          - PLAGUE_SPREADER
+        seat:
+          type: integer
+          format: int32
+        username:
+          type: string
+      required:
+      - dead
+      - deathPhase
+      - deathRound
+      - deathSubphase
+      - role
+      - seat
+      - username
+    GameStatusResponse:
+      type: object
+      properties:
+        deadline:
+          type:
+          - string
+          - "null"
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        master:
+          type: string
+        phase:
+          type: string
+          enum:
+          - NIGHT
+          - DAY
+        publicId:
+          type: string
+        round:
+          type: integer
+          format: int32
+        settings:
+          type: array
+          items:
+            type: string
+            enum:
+            - MASTER_FREE
+            - ILLUSIONIST_BLOCK
+            - LARGER_ROLE_NUMBER
+            - DORKY_SEEN_AS_WOLF
+            - WOLVES_KNOW_DORKY
+          uniqueItems: true
+        startedAt:
+          type: string
+          format: date-time
+        subphase:
+          type: string
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
+        timerMinutes:
+          type:
+          - integer
+          - "null"
+          format: int32
+        winner:
+          type:
+          - string
+          - "null"
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+      required:
+      - deadline
+      - endedAt
+      - master
+      - phase
+      - publicId
+      - round
+      - settings
+      - startedAt
+      - subphase
+      - timerMinutes
+      - winner
+    GameSummaryResponse:
+      type: object
+      properties:
+        endedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        master:
+          type: boolean
+        publicId:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        winner:
+          type:
+          - string
+          - "null"
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+      required:
+      - endedAt
+      - master
+      - publicId
+      - startedAt
+      - winner
+    InsightResponse:
+      type: object
+      properties:
+        player:
+          type: string
+        target:
+          type: string
+        wolf:
+          type: boolean
+      required:
+      - player
+      - target
+      - wolf
+    InsightsResponse:
+      type: object
+      properties:
+        blocked:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlockedResponse"
+        insights:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrivateInsightResponse"
+      required:
+      - blocked
+      - insights
+    LiveGameResponse:
+      type: object
+      properties:
+        master:
+          type: string
+        phase:
+          type: string
+          enum:
+          - NIGHT
+          - DAY
+        players:
+          type: integer
+          format: int32
+        publicId:
+          type: string
+        round:
+          type: integer
+          format: int32
+        settings:
+          type: array
+          items:
+            type: string
+            enum:
+            - MASTER_FREE
+            - ILLUSIONIST_BLOCK
+            - LARGER_ROLE_NUMBER
+            - DORKY_SEEN_AS_WOLF
+            - WOLVES_KNOW_DORKY
+          uniqueItems: true
+        startedAt:
+          type: string
+          format: date-time
+      required:
+      - master
+      - phase
+      - players
+      - publicId
+      - round
+      - settings
+      - startedAt
+    LogEntryResponse:
+      type: object
+      properties:
+        actor:
+          type:
+          - string
+          - "null"
+        blocked:
+          type:
+          - boolean
+          - "null"
+        phase:
+          type: string
+          enum:
+          - NIGHT
+          - DAY
+        round:
+          type: integer
+          format: int32
+        seenWolf:
+          type:
+          - boolean
+          - "null"
+        subphase:
+          type: string
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
+        target:
+          type:
+          - string
+          - "null"
+        type:
+          type: string
+          enum:
+          - VOTE
+          - MAUL
+          - INVESTIGATE
+          - PROTECT
+          - SHOT
+          - RAGE
+          - POINT
+          - EXPLORE
+          - BLOCK
+          - PLAGUE
+          - LOOK
+          - REVENGE
+          - LAST_CHANCE
+          - BLOWUP
+          - SLEEP
+      required:
+      - actor
+      - blocked
+      - phase
+      - round
+      - seenWolf
+      - subphase
+      - target
+      - type
+    LoginRequest:
+      type: object
+      properties:
+        keepLogged:
+          type: boolean
+        password:
+          type: string
+          minLength: 1
+        user:
+          type: string
+          minLength: 1
+      required:
+      - password
+      - user
+    PendingResponse:
+      type: object
+      properties:
+        actor:
+          type: string
+        sender:
+          type: string
+        target:
+          type:
+          - string
+          - "null"
+        type:
+          type: string
+          enum:
+          - VOTE
+          - MAUL
+          - INVESTIGATE
+          - PROTECT
+          - SHOT
+          - RAGE
+          - POINT
+          - EXPLORE
+          - BLOCK
+          - PLAGUE
+          - LOOK
+          - REVENGE
+          - LAST_CHANCE
+          - BLOWUP
+          - SLEEP
+      required:
+      - actor
+      - sender
+      - target
+      - type
+    PlagueReportResponse:
+      type: object
+      properties:
+        needed:
+          type: integer
+          format: int32
+        reports:
+          type: integer
+          format: int32
+        target:
+          type: string
+      required:
+      - needed
+      - reports
+      - target
+    PlayRequest:
+      type: object
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActionRequest"
+        votes:
+          type: array
+          items:
+            $ref: "#/components/schemas/VoteRequest"
+    PlayResponse:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            type: string
+        deaths:
+          type: array
+          items:
+            type: string
+        eliminated:
+          type:
+          - string
+          - "null"
+        insights:
+          type: array
+          items:
+            $ref: "#/components/schemas/InsightResponse"
+        phase:
+          type: string
+          enum:
+          - NIGHT
+          - DAY
+        round:
+          type: integer
+          format: int32
+        subphase:
+          type: string
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
+        toldBlocked:
+          type: array
+          items:
+            type: string
+        winner:
+          type:
+          - string
+          - "null"
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+      required:
+      - candidates
+      - deaths
+      - eliminated
+      - insights
+      - phase
+      - round
+      - subphase
+      - toldBlocked
+      - winner
+    PlayerResponse:
+      type: object
+      properties:
+        email:
+          type: string
+        username:
+          type: string
+      required:
+      - email
+      - username
+    PlayerSearchResponse:
+      type: object
+      properties:
+        currentGame:
+          type:
+          - string
+          - "null"
+        username:
+          type: string
+      required:
+      - currentGame
+      - username
+    PrivateInsightResponse:
+      type: object
+      properties:
+        player:
+          type: string
+        round:
+          type: integer
+          format: int32
+        target:
+          type: string
+        type:
+          type: string
+          enum:
+          - VOTE
+          - MAUL
+          - INVESTIGATE
+          - PROTECT
+          - SHOT
+          - RAGE
+          - POINT
+          - EXPLORE
+          - BLOCK
+          - PLAGUE
+          - LOOK
+          - REVENGE
+          - LAST_CHANCE
+          - BLOWUP
+          - SLEEP
+        wolf:
+          type: boolean
+      required:
+      - player
+      - round
+      - target
+      - type
+      - wolf
+    ProblemDetail:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: Explanation of this occurrence
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+          description: "Validation errors only (400): field name -> message"
+        instance:
+          type: string
+          format: uri
+          description: URI of this occurrence
+        status:
+          type: integer
+          format: int32
+          description: HTTP status code
+        title:
+          type: string
+          description: Short summary of the problem
+        type:
+          type: string
+          format: uri
+          description: Problem type URI
+      required:
+      - status
+      - title
+      - type
+    ProfileResponse:
+      type: object
+      properties:
+        email:
+          type: string
+        registeredOn:
+          type: string
+          format: date
+        username:
+          type: string
+      required:
+      - registeredOn
+      - username
+    RoleResponse:
+      type: object
+      properties:
+        description:
+          type: string
+        maxNumber:
+          type: integer
+          format: int32
+        name:
+          type: string
+          enum:
+          - CARPENTER
+          - FARMER
+          - HOBBIT
+          - KAMIKAZE
+          - KNIGHT
+          - MASON
+          - MEDIUM
+          - SAM
+          - SEER
+          - SHERIFF
+          - BERSERKER
+          - DORKY
+          - EXPLORER
+          - GIUDA
+          - PUPPY
+          - WOLF
+          - HAMSTER
+          - JESTER
+          - ILLUSIONIST
+          - PLAGUE_SPREADER
+        type:
+          type: string
+          enum:
+          - GOOD
+          - EVIL
+          - VICTORY_STEALER
+          - NEUTRAL
+        withWhoWins:
+          type: string
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+      required:
+      - description
+      - maxNumber
+      - name
+      - type
+      - withWhoWins
+    RoleStatResponse:
+      type: object
+      properties:
+        faction:
+          type: string
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+        played:
+          type: integer
+          format: int64
+        role:
+          type: string
+          enum:
+          - CARPENTER
+          - FARMER
+          - HOBBIT
+          - KAMIKAZE
+          - KNIGHT
+          - MASON
+          - MEDIUM
+          - SAM
+          - SEER
+          - SHERIFF
+          - BERSERKER
+          - DORKY
+          - EXPLORER
+          - GIUDA
+          - PUPPY
+          - WOLF
+          - HAMSTER
+          - JESTER
+          - ILLUSIONIST
+          - PLAGUE_SPREADER
+        wins:
+          type: integer
+          format: int64
+      required:
+      - faction
+      - played
+      - role
+      - wins
+    RolesByTypeResponse:
+      type: object
+      properties:
+        roles:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/RoleResponse"
+      required:
+      - roles
+    SessionResponse:
+      type: object
+      properties:
+        gamemaster:
+          type:
+          - string
+          - "null"
+        user:
+          $ref: "#/components/schemas/PlayerResponse"
+      required:
+      - gamemaster
+      - user
+    SettingResponse:
+      type: object
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+          enum:
+          - MASTER_FREE
+          - ILLUSIONIST_BLOCK
+          - LARGER_ROLE_NUMBER
+          - DORKY_SEEN_AS_WOLF
+          - WOLVES_KNOW_DORKY
+      required:
+      - description
+      - name
+    SignupRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          minLength: 0
+        password:
+          type: string
+          minLength: 1
+          pattern: "^(?=.*\\d)(?=.*[A-Z])(?=.*[a-z])(?=.*[^\\w\\d\\s:])([^\\s]){8,20}$"
+        username:
+          type: string
+          minLength: 1
+          pattern: "^(?!(?i:search)$)(?=.{3,20}$)(?![_.-])(?!.*[_.-]{2})[a-zA-Z0-9_-]+([^._-])$"
+      required:
+      - email
+      - password
+      - username
+    StatisticResponse:
+      type: object
+      properties:
+        mastered:
+          type: integer
+          format: int64
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoleStatResponse"
+      required:
+      - mastered
+      - roles
+    UpdateProfileRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          minLength: 3
+        password:
+          type: string
+          pattern: "^(?=.*\\d)(?=.*[A-Z])(?=.*[a-z])(?=.*[^\\w\\d\\s:])([^\\s]){8,20}$"
+        username:
+          type: string
+          pattern: "^(?!(?i:search)$)(?=.{3,20}$)(?![_.-])(?!.*[_.-]{2})[a-zA-Z0-9_-]+([^._-])$"
+      required:
+      - currentPassword
+    UserGameResponse:
+      type: object
+      properties:
+        endedAt:
+          type: string
+          format: date-time
+        faction:
+          type: string
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+        publicId:
+          type: string
+        role:
+          type: string
+          enum:
+          - CARPENTER
+          - FARMER
+          - HOBBIT
+          - KAMIKAZE
+          - KNIGHT
+          - MASON
+          - MEDIUM
+          - SAM
+          - SEER
+          - SHERIFF
+          - BERSERKER
+          - DORKY
+          - EXPLORER
+          - GIUDA
+          - PUPPY
+          - WOLF
+          - HAMSTER
+          - JESTER
+          - ILLUSIONIST
+          - PLAGUE_SPREADER
+        rounds:
+          type: integer
+          format: int32
+        startedAt:
+          type: string
+          format: date-time
+        winner:
+          type: string
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+        won:
+          type: boolean
+      required:
+      - endedAt
+      - faction
+      - publicId
+      - role
+      - rounds
+      - startedAt
+      - winner
+      - won
+    VillageResponse:
+      type: object
+      properties:
+        isMaster:
+          type: boolean
+        publicId:
+          type: string
+        settings:
+          type: array
+          items:
+            type: string
+            enum:
+            - MASTER_FREE
+            - ILLUSIONIST_BLOCK
+            - LARGER_ROLE_NUMBER
+            - DORKY_SEEN_AS_WOLF
+            - WOLVES_KNOW_DORKY
+          uniqueItems: true
+        winner:
+          type:
+          - string
+          - "null"
+          enum:
+          - FARMERS
+          - WOLVES
+          - HAMSTER
+          - JESTER
+          - DRAW
+      required:
+      - isMaster
+      - publicId
+      - settings
+      - winner
+    VoteRequest:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 1
+        voter:
+          type: string
+          minLength: 1
+      required:
+      - target
+      - voter
+  securitySchemes:
+    cookieAuth:
+      in: cookie
+      name: JSESSIONID
+      type: apiKey

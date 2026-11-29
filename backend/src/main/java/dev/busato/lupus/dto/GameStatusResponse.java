@@ -18,8 +18,8 @@ public record GameStatusResponse(
     GamePhase phase,
     GameSubPhase subphase,
     Instant startedAt,
-    Instant endedAt,
-    WinFaction winner,
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) Instant endedAt,
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) WinFaction winner,
     Set<GameSetting> settings,
-    Integer timerMinutes,
-    Instant deadline) {}
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) Integer timerMinutes,
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) Instant deadline) {}

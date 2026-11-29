@@ -174,7 +174,8 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
 
 - `SignupRequest` — `POST /signup`: username, email, password, con le regole sopra.
 - `LoginRequest` — `POST /login`: `user` (username **o** email), `password`, `keepLogged` (resta
-  loggato 30 giorni con il cookie remember-me). Nessuna regola di formato: chi sbaglia la password
+  loggato 30 giorni con il cookie remember-me; può essere omesso = false, per questo è un `Boolean`
+  e non un `boolean` primitivo: Jackson 3 fallisce su un primitivo mancante). Nessuna regola di formato: chi sbaglia la password
   non deve sapere quali regole valgono.
 - `PlayerResponse` — `username`, `email` di un utente.
 - `SessionResponse` — `GET /api/session`: `user` (un `PlayerResponse`) e `gamemaster` (publicId
@@ -224,8 +225,8 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 - `CreateGameResponse` — `{publicId}`: la risposta di `POST /game/create`, con lo stesso valore
   nell'header `Location`.
 - `SettingResponse` — `{name, description}` di una impostazione, per `GET /game/settings`.
-- `GameSummaryResponse` — `{publicId, startedAt, endedAt, winner, master}`: l'ultima partita in
-  `GET /game/list`. `master` dice se il chiamante è il master.
+- `GameSummaryResponse` — `{publicId, startedAt, endedAt, winner, master}`: una riga di
+  `GET /game/list`, che è un array di queste. `master` dice se il chiamante è il master.
 - `VillageResponse` — `GET /api/village/{publicId}`: `{publicId, isMaster, winner, settings}`. La
   chiave JSON è proprio `isMaster` (non `master`), perché il frontend la legge con quel nome.
 - `GameStatusResponse` — `GET /game/status/{publicId}`: `{publicId, master, round, phase, subphase, startedAt,

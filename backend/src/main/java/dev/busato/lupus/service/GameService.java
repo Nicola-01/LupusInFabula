@@ -10,7 +10,6 @@ import dev.busato.lupus.exceptions.InGameException;
 import dev.busato.lupus.exceptions.InvalidGameException;
 import dev.busato.lupus.exceptions.InvalidPlayersException;
 import dev.busato.lupus.exceptions.InvalidPlayersException.PlayerProblem;
-import dev.busato.lupus.exceptions.NoGamesException;
 import dev.busato.lupus.mappers.GameMapper;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
@@ -50,6 +49,7 @@ public class GameService {
 
   private static final int MIN_PLAYERS = 5;
   private static final int MAX_DEALS = 100;
+  private static final int MAX_LIST = 50;
 
   private final GameRepository gameRepository;
   private final GamePlayerRepository gamePlayerRepository;
@@ -207,12 +207,12 @@ public class GameService {
     return seats;
   }
 
-  /** The most recent game of the player, as master or player. */
+  /** The games of the player, as master or player, newest first (at most MAX_LIST; empty if none). */
   @Transactional(readOnly = true)
-  public GameSummaryResponse latest(UUID playerId) {
-    List<Game> games = gameRepository.findLatestOf(playerId, Limit.of(1));
-    if (games.isEmpty()) throw new NoGamesException();
-    return gameMapper.mapToSummary(games.get(0), playerId);
+  public List<GameSummaryResponse> list(UUID playerId) {
+    return gameRepository.findLatestOf(playerId, Limit.of(MAX_LIST)).stream()
+        .map(game -> gameMapper.mapToSummary(game, playerId))
+        .toList();
   }
 
   @Transactional(readOnly = true)

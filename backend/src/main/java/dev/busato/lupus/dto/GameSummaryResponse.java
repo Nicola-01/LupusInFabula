@@ -5,4 +5,4 @@ import java.time.Instant;
 
 /** A game in the list. {@code master} = the caller is the master of the game. */
 public record GameSummaryResponse(
-    String publicId, Instant startedAt, Instant endedAt, WinFaction winner, boolean master) {}
+    String publicId, Instant startedAt, @io.swagger.v3.oas.annotations.media.Schema(nullable = true) Instant endedAt, @io.swagger.v3.oas.annotations.media.Schema(nullable = true) WinFaction winner, boolean master) {}

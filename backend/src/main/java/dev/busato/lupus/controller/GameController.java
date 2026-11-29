@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Games: settings, creation, the latest game, the village page and the read-only game views.
+ * Games: settings, creation, the list of the user's games, the village page and the read-only game views.
  * Paths are explicit (no class-level prefix).
  */
 @RestController
@@ -53,6 +53,7 @@ public class GameController {
     return ResponseEntity.ok(gameService.settings());
   }
 
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Game created; Location header points to /village/{publicId}")
   @PostMapping("/game/create")
   public ResponseEntity<CreateGameResponse> create(
       @AuthenticationPrincipal PlayerPrincipal me, @Valid @RequestBody CreateGameRequest body) {
@@ -60,10 +61,9 @@ public class GameController {
     return ResponseEntity.created(URI.create("/village/" + created.publicId())).body(created);
   }
 
-  // one game, the latest: the old URL name is kept, the list of all games is not built yet
   @GetMapping("/game/list")
-  public ResponseEntity<GameSummaryResponse> latest(@AuthenticationPrincipal PlayerPrincipal me) {
-    return ResponseEntity.ok(gameService.latest(me.id()));
+  public ResponseEntity<List<GameSummaryResponse>> list(@AuthenticationPrincipal PlayerPrincipal me) {
+    return ResponseEntity.ok(gameService.list(me.id()));
   }
 
   @GetMapping("/api/village/{publicId}")
