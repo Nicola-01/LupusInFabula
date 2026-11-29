@@ -374,8 +374,78 @@ Perché si cerca prima `viewer`: le regole dipendono dal **ruolo di chi guarda**
 altri lupi), quindi serve il suo posto prima di decidere per ogni altro posto. `null` vuol dire "non
 gioca" (spettatore, o master che non gioca), e `canSee` lo tratta come tale.
 
+## `GamePlayService`: una sottofase per richiesta
+
+`POST /game/actions/{publicId}` è l'unico punto in cui la partita avanza. Il master invia **una
+sottofase alla volta** (la notte, il voto, un ballottaggio, il post-rogo), e il service fa sempre lo
+stesso giro:
+
+1. carica la partita (`GameNotFoundException` se non c'è; `GameEndedException` se è finita);
+2. costruisce il `Table` del motore: posti (con morti), log delle azioni (`PastAction`) e impostazioni;
+3. chiama il motore secondo `Game.subphase`:
+   - `NIGHT` → `NightResolver.resolve(table, actions)`;
+   - `VOTE`, `BALLOT_1`, `BALLOT_2` → `DayResolver.vote(...)`;
+   - `EXTRA` → `DayResolver.extra(...)`;
+4. salva le azioni (con il bersaglio, il bloccato, il `LAST_CHANCE` automatico) e le morti;
+5. controlla la vittoria con `VictoryChecker` e, se la partita finisce, la chiude;
+6. avanza `Game.subphase` alla sottofase successiva (o al giorno dopo);
+7. pubblica un `GameUpdatedEvent`.
+
+**Perché tutto in una transazione.** Se il motore rifiuta la richiesta (`InvalidActionException`,
+400), il metodo esce con un'eccezione e Spring fa **rollback**: non resta scritto nulla, né azioni
+né morti. Il vecchio codice scriveva con connessioni separate e poteva lasciare dati a metà (una
+notte salvata e le morti no). Qui il motore valida **tutto** prima di applicare, e la transazione
+garantisce che l'eventuale errore lasci il database com'era.
+
+**I candidati del ballottaggio non si salvano.** Quando il voto finisce in pareggio, i candidati del
+ballottaggio si **ricalcolano** dai voti salvati con `DayResolver.nextCandidates` (non con `vote`: i
+voti si contano come sono stati dati, senza rivalidarli, perché nel frattempo qualcuno può essere
+morto per la peste). Non serve una colonna in più.
+
+**Il votato invece si salva** in `Game.eliminatedSeat`. Dopo un sorteggio (`BALLOT_2`, regola 13) il
+risultato dipende dal `Random` e non si può ricalcolare: va memorizzato, altrimenti la sottofase
+`EXTRA` non saprebbe chi è stato mandato al rogo.
+
+**`GameUpdatedEvent`.** Il service lo pubblica con `ApplicationEventPublisher`, lo stesso meccanismo
+degli eventi di login di `AuthEventsLogger` (vedi `security/README.md`). Per ora nessuno lo ascolta:
+lo farà il WebSocket dello step 6, con un listener che manda `#update` ai client. La logica di gioco
+non cambia. Attenzione: un `@EventListener` normale parte **subito**, dentro la transazione; se poi il
+commit fallisse, il listener avrebbe già agito. Per il WebSocket conviene `@TransactionalEventListener`,
+che parte solo dopo il commit: la scelta si fa allo step 6.
+
+**`MASTER_FREE` per ora è rifiutato** da questo endpoint (400): con quella impostazione i giocatori
+mandano le azioni da soli, e serve lo step 5c.
+
+## La peste di giorno e `options()`
+
+La peste può arrivare **durante il giorno**, in VOTE, BALLOT_1 o BALLOT_2. Il master la invia in
+una richiesta **sua**, con solo `actions`, e i voti in un'altra richiesta. Se una richiesta ha
+entrambe le liste piene, è un 400: "Send the plague and the votes in separate requests".
+
+Perché due richieste separate: l'ordine reale è chiaro. Prima muore l'unto (il master lo dichiara),
+poi si vota fra i vivi. Mettere tutto nella stessa richiesta mescolerebbe due momenti del giorno e
+renderebbe ambiguo chi era vivo quando si votava. Con la richiesta separata, la sottofase non cambia:
+la peste uccide e basta, il voto arriva dopo.
+
+`dayPlague` fa questo: valida la peste con `DayResolver.plague`, salva le azioni, scrive le morti, controlla
+la vittoria. Poi, solo nei ballottaggi:
+- se resta **un** candidato vivo, è lui il votato: si passa a `EXTRA`, senza altro voto;
+- se non ne resta **nessuno**, il giorno finisce (`endDay`, notte del round successivo);
+- altrimenti i candidati restanti continuano il ballottaggio.
+
+`options(publicId)` è la lettura che dice al frontend cosa mandare adesso: le stesse regole di `play`
+(404, `MASTER_FREE`), ma con una transazione **`readOnly`**. Non scrive nulla, quindi Hibernate può
+saltare il controllo dei cambiamenti e il database può trattarla come sola lettura. Una partita finita
+dà una lista vuota invece del 409, perché la domanda "cosa posso mandare?" ha una risposta valida
+anche quando la risposta è "niente".
+
 ## Classi
 
+- `GamePlayService` — `POST /game/actions/{publicId}` e `GET` (le opzioni): carica la partita, chiama il
+  motore secondo la sottofase, salva il risultato, controlla la vittoria, avanza la sottofase, pubblica
+  l'evento. Gestisce anche la peste di giorno (`dayPlague`).
+- `GameUpdatedEvent` — `record` con `publicId` della partita, pubblicato a ogni cambio di stato
+  (azione, sottofase, fine partita). Nessun listener per ora.
 - `AuthService` — registrazione (controlla username ed email, salva l'hash BCrypt) e lettura della
   sessione (utente + publicId della partita di cui è master, se c'è).
 - `UserService` — profilo proprio e degli altri, modifica (username, email, password), cancellazione

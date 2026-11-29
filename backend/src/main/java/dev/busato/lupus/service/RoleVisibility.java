@@ -1,18 +1,14 @@
 package dev.busato.lupus.service;
 
+import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Role;
-import java.util.EnumSet;
-import java.util.Set;
 import java.util.UUID;
 
 /** Who can see the role of whom in a game. Pure rules, no database. */
 final class RoleVisibility {
-
-  /** The wolf pack sees each other at night. */
-  static final Set<Role> PACK = EnumSet.of(Role.WOLF, Role.PUPPY, Role.BERSERKER, Role.EXPLORER);
 
   private RoleVisibility() {}
 
@@ -40,11 +36,11 @@ final class RoleVisibility {
     Role viewerRole = viewer.getRole();
     Role targetRole = target.getRole();
 
-    if (PACK.contains(viewerRole) && PACK.contains(targetRole)) return true;
+    if (Table.PACK.contains(viewerRole) && Table.PACK.contains(targetRole)) return true;
 
     if (dorkyIsWolf(game)
-        && ((viewerRole == Role.DORKY && PACK.contains(targetRole))
-            || (PACK.contains(viewerRole) && targetRole == Role.DORKY))) {
+        && ((viewerRole == Role.DORKY && Table.PACK.contains(targetRole))
+            || (Table.PACK.contains(viewerRole) && targetRole == Role.DORKY))) {
       return true;
     }
 

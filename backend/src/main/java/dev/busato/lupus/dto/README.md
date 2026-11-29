@@ -167,6 +167,11 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
 
 ## Classi (nuovi)
 
+- `ActionOptionResponse` — una cosa che il master può inviare ora: `type`, `actors`, `targets`
+  (username), `required`. È la forma in JSON di `ActionOption` del motore.
+- `ActionsResponse` — `GET /game/actions/{publicId}`: `round`, `phase`, `subphase` e la lista
+  `actions`. Vuota se la partita è finita.
+
 - `SignupRequest` — `POST /signup`: username, email, password, con le regole sopra.
 - `LoginRequest` — `POST /login`: `user` (username **o** email), `password`, `keepLogged` (resta
   loggato 30 giorni con il cookie remember-me). Nessuna regola di formato: chi sbaglia la password
@@ -226,3 +231,11 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
 - `LiveGameResponse` — un elemento di `GET /game/live`: `{publicId, master, startedAt, round, phase,
   players, settings}`. `players` è il **numero** di giocatori, non la lista: la bacheca non mostra i
   nomi di tutti.
+- `ActionRequest` — una azione notturna o post-rogo nel body di `POST /game/actions/{publicId}`:
+  `actor` (username), `type` (`ActionType`), `target` (username, `null` = nessun bersaglio).
+- `VoteRequest` — un voto di giorno nello stesso body: `voter` e `target` (username).
+- `PlayRequest` — il body di `POST /game/actions/{publicId}`: `actions` e `votes`, liste che il
+  frontend manda entrambe (quella che non serve è `[]`).
+- `PlayResponse` — la risposta della stessa richiesta: round, fase e sottofase dopo l'azione, morti,
+  rogo, candidati, risposte private, bloccati, vincitore (vedi `controller/README.md`).
+- `InsightResponse` — una risposta privata di veggente o medium, da mostrare al master.

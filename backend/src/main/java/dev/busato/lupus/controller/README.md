@@ -255,11 +255,80 @@ quello: niente varianti e niente filtro. Per le azioni dello step 5, che sono sc
 al master, si userà `@PreAuthorize`. `GET /game/settings/{id}` è stato tolto: le impostazioni sono
 in `status`.
 
+## `POST /game/actions/{publicId}` (solo master)
+
+Il master invia una sottofase della partita alla volta (vedi `service/README.md`, "`GamePlayService`").
+Il body contiene **entrambe** le liste, e quale delle due conta dipende dalla sottofase della partita:
+
+```json
+{
+  "actions": [{"actor": "nick", "type": "MAUL", "target": "luca"}],
+  "votes":   [{"voter": "anna", "target": "luca"}]
+}
+```
+
+- `actions` (`ActionRequest`: `actor`, `type`, `target`) per `NIGHT` e `EXTRA`. Il `target` può essere
+  `null` quando il ruolo lo permette (lo sceriffo non spara).
+- `votes` (`VoteRequest`: `voter`, `target`) per `VOTE`, `BALLOT_1` e `BALLOT_2`.
+- La lista che non serve nella sottofase corrente è `[]`.
+
+Gli username (non i numeri di posto) sono quelli che il frontend conosce; il service li converte in
+posti prima di chiamare il motore.
+
+**Risposta 200** (`PlayResponse`, esempio; i tipi dei campi da confermare con il service):
+
+```json
+{"round": 2, "phase": "DAY", "subphase": "VOTE", "deaths": ["luca"], "eliminated": null,
+ "candidates": ["anna", "marco"], "insights": [], "toldBlocked": [], "winner": null}
+```
+
+| Campo | Significato |
+|---|---|
+| `round`, `phase`, `subphase` | lo stato **dopo** la richiesta: dove è la partita adesso |
+| `deaths` | chi è morto con questa richiesta (di notte o dopo il rogo) |
+| `eliminated` | chi è andato al rogo (`null` se nessuno, o se serve un ballottaggio) |
+| `candidates` | i candidati del ballottaggio successivo (vuoto se non serve) |
+| `insights` | risposte private di veggente e medium (`InsightResponse`) da mostrare al master |
+| `toldBlocked` | chi, al mattino, deve sapere di essere stato bloccato (vuoto con `ILLUSIONIST_BLOCK`) |
+| `winner` | la fazione che ha vinto, se la partita è finita (`null` altrimenti) |
+
+**Errori:**
+- **400** azione non valida (es. "The pack must send exactly one maul", "Seat 3 cannot vote for 3"):
+  il `detail` è il messaggio del motore, `InvalidActionException`. Niente è salvato.
+- **403** chi chiama non è il master: lo decide `@PreAuthorize` (vedi `security/README.md`).
+- **404** partita inesistente (`GameNotFoundException`). `GameAccess` risponde `true` per le partite
+  inesistenti, così il 404 arriva dal service e non un 403 (vedi `security/README.md`).
+- **409** partita già finita (`GameEndedException`).
+- `MASTER_FREE`: 400 per ora (vedi step 5c).
+
+## `GET /game/actions/{publicId}` (solo master)
+
+Stesso URL del `POST`, metodo diverso: la `GET` dice **cosa** il master può mandare adesso, la `POST`
+lo manda. Hanno lo stesso `@PreAuthorize("@gameAccess.isMaster(#publicId, principal)")`, quindi
+per un giocatore normale la risposta è 403 in entrambi i casi.
+
+```json
+{"round": 1, "phase": "DAY", "subphase": "VOTE",
+ "actions": [
+   {"type": "VOTE", "actors": ["anna", "luca", "marco"], "targets": ["anna", "luca"], "required": true},
+   {"type": "PLAGUE", "actors": ["marco"], "targets": ["anna"], "required": false}]}
+```
+
+- `actors`: chi deve agire. Per `VOTE` sono tutti i votanti (i morti votano alla prima votazione);
+  per `MAUL` è il branco, e ne agisce uno solo.
+- `targets`: i bersagli che il motore accetta (la stessa validazione della `POST`).
+- `required`: `false` vuol dire che si può omettere (lo sceriffo non spara).
+
+La risposta è un `ActionsResponse` (`round`, `phase`, `subphase`, `actions`). Una partita finita dà
+`actions: []` invece del 409 della `POST`. È la lettura che il frontend fa prima di mostrare i bottoni
+al master: non deve conoscere le regole, le legge dal motore.
+
 ## Classi
 
 - `DeckController` — mazzi salvati: lista, creazione, modifica e cancellazione dei propri, lista
   pubblica dei mazzi di un utente.
-- `GameController` — partite: impostazioni, creazione, ultima partita, pagina del villaggio. Non ha
+- `GameController` — partite: impostazioni, creazione, ultima partita, pagina del villaggio, e
+  `POST /game/actions/{publicId}` (solo master, vedi sopra). Non ha
   `@RequestMapping` di classe: gli URL hanno prefissi diversi (`/game` e `/api`), quindi ogni metodo
   scrive il suo percorso per intero.
 - `RoleController` — `GET /api/rules/roles`: ruoli giocabili raggruppati per tipo.

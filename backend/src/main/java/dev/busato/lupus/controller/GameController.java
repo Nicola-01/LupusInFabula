@@ -1,5 +1,6 @@
 package dev.busato.lupus.controller;
 
+import dev.busato.lupus.dto.ActionsResponse;
 import dev.busato.lupus.dto.ConfigurationResponse;
 import dev.busato.lupus.dto.CreateGameRequest;
 import dev.busato.lupus.dto.CreateGameResponse;
@@ -7,9 +8,12 @@ import dev.busato.lupus.dto.GamePlayerResponse;
 import dev.busato.lupus.dto.GameStatusResponse;
 import dev.busato.lupus.dto.GameSummaryResponse;
 import dev.busato.lupus.dto.LiveGameResponse;
+import dev.busato.lupus.dto.PlayRequest;
+import dev.busato.lupus.dto.PlayResponse;
 import dev.busato.lupus.dto.SettingResponse;
 import dev.busato.lupus.dto.VillageResponse;
 import dev.busato.lupus.security.PlayerPrincipal;
+import dev.busato.lupus.service.GamePlayService;
 import dev.busato.lupus.service.GameService;
 import dev.busato.lupus.service.GameViewService;
 import jakarta.validation.Valid;
@@ -17,6 +21,7 @@ import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,6 +39,7 @@ public class GameController {
 
   private final GameService gameService;
   private final GameViewService gameViewService;
+  private final GamePlayService gamePlayService;
 
   @GetMapping("/game/settings")
   public ResponseEntity<List<SettingResponse>> settings() {
@@ -79,5 +85,20 @@ public class GameController {
   @GetMapping("/game/live")
   public ResponseEntity<List<LiveGameResponse>> live() {
     return ResponseEntity.ok(gameViewService.live());
+  }
+
+  // master only: the SpEL checks the caller is the master before the body runs; a missing game gives 404 from the service
+  @GetMapping("/game/actions/{publicId}")
+  @PreAuthorize("@gameAccess.isMaster(#publicId, principal)")
+  public ResponseEntity<ActionsResponse> options(@PathVariable String publicId) {
+    return ResponseEntity.ok(gamePlayService.options(publicId));
+  }
+
+  // the same URL as the GET above, the other method: what to send now, then the POST sends it
+  @PostMapping("/game/actions/{publicId}")
+  @PreAuthorize("@gameAccess.isMaster(#publicId, principal)")
+  public ResponseEntity<PlayResponse> play(
+      @PathVariable String publicId, @Valid @RequestBody PlayRequest body) {
+    return ResponseEntity.ok(gamePlayService.play(publicId, body));
   }
 }

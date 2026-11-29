@@ -58,13 +58,18 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 
 ## 5. Logica di gioco
 
-- [ ] Decidere le domande aperte di `dbReport.md`: D5, D7, D8, D10, D11
-- [ ] `GET/POST /game/actions/{id}[/master]`: azioni notturne, voto diurno
-- [ ] Risoluzione delle azioni per ruolo (protezione, blocco, peste, …), morti, cambio fase
-- [ ] `POST /game/update/{id}/master` (avanzamento fase), condizioni di vittoria
-- [ ] Impostazioni di partita attive (D1): `MASTER_FREE` (azioni inviate dai giocatori), `ILLUSIONIST_BLOCK` ancora da fare nella logica di gioco
+- [x] Decidere le domande aperte di `dbReport.md`: D5, D7, D8, D10, D11 (decisioni in `docs/rules.md` §12)
+- [x] Motore puro in `engine/` (primo blocco di ruoli), `POST /game/actions/{id}` per il master, una sottofase per richiesta
+- [x] `POST /game/actions/{id}` per il master: azioni notturne, voto diurno, sottofase EXTRA
+- [ ] `GET /game/actions/{id}` e le azioni inviate dai giocatori (con `MASTER_FREE`, step 5c)
+- [x] Risoluzione delle azioni per ruolo (protezione, blocco, peste, …), morti, cambio sottofase (per il master)
+- [x] Condizioni di vittoria (`VictoryChecker`), chiusura della partita
+- [ ] Secondo blocco di ruoli: berserker, esploratore, cucciolo, dorky, kamikaze con le visite
+- [ ] 5b: comandi del master (fine partita, round precedente) e timer
+- [ ] 5c: `MASTER_FREE`
+- [ ] 5d: `ILLUSIONIST_BLOCK` lato giocatore, eventi
 - [ ] Molti test unitari: è la parte con più regole
-- [ ] Pubblicare un evento a ogni cambio di stato (azione, fase, fine partita), così lo step 6 (WebSocket) lo ascolta senza toccare la logica
+- [x] Pubblicare un evento a ogni cambio di stato (azione, fase, fine partita), così lo step 6 (WebSocket) lo ascolta senza toccare la logica
 
 ## 6. Tempo reale
 

@@ -60,3 +60,9 @@ codice: non le possiamo cambiare. Le trasformiamo in `ProblemDetail` nel `Global
 - `NoGamesException` — 404, il giocatore non è mai stato master né giocatore di una partita.
 - `DeckNotFoundException` — 404, nessun mazzo con quell'id **tra quelli dell'utente**. Anche un
   mazzo esistente di un altro utente dà 404, per non rivelare che l'id esiste.
+- `InvalidActionException` — 400, un'azione non è valida nello stato attuale della partita; il
+  `detail` è il messaggio del motore (es. "The pack must send exactly one maul"). È lanciata dal
+  motore in `engine/`, che è puro: per questo l'eccezione estende `ErrorResponseException` e porta
+  già lo status, invece di farlo tradurre al controller. Il motore valida tutta la richiesta prima di
+  applicare, quindi un 400 non lascia nulla di scritto.
+- `GameEndedException` — 409, la partita è già finita: non si mandano più azioni.

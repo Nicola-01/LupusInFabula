@@ -79,6 +79,15 @@ public class Game {
   @Builder.Default
   private GamePhase phase = GamePhase.NIGHT;
 
+  /** Where the round is: NIGHT, then VOTE -> BALLOT_1 -> BALLOT_2 -> EXTRA. */
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  @Builder.Default
+  private GameSubPhase subphase = GameSubPhase.NIGHT;
+
+  /** The seat sent to the stake, kept between the vote and the EXTRA step; null otherwise. */
+  private Integer eliminatedSeat;
+
   /** Settings enabled in this game (present = enabled). Stored in table {@code game_setting}. */
   // the live board loads up to 50 games, the collections of all of them are fetched in one query instead of one per game
   @ElementCollection

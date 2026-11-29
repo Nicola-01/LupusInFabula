@@ -1,0 +1,387 @@
+package dev.busato.lupus.service;
+
+import dev.busato.lupus.dto.ActionOptionResponse;
+import dev.busato.lupus.dto.ActionRequest;
+import dev.busato.lupus.dto.ActionsResponse;
+import dev.busato.lupus.dto.InsightResponse;
+import dev.busato.lupus.dto.PlayRequest;
+import dev.busato.lupus.dto.PlayResponse;
+import dev.busato.lupus.dto.VoteRequest;
+import dev.busato.lupus.engine.Action;
+import dev.busato.lupus.engine.ActionOptions;
+import dev.busato.lupus.engine.DayResolver;
+import dev.busato.lupus.engine.ExtraOutcome;
+import dev.busato.lupus.engine.NightResolver;
+import dev.busato.lupus.engine.NightResult;
+import dev.busato.lupus.engine.PastAction;
+import dev.busato.lupus.engine.ResolvedAction;
+import dev.busato.lupus.engine.Seat;
+import dev.busato.lupus.engine.Table;
+import dev.busato.lupus.engine.VictoryChecker;
+import dev.busato.lupus.engine.Vote;
+import dev.busato.lupus.engine.VoteOutcome;
+import dev.busato.lupus.exceptions.GameEndedException;
+import dev.busato.lupus.exceptions.GameNotFoundException;
+import dev.busato.lupus.exceptions.InvalidActionException;
+import dev.busato.lupus.model.ActionType;
+import dev.busato.lupus.model.Game;
+import dev.busato.lupus.model.GameAction;
+import dev.busato.lupus.model.GamePhase;
+import dev.busato.lupus.model.GamePlayer;
+import dev.busato.lupus.model.GameSetting;
+import dev.busato.lupus.model.GameSubPhase;
+import dev.busato.lupus.model.WinFaction;
+import dev.busato.lupus.repository.GameActionRepository;
+import dev.busato.lupus.repository.GamePlayerRepository;
+import dev.busato.lupus.repository.GameRepository;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The master plays one step of the game: the engine validates it, the result is saved as GameAction rows
+ * and the deaths are written on the seats. Every step moves the game to the next subphase.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class GamePlayService {
+
+  private final GameRepository gameRepository;
+  private final GamePlayerRepository gamePlayerRepository;
+  private final GameActionRepository gameActionRepository;
+  private final ApplicationEventPublisher events;
+  /** Picks one of the tied at the last ballot (rule 13). Not injected: only this service uses it. */
+  private final Random random = new Random();
+
+  /** Plays the current subphase of the game with the actions or votes of the request. */
+  @Transactional
+  public PlayResponse play(String publicId, PlayRequest request) {
+    Game game = playable(publicId);
+    if (game.getEndedAt() != null) throw new GameEndedException();
+
+    GameSubPhase before = game.getSubphase();
+    Board board = board(game);
+    PlayResponse response =
+        switch (before) {
+          case NIGHT -> night(board, actions(board, request.actions()));
+          case VOTE, BALLOT_1, BALLOT_2 -> day(board, before, request);
+          case EXTRA -> extra(board, actions(board, request.actions()));
+        };
+    // nobody listens yet: the WebSocket of the live game will
+    events.publishEvent(new GameUpdatedEvent(publicId));
+    log.info("Game {}: {} -> {}", publicId, before, game.getSubphase());
+    return response;
+  }
+
+  /**
+   * What the master can send now, with the targets the engine accepts (same validation as play). An ended
+   * game has nothing to send: an empty list instead of 409.
+   */
+  @Transactional(readOnly = true)
+  public ActionsResponse options(String publicId) {
+    Game game = playable(publicId);
+    if (game.getEndedAt() != null) {
+      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of());
+    }
+    Board b = board(game);
+    GameSubPhase subphase = game.getSubphase();
+    List<Integer> candidates = candidates(b, subphase);
+    List<ActionOptionResponse> options =
+        ActionOptions.of(b.table(), subphase, game.getEliminatedSeat(), candidates).stream()
+            .map(o -> new ActionOptionResponse(o.type(), names(b, o.actors()), names(b, o.targets()), o.required()))
+            .toList();
+    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, options);
+  }
+
+  /** The game, if the master can play it now: 404 if missing, 400 in a master-free game. */
+  private Game playable(String publicId) {
+    Game game = gameRepository.findByPublicId(publicId).orElseThrow(() -> new GameNotFoundException(publicId));
+    if (game.getSettings().contains(GameSetting.MASTER_FREE)) {
+      throw new InvalidActionException("In a master-free game the players send their own actions");
+    }
+    return game;
+  }
+
+  /**
+   * A day step: the plague (actions) or the votes, never both in one request. The plague is a separate
+   * request so the anointed die before the vote: the order is clear to the master.
+   */
+  private PlayResponse day(Board b, GameSubPhase step, PlayRequest request) {
+    boolean hasActions = request.actions() != null && !request.actions().isEmpty();
+    boolean hasVotes = request.votes() != null && !request.votes().isEmpty();
+    if (hasActions && hasVotes) {
+      throw new InvalidActionException("Send the plague and the votes in separate requests");
+    }
+    if (hasActions) return dayPlague(b, step, actions(b, request.actions()));
+    return vote(b, step, votes(b, request.votes()));
+  }
+
+  /**
+   * The plague during the day: the anointed die now, the subphase does not change. In a ballot, if one
+   * candidate is left he goes to the stake; if none is left the day ends.
+   */
+  private PlayResponse dayPlague(Board b, GameSubPhase step, List<Action> actions) {
+    Game game = b.game();
+    List<Integer> deaths = DayResolver.plague(b.table(), actions, null);
+    for (Action a : actions) {
+      save(b, GamePhase.DAY, step, a.type(), a.actor(), a.target(), false);
+    }
+    kill(b, deaths, GamePhase.DAY);
+
+    Optional<WinFaction> winner = VictoryChecker.check(b.table(), null);
+    if (winner.isPresent()) {
+      finish(game, winner.get());
+      return respond(b, names(b, deaths), null, List.of(), List.of(), List.of());
+    }
+    if (step == GameSubPhase.VOTE) {
+      return respond(b, names(b, deaths), null, List.of(), List.of(), List.of());
+    }
+    // table() sees the new deaths: the candidates still alive are the ones left
+    List<Integer> left = candidates(b, step);
+    if (left.size() == 1) {
+      game.setEliminatedSeat(left.get(0));
+      game.setSubphase(GameSubPhase.EXTRA);
+      return respond(b, names(b, deaths), left.get(0), List.of(), List.of(), List.of());
+    }
+    if (left.isEmpty()) {
+      endDay(game);
+    }
+    return respond(b, names(b, deaths), null, left, List.of(), List.of());
+  }
+
+  /** Validates and resolves the whole night, then moves to the day (VOTE) or ends the game. */
+  private PlayResponse night(Board b, List<Action> actions) {
+    NightResult result = NightResolver.resolve(b.table(), actions);
+    for (ResolvedAction r : result.actions()) {
+      Action a = r.action();
+      save(b, GamePhase.NIGHT, GameSubPhase.NIGHT, a.type(), a.actor(), a.target(), r.blocked());
+    }
+    kill(b, result.deaths(), GamePhase.NIGHT);
+
+    Optional<WinFaction> winner = VictoryChecker.check(b.table(), null);
+    if (winner.isPresent()) {
+      finish(b.game(), winner.get());
+    } else {
+      b.game().setPhase(GamePhase.DAY);
+      b.game().setSubphase(GameSubPhase.VOTE);
+    }
+    List<InsightResponse> insights =
+        result.insights().stream()
+            .map(i -> new InsightResponse(b.name(i.seat()), b.name(i.target()), i.wolf()))
+            .toList();
+    return respond(b, names(b, result.deaths()), null, List.of(), insights, names(b, result.toldBlocked()));
+  }
+
+  /**
+   * One voting step: VOTE (everyone), BALLOT_1 or BALLOT_2 (the candidates of the previous step). A tie
+   * at the stake goes to EXTRA, otherwise to the next ballot.
+   */
+  private PlayResponse vote(Board b, GameSubPhase step, List<Vote> votes) {
+    Game game = b.game();
+    VoteOutcome outcome = DayResolver.vote(b.table(), step, candidates(b, step), votes, random);
+    for (Vote v : votes) {
+      save(b, GamePhase.DAY, step, ActionType.VOTE, v.voter(), v.target(), false);
+    }
+    if (outcome.eliminated() != null) {
+      game.setEliminatedSeat(outcome.eliminated());
+      game.setSubphase(GameSubPhase.EXTRA);
+    } else {
+      game.setSubphase(step == GameSubPhase.VOTE ? GameSubPhase.BALLOT_1 : GameSubPhase.BALLOT_2);
+    }
+    return respond(b, List.of(), outcome.eliminated(), outcome.candidates(), List.of(), List.of());
+  }
+
+  /** The actions after the stake (Sam's revenge, the plague), then the day ends: next round or game over. */
+  private PlayResponse extra(Board b, List<Action> actions) {
+    Game game = b.game();
+    int eliminated = game.getEliminatedSeat();
+    ExtraOutcome outcome = DayResolver.extra(b.table(), eliminated, actions);
+    for (Action a : outcome.recorded()) {
+      save(b, GamePhase.DAY, GameSubPhase.EXTRA, a.type(), a.actor(), a.target(), false);
+    }
+    for (Action a : actions) {
+      save(b, GamePhase.DAY, GameSubPhase.EXTRA, a.type(), a.actor(), a.target(), false);
+    }
+    kill(b, outcome.deaths(), GamePhase.DAY);
+
+    // the jester wins only if the seat really died at the stake (not saved by the carpenter)
+    Integer executed = outcome.executed() ? eliminated : null;
+    Optional<WinFaction> winner = VictoryChecker.check(b.table(), executed);
+    if (winner.isPresent()) {
+      finish(game, winner.get());
+    } else {
+      endDay(game);
+    }
+    return respond(b, names(b, outcome.deaths()), eliminated, List.of(), List.of(), List.of());
+  }
+
+  /** The day is over: the next round starts with the night. */
+  private static void endDay(Game game) {
+    game.setRound(game.getRound() + 1);
+    game.setPhase(GamePhase.NIGHT);
+    game.setSubphase(GameSubPhase.NIGHT);
+    game.setEliminatedSeat(null);
+  }
+
+  /**
+   * The targets of a ballot. Rebuilt from the votes already saved: the engine is deterministic up to the
+   * last ballot, so BALLOT_2 needs the candidates of BALLOT_1 and so on.
+   */
+  private List<Integer> candidates(Board b, GameSubPhase step) {
+    return switch (step) {
+      case BALLOT_1 ->
+          DayResolver.nextCandidates(b.table(), GameSubPhase.VOTE, List.of(), savedVotes(b, GameSubPhase.VOTE));
+      case BALLOT_2 ->
+          DayResolver.nextCandidates(
+              b.table(),
+              GameSubPhase.BALLOT_1,
+              candidates(b, GameSubPhase.BALLOT_1),
+              savedVotes(b, GameSubPhase.BALLOT_1));
+      default -> List.of();
+    };
+  }
+
+  /** The votes of this round in the given subphase, from the log. */
+  private static List<Vote> savedVotes(Board b, GameSubPhase step) {
+    return b.log().stream()
+        .filter(a -> a.getRound() == b.game().getRound()
+            && a.getPhase() == GamePhase.DAY
+            && a.getSubphase() == step
+            && a.getType() == ActionType.VOTE)
+        .map(a -> new Vote(a.getActor().getSeat(), a.getTarget().getSeat()))
+        .toList();
+  }
+
+  /** The game as the steps see it: the seats by number, the usernames and the log (read before the step). */
+  private record Board(
+      Game game, Map<Integer, GamePlayer> bySeat, Map<String, Integer> seatOf, List<GameAction> log) {
+
+    /** The engine's view of the table now: deaths applied to the entities are already visible here. */
+    Table table() {
+      List<Seat> seats =
+          bySeat.values().stream()
+              .map(gp -> new Seat(gp.getSeat(), gp.getPlayer().getId(), gp.getRole(), gp.getDeathRound() == null))
+              .toList();
+      List<PastAction> history =
+          log.stream()
+              .map(a -> new PastAction(
+                  a.getRound(),
+                  a.getPhase(),
+                  a.getSubphase(),
+                  a.getActor().getSeat(),
+                  a.getType(),
+                  a.getTarget() == null ? null : a.getTarget().getSeat(),
+                  a.isBlocked()))
+              .toList();
+      return new Table(game.getRound(), seats, history, game.getSettings());
+    }
+
+    /** Seat of a username (case-insensitive); unknown = the request is wrong. */
+    int seat(String username) {
+      Integer seat = seatOf.get(username.toLowerCase(Locale.ROOT));
+      if (seat == null) throw new InvalidActionException("No player " + username + " in this game");
+      return seat;
+    }
+
+    String name(int seat) {
+      return bySeat.get(seat).getPlayer().getUsername();
+    }
+  }
+
+  private Board board(Game game) {
+    Map<Integer, GamePlayer> bySeat = new HashMap<>();
+    Map<String, Integer> seatOf = new HashMap<>();
+    for (GamePlayer gp : gamePlayerRepository.findSeats(game)) {
+      bySeat.put(gp.getSeat(), gp);
+      seatOf.put(gp.getPlayer().getUsername().toLowerCase(Locale.ROOT), gp.getSeat());
+    }
+    return new Board(game, bySeat, seatOf, gameActionRepository.findLog(game));
+  }
+
+  /** The request's actions as engine actions; a null list means none. */
+  private static List<Action> actions(Board b, List<ActionRequest> requests) {
+    if (requests == null) return List.of();
+    return requests.stream()
+        .map(r -> new Action(b.seat(r.actor()), r.type(), r.target() == null ? null : b.seat(r.target())))
+        .toList();
+  }
+
+  /** The request's votes as engine votes; a null list means none. */
+  private static List<Vote> votes(Board b, List<VoteRequest> requests) {
+    if (requests == null) return List.of();
+    return requests.stream().map(r -> new Vote(b.seat(r.voter()), b.seat(r.target()))).toList();
+  }
+
+  /** Saves one log row; the round is the game's current round (the caller changes it after the saves). */
+  private void save(
+      Board b,
+      GamePhase phase,
+      GameSubPhase subphase,
+      ActionType type,
+      int actor,
+      Integer target,
+      boolean blocked) {
+    gameActionRepository.save(
+        GameAction.builder()
+            .game(b.game())
+            .round(b.game().getRound())
+            .phase(phase)
+            .subphase(subphase)
+            .type(type)
+            .actor(b.bySeat().get(actor))
+            .target(target == null ? null : b.bySeat().get(target))
+            .blocked(blocked)
+            .build());
+  }
+
+  /** Writes the deaths on the seats (the three death fields go together: see the @Check on GamePlayer). */
+  private static void kill(Board b, Collection<Integer> seats, GamePhase phase) {
+    Instant now = Instant.now();
+    for (int seat : seats) {
+      GamePlayer gp = b.bySeat().get(seat);
+      gp.setDeathRound(b.game().getRound());
+      gp.setDeathPhase(phase);
+      gp.setDiedAt(now);
+    }
+  }
+
+  private static void finish(Game game, WinFaction winner) {
+    game.setEndedAt(Instant.now());
+    game.setWinner(winner);
+  }
+
+  private static List<String> names(Board b, Collection<Integer> seats) {
+    return seats.stream().map(b::name).toList();
+  }
+
+  private static PlayResponse respond(
+      Board b,
+      List<String> deaths,
+      Integer eliminated,
+      List<Integer> candidates,
+      List<InsightResponse> insights,
+      List<String> toldBlocked) {
+    Game game = b.game();
+    return new PlayResponse(
+        game.getRound(),
+        game.getPhase(),
+        game.getSubphase(),
+        deaths,
+        eliminated == null ? null : b.name(eliminated),
+        names(b, candidates),
+        insights,
+        toldBlocked,
+        game.getWinner());
+  }
+}

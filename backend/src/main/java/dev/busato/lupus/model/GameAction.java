@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UuidGenerator;
@@ -27,6 +28,8 @@ import org.hibernate.annotations.UuidGenerator;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+// the NIGHT step only exists at night
+@Check(constraints = "(phase = 'NIGHT') = (subphase = 'NIGHT')")
 @Entity
 @Table(
     name = "game_action",
@@ -64,10 +67,10 @@ public class GameAction {
   @Column(nullable = false)
   private GamePhase phase;
 
-  /** 0 = night or first day vote, 1-2 = ballots. */
-  @Column(nullable = false)
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
   @Builder.Default
-  private int subphase = 0;
+  private GameSubPhase subphase = GameSubPhase.NIGHT;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 20)

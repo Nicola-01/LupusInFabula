@@ -392,12 +392,24 @@ risultato è lo stesso, cambia solo il numero di query.
 Così la bacheca fa **3 query** in tutto: partite con il master (`findLive`), impostazioni, giocatori
 (per contarli). Perché qui e non un `JOIN FETCH` sulle collezioni: vedi `repository/README.md`.
 
+## A che punto è il round: `Game.subphase` e `Game.eliminatedSeat`
+
+`Game.phase` (notte o giorno) non basta a dire cosa manca: di giorno la partita può essere al voto,
+a un ballottaggio, o già alla fase dopo il rogo. Per questo `Game` ha un campo in più:
+
+- `subphase` (`GameSubPhase`) — il passo corrente: `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2`, `EXTRA`.
+  È quello che il service legge per scegliere il metodo del motore (vedi `service/README.md`). Lo
+  stesso vincolo di `GameAction` (`@Check`) vale per il log: `NIGHT` solo di notte e viceversa.
+- `eliminatedSeat` — il posto **votato** tra il voto e la sottofase `EXTRA`, o `null`. Si salva perché
+  dopo un sorteggio (`BALLOT_2`) il votato non si può ricalcolare: il sorteggio dipende dal `Random`.
+  I candidati del ballottaggio invece **non** si salvano: si ricalcolano dal voto, che è deterministico.
+
 ## Classi
 
 Entity (tabelle), tutte con `id` UUID v7:
 - `Player` — utente registrato (`username`, `email`, `passwordHash`, `deletedAt` per la cancellazione logica; `email` è `null` solo se l'account è cancellato).
 - `Friendship` — "segue" unidirezionale tra due `Player`.
-- `Game` — partita: `publicId` (per gli URL), `master`, `round`, `phase`, `winner`, `settings`, `deck` (carte scelte dal master, vedi sopra), `players` (con `@BatchSize`, vedi sopra).
+- `Game` — partita: `publicId` (per gli URL), `master`, `round`, `phase`, `subphase` (passo corrente, sopra), `eliminatedSeat` (votato, sopra), `winner`, `settings`, `deck` (carte scelte dal master, vedi sopra), `players` (con `@BatchSize`, vedi sopra).
 - `GamePlayer` — un giocatore in una partita: `role`, `seat` (posto al tavolo), morte (`deathRound`, `deathPhase`, `diedAt`).
 - `GameAction` — riga del log: chi (`actor`) ha fatto cosa (`type`) a chi (`target`), in quale round e fase.
 - `Deck` — mazzo salvato di un utente: `owner`, `name` (unico per proprietario), `players`, `roles` (jsonb), `createdAt` (vedi sopra).
@@ -407,6 +419,7 @@ Enum:
 - `RoleType` — `GOOD`, `EVIL`, `VICTORY_STEALER`, `NEUTRAL`.
 - `WinFaction` — fazione che può vincere: `FARMERS`, `WOLVES`, `HAMSTER`, `JESTER`, `DRAW` (solo come risultato di una partita).
 - `GamePhase` — `NIGHT`, `DAY`.
+- `GameSubPhase` — le sottofasi, al posto del vecchio numero 0/1/2 di `subphase`: `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2`, `EXTRA`. Come le altre enum è `@Enumerated(STRING)`; il `@Check` su `GameAction` vieta `NIGHT` di giorno e il contrario.
 - `ActionType` — `VOTE` (voto di giorno) e i poteri dei ruoli (`MAUL`, `PROTECT`, ...).
 - `GameSetting` — `MASTER_FREE`, `ILLUSIONIST_BLOCK`, `LARGER_ROLE_NUMBER` (alla creazione: `LARGER_ROLE_NUMBER` e `MASTER_FREE` sono applicate da `GameService`; il loro effetto sul gioco e `ILLUSIONIST_BLOCK` arrivano con lo step 5).
 

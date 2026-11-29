@@ -364,9 +364,52 @@ memoria (vedi "Logout da tutti i dispositivi" nel `TODO.md`).
 `SecurityContextLogoutHandler` invalida la sessione. Sono gli stessi pezzi che usa il `LogoutFilter`
 per `POST /logout`; qui li chiamiamo a mano perché la richiesta è un'altra.
 
+## Solo il master: `@PreAuthorize` e `GameAccess`
+
+Alcune azioni di partita le può fare solo il master. Il controllo non sta nei filtri come gli URL,
+ma sopra il metodo del controller, con un'annotazione:
+
+```java
+@PreAuthorize("@gameAccess.isMaster(#publicId, principal)")
+@PostMapping("/game/actions/{publicId}")
+public ResponseEntity<PlayResponse> play(@PathVariable String publicId,
+    @Valid @RequestBody PlayRequest body, @AuthenticationPrincipal PlayerPrincipal principal) { ... }
+```
+
+- `@EnableMethodSecurity` su `SecurityConfig` accende i controlli sui metodi (sono spenti di
+  default). Senza, `@PreAuthorize` non fa nulla, senza nessun errore.
+- Prima di eseguire il metodo, Spring valuta l'espressione **SpEL** (il linguaggio delle espressioni
+  di Spring, quello di `#` e `@`):
+  - `@gameAccess` è il bean `GameAccess` (il `@` indica un bean per nome);
+  - `#publicId` è il valore del parametro del metodo con quel nome (il `#` indica una variabile);
+  - `principal` è il `PlayerPrincipal` della sessione.
+- Se l'espressione dà `false`, Spring lancia `AccessDeniedException`: il `GlobalExceptionHandler` la
+  trasforma in **403**, lo stesso formato di tutti gli altri errori.
+
+**Perché non nei filtri (`authorizeHttpRequests`) come gli URL.** Lì si conosce solo l'URL e l'utente:
+si può dire "`/game/actions/**` richiede il login", non "è il master **di questa** partita". Per
+saperlo serve il database (la partita con quel `publicId` e il suo master). Il vecchio backend usava
+un filtro, `GameMasterFilter`, che leggeva il database per **ogni** URL `/master`: lo stesso controllo
+ripetuto in un altro posto, lontano dal codice che lo richiede.
+
+**Perché un bean a parte e non un `if` dentro il service.** Con `@PreAuthorize` la regola di accesso
+sta scritta sopra il metodo: si legge senza aprire il codice, e il controllo avviene prima che il
+corpo del metodo parta. `GameAccess` è un bean riusabile: gli altri endpoint del master (step 5b, i
+comandi di fine partita e di round precedente) useranno la stessa espressione, senza copiare il
+controllo.
+
+**Il proxy.** Come `@Transactional` (vedi `dev/busato/lupus/README.md`), `@PreAuthorize` funziona
+perché Spring mette un proxy davanti al controller: il controllo avviene **solo** quando il metodo è
+chiamato da fuori, cioè da Spring MVC. Una chiamata interna (`this.play(...)`) lo salta.
+
+**Il caso "partita inesistente".** `GameAccess.isMaster` restituisce `true` se la partita non esiste.
+Sembra strano, ma il risultato giusto è un **404** dal service (`GameNotFoundException`), non un 403
+che direbbe "non sei il master" di una partita che non c'è. Il controllo di esistenza resta al service,
+che è l'unico a sapere cosa vuol dire "non trovata".
+
 ## Classi
 
-- `SecurityConfig` — `@Configuration @EnableWebSecurity`: i bean `PasswordEncoder` (BCrypt),
+- `SecurityConfig` — `@Configuration @EnableWebSecurity @EnableMethodSecurity`: i bean `PasswordEncoder` (BCrypt),
   `AuthenticationManager`, `SecurityContextRepository`, `TokenBasedRememberMeServices` e la
   `SecurityFilterChain` (CSRF, logout, remember-me, URL protetti).
 - `PlayerDetailsService` — carica un utente per username o email (`UserDetailsService`); se è
@@ -381,6 +424,8 @@ per `POST /logout`; qui li chiamiamo a mano perché la richiesta è un'altra.
   dopo il remember-me. Riempie l'MDC con utente e IP e lo svuota alla fine della richiesta.
 - `AuthEventsLogger` — `@Component` con tre `@EventListener`: scrive una riga per login, login
   fallito e logout.
+- `GameAccess` — `@Component` usato da `@PreAuthorize`: `isMaster(publicId, principal)` dice se
+  l'utente è il master della partita (`true` anche se la partita non esiste, vedi sopra).
 
 ## Log di sicurezza
 
