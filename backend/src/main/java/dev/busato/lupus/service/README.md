@@ -640,3 +640,15 @@ al seduto senza poteri una sola voce `SLEEP` (required, senza bersagli).
 
 **Scelte non scritte nella sezione 3** (vedi anche `docs/expected-behavior.md`, sezione 6): `GET /game/actions` in MASTER_FREE mostra anche i voti già
 dati (la scelta resta offerta, il 409 avvisa).
+
+## Statistiche e log (`StatisticService`, `GameViewService.log`)
+
+**Log della partita.** `GameViewService.log` restituisce le righe in ordine di replay (round, poi inserimento).
+Il master (partita con master) e chiunque a partita finita vedono tutto, anche `blocked` e `seenWolf`. Gli altri
+vedono le righe di giorno (il giorno la peste non mostra l'untore, `actor` null), le notti solo se sono
+dell'attore stesso o di entrambi nel branco (`RoleVisibility.seesNightAction`); `blocked` e `seenWolf` sono sempre
+null. Un passante (anonimo) vede solo il giorno.
+
+**Statistiche (`StatisticService`).** `logs` e `statistic` leggono solo le partite finite a cui il giocatore ha un
+posto: una partita in corso rivelerebbe il ruolo. `statistic` raggruppa quelle partite per ruolo (in ordine di
+enum), e conta le partite da master con `countMastered` (esclusa MASTER_FREE, dove il master gioca).

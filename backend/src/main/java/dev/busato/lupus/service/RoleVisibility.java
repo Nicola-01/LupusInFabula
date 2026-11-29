@@ -77,6 +77,13 @@ final class RoleVisibility {
         && them.role() == Role.DORKY;
   }
 
+  /** A night action is seen by its actor and, if both are in the pack, by the rest of the pack. Null viewer: none. */
+  static boolean seesNightAction(Table table, GamePlayer viewer, GamePlayer actor) {
+    if (viewer == null) return false;
+    if (viewer.getId().equals(actor.getId())) return true;
+    return table.inPack(table.seat(viewer.getSeat())) && table.inPack(table.seat(actor.getSeat()));
+  }
+
   /** Giuda sees only the one wolf chosen by {@link #judasWolf}. */
   private static boolean seesJudasWolf(Game game, Table table, Seat me, Seat them) {
     return me.role() == Role.GIUDA

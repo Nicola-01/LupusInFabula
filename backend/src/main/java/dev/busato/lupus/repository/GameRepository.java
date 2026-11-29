@@ -1,6 +1,8 @@
 package dev.busato.lupus.repository;
 
 import dev.busato.lupus.model.Game;
+import dev.busato.lupus.model.GameSetting;
+import dev.busato.lupus.model.Player;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +35,10 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
   boolean existsByPublicId(String publicId);
 
   Optional<Game> findByPublicId(String publicId);
+
+  /** Games run as master, ended, not MASTER_FREE (there the master plays and has a seat). */
+  @Query("SELECT count(g) FROM Game g WHERE g.master = :master AND g.endedAt IS NOT NULL AND :masterFree NOT MEMBER OF g.settings")
+  long countMastered(Player master, GameSetting masterFree);
 
   /** Games not ended yet, newest first; the master is fetched for the live board. */
   @Query("SELECT g FROM Game g JOIN FETCH g.master WHERE g.endedAt IS NULL ORDER BY g.startedAt DESC")

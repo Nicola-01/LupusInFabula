@@ -264,3 +264,9 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 - `InsightsResponse(insights, blocked)`: le due liste insieme, così il frontend fa una sola chiamata.
 - `InsightResponse` (senza `s`) resta com'è: è la risposta della notte dentro `PlayResponse`, un'altra
   forma (manca il round e il tipo).
+
+## Log e statistiche
+
+- `LogEntryResponse`: una riga del log. `actor`, `blocked` e `seenWolf` sono null quando non si possono vedere.
+- `UserGameResponse`: una partita finita di un giocatore, con il suo ruolo e se ha vinto (un pareggio non è mai una vittoria).
+- `RoleStatResponse` e `StatisticResponse`: partite giocate e vinte per ruolo, e partite da master.

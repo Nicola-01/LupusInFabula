@@ -85,8 +85,8 @@ Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove im
 
 ## 7. Statistiche e log
 
-- [ ] `GET /game/logs/{id}[/master]`
-- [ ] `GET /user/{username}/logs`, `GET /user/{username}/statistic`
+- [x] `GET /game/logs/{id}` (un solo URL, filtrato per chi chiede)
+- [x] `GET /user/{username}/logs`, `GET /user/{username}/statistic`
 
 ## 8. Integrazione
 

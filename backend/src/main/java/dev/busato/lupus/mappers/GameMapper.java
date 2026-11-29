@@ -5,9 +5,11 @@ import dev.busato.lupus.dto.GamePlayerResponse;
 import dev.busato.lupus.dto.GameStatusResponse;
 import dev.busato.lupus.dto.GameSummaryResponse;
 import dev.busato.lupus.dto.LiveGameResponse;
+import dev.busato.lupus.dto.LogEntryResponse;
 import dev.busato.lupus.dto.SettingResponse;
 import dev.busato.lupus.dto.VillageResponse;
 import dev.busato.lupus.model.Game;
+import dev.busato.lupus.model.GameAction;
 import dev.busato.lupus.model.GamePlayer;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Role;
@@ -57,7 +59,21 @@ public class GameMapper {
         showRole ? seat.getRole() : null,
         seat.getDeathRound() != null,
         seat.getDeathRound(),
-        seat.getDeathPhase());
+        seat.getDeathPhase(),
+        seat.getDeathSubphase());
+  }
+
+  /** Hides the actor (showActor false) and the secrets (blocked, seenWolf) of a log row when the viewer may not see them. */
+  public LogEntryResponse mapToLogEntry(GameAction row, boolean showActor, boolean showSecrets) {
+    return new LogEntryResponse(
+        row.getRound(),
+        row.getPhase(),
+        row.getSubphase(),
+        row.getType(),
+        showActor ? row.getActor().getPlayer().getUsername() : null,
+        row.getTarget() == null ? null : row.getTarget().getPlayer().getUsername(),
+        showSecrets ? row.isBlocked() : null,
+        showSecrets ? row.getSeenWolf() : null);
   }
 
   public ConfigurationResponse mapToConfiguration(Game game) {

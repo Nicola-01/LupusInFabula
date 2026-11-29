@@ -468,3 +468,9 @@ nella firma del cookie. Il cambio della sola email non tocca né l'uno né l'alt
   `@AuthenticationPrincipal` perché in MASTER_FREE la risposta dipende da chi chiede.
 - `POST /game/status/{id}`: `@gameAccess.canCommand(#publicId, #body.command(), principal)`. La SpEL
   legge il corpo, già validato da `@Valid` (il parametro si chiama `body`).
+
+## Log e statistiche pubblici
+
+- `GET /game/logs/{publicId}`: il log filtrato per chi chiede (`@AuthenticationPrincipal` può essere null: passante).
+  Pubblico, come le altre letture della partita.
+- `GET /user/{username}/logs` e `GET /user/{username}/statistic`: solo partite finite; pubblici, come il profilo.

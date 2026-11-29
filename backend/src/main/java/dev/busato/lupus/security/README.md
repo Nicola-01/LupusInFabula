@@ -409,8 +409,8 @@ che è l'unico a sapere cosa vuol dire "non trovata".
 
 ## Letture pubbliche della partita: l'ordine dei matcher
 
-Le quattro `GET` di sola lettura sulla partita (`/game/status/{id}`, `/game/players/{id}`,
-`/game/configuration/{id}`, `/game/live`) sono **pubbliche**: chiunque può guardare una partita, anche
+Le `GET` di sola lettura sulla partita (`/game/status/{id}`, `/game/players/{id}`,
+`/game/configuration/{id}`, `/game/live`, `/game/logs/{id}`, più `/user/{username}/logs` e `/statistic`) sono **pubbliche**: chiunque può guardare una partita, anche
 senza account. Lo decide la regola `permitAll()` messa **prima** di quella `authenticated()` su
 `/game/**`. Il matcher è **per metodo**: la stessa URL con `POST` (`POST /game/status/{id}`, i comandi
 del master) resta protetta, perché non cade nella regola pubblica.
@@ -510,3 +510,8 @@ Note:
   master. Il creatore di una MASTER_FREE è anche un giocatore, quindi può tutto.
 Le regole di chi può fare cosa stanno qui, non nel service: il controller le applica con `@PreAuthorize`
 prima che il metodo parta. Un anonimo riceve 401 dal filtro, prima della SpEL.
+
+## Letture pubbliche aggiunte
+
+Oltre a `/game/status`, `/game/players`, `/game/configuration`, `/game/live`, sono `GET` pubblici anche
+`/game/logs/*`, `/user/*/logs` e `/user/*/statistic` (la regola `permitAll()` sta prima di `authenticated()`).

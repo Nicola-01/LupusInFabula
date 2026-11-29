@@ -216,7 +216,7 @@ cucciolo solo: il `SLEEP` è accettato, la notte chiude dopo di lui), `lonePuppy
 `puppyOnNightTwoMaulsAndCannotSleep`. `puppyAndPackCannotSleep` non cambia (c'è un lupo vivo: il branco attacca). Gli altri test di notte chiamano `sleepers(game)` all'inizio
 della notte (i contadini confermano `SLEEP`, poi il resto della notte come prima).
 
-## 7. Sottofase nello stato — `da testare`
+## 7. Sottofase nello stato — `testato` (`StatusSubphaseFlowTest`)
 
 - `GET /game/status/{publicId}` e la risposta di `POST /game/status/{publicId}` contengono `subphase`:
   `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2` o `EXTRA`.
@@ -226,3 +226,37 @@ della notte (i contadini confermano `SLEEP`, poi il resto della notte come prima
 
 **Test.** `GameCommandFlowTest`: `timer_startsAtCreation_restartsInEachSubphase_andStopsInExtra` (creazione: `NIGHT`;
 dopo la notte: `VOTE`).
+
+## 8. Log della partita e statistiche — `testato` (`GameLogFlowTest`, `UserStatisticFlowTest`; 4 dubbi risolti nelle regole 57 e 58)
+
+Tre `GET` **pubbliche** (anche senza login, 200). Partita o utente inesistente: 404.
+
+**`GET /game/logs/{publicId}`**: lista di `{round, phase, subphase, type, actor, target, blocked, seenWolf}`,
+`actor` e `target` sono username (`target` null = azione senza bersaglio). Ordine del replay: per round, poi
+nell'ordine in cui le azioni sono state salvate. `SLEEP` non c'è mai (non è salvato).
+- **Tutto visibile** (tutte le righe, `blocked` e `seenWolf` valorizzati come nel DB) per: il master di una
+  partita col master; **chiunque a partita finita** (anche l'anonimo).
+- **Partita in corso, tutti gli altri** (anonimo, utente loggato che non gioca = visitatore, giocatore, master
+  in MASTER_FREE): `blocked` e `seenWolf` sempre `null`, e:
+  - righe di giorno (`VOTE`, ballottaggi, `EXTRA`: `REVENGE`, `LAST_CHANCE`): tutte, con l'attore;
+  - `PLAGUE` di giorno: visibile ma con `actor` = `null` (non si rivela l'untore), `target` visibile;
+  - righe di notte: un giocatore vede **solo le sue** azioni; se è **nel branco** vede anche quelle degli
+    altri membri del branco attuale (lupi, berserker, esploratore, cucciolo, dorky entrato). Il giuda, i
+    mason, il dorky non entrato, il veggente non vedono le azioni notturne altrui;
+  - il visitatore (anonimo o non giocatore) non vede nessuna riga di notte.
+
+**`GET /game/players/{publicId}`**: ogni posto ha anche `deathSubphase` (`NIGHT`, `VOTE`, `BALLOT_1`,
+`BALLOT_2`, `EXTRA`; null se vivo), per collocare le morti nel replay.
+
+**`GET /user/{username}/logs`** (username senza distinzione maiuscole/minuscole; utente cancellato = 404):
+lista di `{publicId, startedAt, endedAt, rounds, role, faction, winner, won}`, dalla più recente.
+- Solo partite **finite** in cui l'utente aveva un posto: quelle in corso **non compaiono mai** (rivelerebbero
+  il ruolo).
+- Le partite fatte da master (col master) non compaiono; in MASTER_FREE il master ha un posto, quindi compare.
+- `faction` = fazione del ruolo; `won` = `faction == winner`; un `DRAW` non è mai vittoria.
+
+**`GET /user/{username}/statistic`**: `{mastered, roles: [{role, faction, played, wins}]}`.
+- `roles`: solo partite finite, una riga per ruolo giocato almeno una volta, in ordine dell'enum `Role`;
+  `wins` conta le partite con `won` = true.
+- `mastered`: partite **finite** fatte da master **senza** MASTER_FREE (quelle in MASTER_FREE stanno in
+  `roles`). Le partite in corso non contano.

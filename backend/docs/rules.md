@@ -654,6 +654,10 @@ Regole:
 - **53. Bloccato senza azione:** chi e' bloccato dall'illusionista viene avvisato al mattino anche se non aveva azioni (senza `ILLUSIONIST_BLOCK`).
 - **54. Vendetta di Sam facoltativa:** per non vendicarsi non si manda l'azione; un `REVENGE` senza bersaglio e' un errore.
 - **55. `LARGER_ROLE_NUMBER`:** richiede piu' carte che giocatori (carte > giocatori); con carte = giocatori la creazione e' rifiutata.
+- **56. Log della partita (`GET /game/logs`):** pubblico. Il master (con master) e, a partita finita, chiunque vede tutto, anche blocchi e risposte: serve al replay. In corso gli altri vedono il giorno (la peste di giorno senza l'untore) e, di notte, le proprie azioni e quelle del branco.
+- **57. Branco nel log:** conta il branco attuale, morti compresi: il dorky appena entrato vede le azioni passate del branco, il branco vede quelle di un compagno morto, un lupo morto continua a vedere quelle nuove (regola 50).
+- **58. Morte nel replay:** basta giorno o notte; chi va al rogo ha `deathSubphase` = `EXTRA` anche se e' stato deciso a un ballottaggio. La causa si deduce dalle azioni.
+- **59. Storico e statistiche utente:** pubblici, solo partite finite (una in corso rivelerebbe il ruolo). Le partite fatte da master non sono nello storico ma si contano in `mastered`; in MASTER_FREE il master gioca e conta come giocatore.
 
 **MASTER_FREE**
 - **A.** Le risposte di veggente, medium e dorky le da' l'app, in privato, **al mattino** (alla risoluzione della notte), cosi' il blocco dell'illusionista e' gia' noto.
@@ -662,5 +666,5 @@ Regole:
 - **D.** L'unto muore se, parlando, dice "si'" o "no": in MASTER_FREE un giocatore vivo lo segnala e la morte vale se la maggioranza dei vivi conferma. Con il master lo segna il master (sottofase EXTRA).
 - **E.** Peste in EXTRA: se il votato e' un Sam morto, finche' Sam aspetta i vivi possono segnalare l'unto come in VOTE; con la maggioranza muore subito, la vittoria si controlla e la sottofase resta EXTRA. La vendetta di Sam o la richiesta vuota chiudono sempre il giorno; segnalazione e vendetta nella stessa richiesta sono un 400.
 - **F.** L'unto non puo' segnalare se stesso (400). La maggioranza resta "piu' della meta' dei vivi": l'unto conta tra i vivi, ma non segnala.
-- **G.** Le risposte private (veggente, medium, dorky, blocchi) si leggono solo da chi le ha ricevute, anche a partita finita. Il master di una partita con master le vede tutte; spettatori, anonimi e gli altri giocatori ricevono una lista vuota. I ruoli a fine partita restano visibili a tutti in `GET /game/players`: questa regola riguarda solo le risposte.
+- **G.** Le risposte private (veggente, medium, dorky, blocchi) si leggono solo da chi le ha ricevute, anche a partita finita. Il master di una partita con master le vede tutte; spettatori, anonimi e gli altri giocatori ricevono una lista vuota. I ruoli a fine partita restano visibili a tutti in `GET /game/players`: questa regola riguarda solo le risposte. `GET /game/insights` resta privato anche a fine partita, ma le risposte compaiono nel log pubblico finale (regola 56).
 - **H.** In MASTER_FREE ogni giocatore vivo conferma ogni notte, anche senza poteri (`SLEEP`): contro il meta gaming, e cosi' una notte senza azioni si chiude. Un membro vivo del branco che non può attaccare stanotte (il cucciolo da solo la prima notte) conferma anche lui con `SLEEP`; se il branco può attaccare, i suoi membri confermano l'attacco e non dormono.

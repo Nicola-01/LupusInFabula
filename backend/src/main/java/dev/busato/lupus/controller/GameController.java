@@ -10,6 +10,7 @@ import dev.busato.lupus.dto.GameStatusResponse;
 import dev.busato.lupus.dto.GameSummaryResponse;
 import dev.busato.lupus.dto.InsightsResponse;
 import dev.busato.lupus.dto.LiveGameResponse;
+import dev.busato.lupus.dto.LogEntryResponse;
 import dev.busato.lupus.dto.PlayRequest;
 import dev.busato.lupus.dto.PlayResponse;
 import dev.busato.lupus.dto.SettingResponse;
@@ -90,6 +91,13 @@ public class GameController {
   public ResponseEntity<List<GamePlayerResponse>> players(
       @AuthenticationPrincipal PlayerPrincipal me, @PathVariable String publicId) {
     return ResponseEntity.ok(gameViewService.players(me == null ? null : me.id(), publicId));
+  }
+
+  // public: the log filtered per viewer (anonymous = passer-by, sees only the day); the game must exist (404)
+  @GetMapping("/game/logs/{publicId}")
+  public ResponseEntity<List<LogEntryResponse>> log(
+      @AuthenticationPrincipal PlayerPrincipal me, @PathVariable String publicId) {
+    return ResponseEntity.ok(gameViewService.log(me == null ? null : me.id(), publicId));
   }
 
   // login required (the /game/** rule): the answers the viewer may read (his own; everybody's for the master or after the end)

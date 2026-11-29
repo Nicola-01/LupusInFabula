@@ -5,10 +5,13 @@ import dev.busato.lupus.dto.FriendRequest;
 import dev.busato.lupus.dto.FriendResponse;
 import dev.busato.lupus.dto.PlayerSearchResponse;
 import dev.busato.lupus.dto.ProfileResponse;
+import dev.busato.lupus.dto.StatisticResponse;
+import dev.busato.lupus.dto.UserGameResponse;
 import dev.busato.lupus.dto.UpdateProfileRequest;
 import dev.busato.lupus.security.PlayerPrincipal;
 import dev.busato.lupus.security.SessionAuthenticator;
 import dev.busato.lupus.service.FriendService;
+import dev.busato.lupus.service.StatisticService;
 import dev.busato.lupus.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,6 +40,7 @@ public class UserController {
   private final UserService userService;
   private final FriendService friendService;
   private final SessionAuthenticator sessionAuthenticator;
+  private final StatisticService statisticService;
 
   @GetMapping("/me")
   public ResponseEntity<ProfileResponse> me(@AuthenticationPrincipal PlayerPrincipal me) {
@@ -96,5 +100,16 @@ public class UserController {
   @GetMapping("/{username}")
   public ResponseEntity<ProfileResponse> profile(@PathVariable String username) {
     return ResponseEntity.ok(userService.profile(username));
+  }
+
+  // public: only ended games, so no role of a game in progress is revealed
+  @GetMapping("/{username}/logs")
+  public ResponseEntity<List<UserGameResponse>> logs(@PathVariable String username) {
+    return ResponseEntity.ok(statisticService.logs(username));
+  }
+
+  @GetMapping("/{username}/statistic")
+  public ResponseEntity<StatisticResponse> statistic(@PathVariable String username) {
+    return ResponseEntity.ok(statisticService.statistic(username));
   }
 }

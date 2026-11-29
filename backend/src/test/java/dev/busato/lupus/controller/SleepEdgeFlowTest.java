@@ -482,8 +482,9 @@ class SleepEdgeFlowTest {
     // the timer runs out: the night resolves with what was sent; the missing puppy does nothing
     expireDeadline(game);
     command("sl-boss", game, "TIMEOUT").andExpect(status().isOk());
-    // the status command answers no state: the day is read from GET /game/actions
-    actionsOf(at(s, 3), game)
+    // the status command answers no state: the day is read from GET /game/status
+    mockMvc.perform(get("/game/status/" + game).session(sessions.get("sl-boss")))
+        .andExpect(status().isOk())
         .andExpect(jsonPath("$.round").value(2))
         .andExpect(jsonPath("$.subphase").value("VOTE"));
     assertThat(isDead(game, at(s, 2))).isFalse();

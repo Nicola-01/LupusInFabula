@@ -50,3 +50,20 @@ Risposta (2026-11-29): da anonimo `GET /game/insights` risponde 401, perché il 
   - `src/main` non è stato toccato;
   - i test esistenti non sono stati toccati, ma `NightResolverTest.knightCanRepeatProtectionThatWasBlocked`
     contraddice la regola 39.
+
+## Sezione 8 di `expected-behavior.md` (log della partita)
+
+Risposte (2026-11-29, passate dalla chat che implementa; regole 57 e 58): 1, 2 e 3 sì, il branco nel log comprende anche i morti; 4: il rogo resta `EXTRA`, anche se deciso a un ballottaggio. Il test è diventato `GameLogFlowTest.stakeDecidedAtTheFirstBallotHasDeathSubphaseExtra`, attivo.
+
+Le domande:
+1. Un dorky appena entrato nel branco vede le azioni notturne fatte dal branco **prima** che entrasse?
+   La sezione dice "branco attuale", quindi sembra di sì.
+2. Un membro del branco vede le azioni notturne di un compagno **morto**? Il compagno non è più nel
+   "branco attuale".
+3. Un giocatore morto vede il log come lo vedeva da vivo (regola 50)? Per esempio, un lupo morto
+   continua a vedere le nuove azioni del branco?
+4. Che `deathSubphase` ha chi muore al rogo? Oggi è sempre `EXTRA` (`GameSteps.stake`), anche quando
+   il rogo è deciso al primo ballottaggio. Con `BALLOT_1` si vedrebbe nel replay in che ballottaggio è
+   caduto. I valori `VOTE`, `BALLOT_1` e `BALLOT_2` restano comunque possibili per i morti di peste.
+   Test in attesa: `GameLogFlowTest.stakeInTheFirstBallotIsDeathSubphaseBallot1` (`@Disabled`, si
+   aspetta `BALLOT_1`).
