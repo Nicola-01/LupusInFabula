@@ -10,14 +10,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The puppy: in the pack only when no other pack member is alive, and then he may attack only from
- * the second round after the last one died (rules.md 12, 18). Outside the pack he sends nothing.
+ * The puppy: always in the pack, but he attacks only when no other pack member is alive, and not on
+ * the first night alone (rules.md 12, 18, 31).
  */
 public final class PuppyBehavior implements RoleBehavior {
 
   @Override
   public Set<ActionType> nightActions(Table table, Seat me) {
-    return me.alive() && table.inPack(me) && table.puppyMayAttack() ? Set.of(ActionType.MAUL) : Set.of();
+    return me.alive() && table.puppyMayAttack() ? Set.of(ActionType.MAUL) : Set.of();
   }
 
   @Override

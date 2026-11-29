@@ -268,7 +268,8 @@ class GameCommandEdgeFlowTest {
     String game = create(FIVE);
     String f1 = farmers(game).get(1);
     dayToExtra(game);
-    assertThat(isDead(game, f1)).isFalse();
+    // the stake killed f1 in the ballot request: his death is recorded in EXTRA
+    assertThat(isDead(game, f1)).isTrue();
 
     command(game, "PREVIOUS_SUBPHASE").andExpect(status().isOk());
 
@@ -548,7 +549,7 @@ class GameCommandEdgeFlowTest {
     // the plague kills the anointed candidate: one candidate is left, he goes to the stake
     play("c2-master", game, plagueBody(game, anointed))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.deaths", contains(anointed)))
+        .andExpect(jsonPath("$.deaths", contains(anointed, other)))
         .andExpect(jsonPath("$.eliminated").value(other))
         .andExpect(jsonPath("$.subphase").value("EXTRA"));
   }

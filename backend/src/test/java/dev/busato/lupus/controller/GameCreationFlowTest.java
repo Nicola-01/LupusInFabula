@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -165,7 +164,6 @@ class GameCreationFlowTest {
   }
 
   @Test
-  @Disabled("BUG T4 (rule 55): LARGER_ROLE_NUMBER with 5 cards for 5 players, expected 400 (needs more cards than players), actual 201")
   void largerRoleNumberWithSameCountIsInvalid() throws Exception {
     createDefault(", \"settings\": [\"LARGER_ROLE_NUMBER\"]").andExpect(status().isBadRequest());
   }

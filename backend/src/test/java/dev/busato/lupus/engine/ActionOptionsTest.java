@@ -134,11 +134,11 @@ class ActionOptionsTest {
   }
 
   @Test
-  void revengeOnlyWhenSamIsEliminatedInExtra() {
-    Table t = table(1, List.of(), alive(1, Role.SAM), alive(2, Role.FARMER), alive(3, Role.WOLF));
+  void revengeOnlyWhenSamWasExecutedInExtra() {
+    // the stake has killed Sam: his revenge is offered on the other alive seats
+    Table t = table(1, List.of(), dead(1, Role.SAM), alive(2, Role.FARMER), alive(3, Role.WOLF));
 
-    List<ActionOption> extra = ActionOptions.of(t, GameSubPhase.EXTRA, 1, List.of());
-    ActionOption revenge = option(extra, ActionType.REVENGE).orElseThrow();
+    ActionOption revenge = option(ActionOptions.of(t, GameSubPhase.EXTRA, 1, List.of()), ActionType.REVENGE).orElseThrow();
     assertEquals(List.of(1), revenge.actors());
     assertEquals(List.of(2, 3), revenge.targets());
     assertFalse(revenge.required());
@@ -148,24 +148,26 @@ class ActionOptionsTest {
   }
 
   @Test
-  void plagueOptionInExtraExcludesTheEliminated() {
-    // seat 2 is anointed by the night and is voted out: it cannot be hit, and the anointing is gone with it
-    List<PastAction> history = List.of(
-        new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 4, ActionType.PLAGUE, 2, false));
-    Table t = table(1, history, alive(1, Role.FARMER), alive(2, Role.FARMER), alive(3, Role.FARMER), alive(4, Role.PLAGUE_SPREADER));
+  void plagueOptionInExtraNeverOffersTheExecutedSeat() {
+    // seat 2 is anointed by the night and was executed at the stake (EXTRA): dead, the anointing does not reach him
+    Seat executed = new Seat(2, UUID.randomUUID(), Role.FARMER, false, 1, GameSubPhase.EXTRA);
+    Table t = table(1, List.of(new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 4, ActionType.PLAGUE, 2, false)),
+        alive(1, Role.FARMER), executed, alive(3, Role.FARMER), alive(4, Role.PLAGUE_SPREADER));
 
     assertTrue(option(ActionOptions.of(t, GameSubPhase.EXTRA, 2, List.of()), ActionType.PLAGUE).isEmpty());
+  }
 
-    // EXTRA after the plague chain: the spreader's targets are the anointed minus the eliminated
+  @Test
+  void plagueOptionInExtraAfterTheChainSkipsTheExecutedNeighbour() {
+    // 1 died of plague in VOTE (anointed 2 and 4); 2 is executed at the stake: only 4 is offered
+    Seat executed = new Seat(2, UUID.randomUUID(), Role.FARMER, false, 1, GameSubPhase.EXTRA);
     List<PastAction> chain = List.of(
         new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 4, ActionType.PLAGUE, 1, false),
         new PastAction(1, GamePhase.DAY, GameSubPhase.VOTE, 4, ActionType.PLAGUE, 1, false));
-    Table chained = table(1, chain, dead(1, Role.FARMER), alive(2, Role.FARMER), alive(3, Role.FARMER), alive(4, Role.PLAGUE_SPREADER));
-    assertEquals(List.of(4), option(ActionOptions.of(chained, GameSubPhase.EXTRA, 2, List.of()), ActionType.PLAGUE).orElseThrow().targets());
+    Table chained = table(1, chain, new Seat(1, UUID.randomUUID(), Role.FARMER, false, 1, GameSubPhase.VOTE),
+        executed, alive(3, Role.FARMER), alive(4, Role.PLAGUE_SPREADER));
 
-    // the eliminated is someone else: the anointed 2 can be hit
-    ActionOption plague = option(ActionOptions.of(t, GameSubPhase.EXTRA, 3, List.of()), ActionType.PLAGUE).orElseThrow();
-    assertEquals(List.of(2), plague.targets());
+    assertEquals(List.of(4), option(ActionOptions.of(chained, GameSubPhase.EXTRA, 2, List.of()), ActionType.PLAGUE).orElseThrow().targets());
   }
 
   @Test

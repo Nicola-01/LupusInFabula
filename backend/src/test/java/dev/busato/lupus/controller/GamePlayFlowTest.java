@@ -240,15 +240,11 @@ class GamePlayFlowTest {
         .andExpect(jsonPath("$.eliminated", nullValue()))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, a, b)));
 
-    // ballot 1: only the alive non-candidates vote, here the seer alone
+    // ballot 1: only the alive non-candidates vote, here the seer alone: the wolf dies at the stake, no wolves left
     play("master", game, votes(seer, wolf))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.subphase").value("EXTRA"))
-        .andExpect(jsonPath("$.eliminated").value(wolf));
-
-    // extra: nothing to add; the wolf dies at the stake, no wolves left
-    play("master", game, "{}")
-        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.eliminated").value(wolf))
         .andExpect(jsonPath("$.deaths", contains(wolf)))
         .andExpect(jsonPath("$.winner").value("FARMERS"));
 
@@ -391,12 +387,129 @@ class GamePlayFlowTest {
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(anointed, other)));
 
-    // the anointed dies before the ballot: the other is the only candidate left
+    // the anointed dies before the ballot: the other is the only candidate left and dies at the stake too
     play("master", game, plagueBody(game, anointed))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.subphase").value("EXTRA"))
-        .andExpect(jsonPath("$.deaths", contains(anointed)))
+        .andExpect(jsonPath("$.deaths", contains(anointed, other)))
         .andExpect(jsonPath("$.eliminated").value(other))
         .andExpect(jsonPath("$.candidates", empty()));
+  }
+
+  /** The day of PLAGUE_FIVE after plagueNightBody: F1 (anointed, alive) is the only one left; F2 goes to the stake. */
+  private void dayToExtraWithAnointedAlive(String game) throws Exception {
+    play("master", game, plagueNightBody(game)).andExpect(status().isOk());
+    List<String> farmers = farmers(game);
+    String wolf = userWithRole(game, Role.WOLF);
+    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
+    String f0 = farmers.get(0);
+    String f1 = farmers.get(1);
+    String f2 = farmers.get(2);
+    play("master", game, votes(f0, f2, wolf, f2, spreader, f2, f1, spreader, f2, spreader))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(f2, spreader)));
+    // ballot 1: the alive non-candidates (wolf, F1) vote F2 -> F2 dies at the stake
+    play("master", game, votes(wolf, f2, f1, f2))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.eliminated").value(f2));
+  }
+
+  @Test
+  void onlyTheWolfAnointedDiesInVote_farmersWinAtOnce() throws Exception {
+    String game = create(PLAGUE_FIVE);
+    String wolf = userWithRole(game, Role.WOLF);
+    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
+    // night: the wolf mauls F1, the spreader anoints the wolf (the anointed survives the night)
+    play("master", game, ("{\"actions\": [{\"actor\": \"%s\", \"type\": \"MAUL\", \"target\": \"%s\"}, "
+        + "{\"actor\": \"%s\", \"type\": \"PLAGUE\", \"target\": \"%s\"}]}")
+            .formatted(wolf, farmers(game).get(0), spreader, wolf))
+        .andExpect(status().isOk());
+
+    // the plague kills the only wolf in the VOTE: the farmers win before any vote
+    play("master", game, plagueBody(game, wolf))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.deaths", contains(wolf)))
+        .andExpect(jsonPath("$.winner").value("FARMERS"));
+
+    play("master", game, "{}").andExpect(status().isConflict());
+  }
+
+  @Test
+  void plagueInExtraIsInstant_thenAnEmptyRequestClosesTheDay() throws Exception {
+    String game = create(PLAGUE_FIVE);
+    dayToExtraWithAnointedAlive(game);
+    String f1 = farmers(game).get(1);
+
+    // rule 51: the plague in EXTRA kills the anointed at once; the day is still open
+    play("master", game, plagueBody(game, f1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.deaths", contains(f1)))
+        .andExpect(jsonPath("$.winner", nullValue()));
+
+    // the empty request closes the day: the second round starts with the night
+    play("master", game, "{}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.deaths", empty()))
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+  }
+
+  @Test
+  void plagueAndRevengeInTheSameExtraRequest_isBadRequest() throws Exception {
+    String game = create(PLAGUE_FIVE);
+    dayToExtraWithAnointedAlive(game);
+    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
+    String f1 = farmers(game).get(1);
+
+    play("master", game, ("{\"actions\": [{\"actor\": \"%s\", \"type\": \"PLAGUE\", \"target\": \"%s\"}, "
+        + "{\"actor\": \"%s\", \"type\": \"REVENGE\", \"target\": \"%s\"}]}")
+            .formatted(spreader, f1, farmers(game).get(2), f1))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void carpenterSavedThenPlagueInExtra_diesOfThePlague() throws Exception {
+    // the carpenter is anointed at night, voted to the stake, saved by the wood: the plague in EXTRA still kills him
+    String game = create("{\"players\": [\"p-one\", \"p-two\", \"p-three\", \"p-four\", \"p-five\"], "
+        + "\"roles\": {\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"CARPENTER\": 1, \"FARMER\": 2}}");
+    String wolf = userWithRole(game, Role.WOLF);
+    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
+    String carpenter = userWithRole(game, Role.CARPENTER);
+    List<String> farmers = farmers(game);
+    play("master", game, ("{\"actions\": [{\"actor\": \"%s\", \"type\": \"MAUL\", \"target\": \"%s\"}, "
+        + "{\"actor\": \"%s\", \"type\": \"PLAGUE\", \"target\": \"%s\"}]}")
+            .formatted(wolf, farmers.get(0), spreader, carpenter))
+        .andExpect(status().isOk());
+
+    play("master", game, votes(farmers.get(0), carpenter, spreader, carpenter, carpenter, wolf,
+            wolf, carpenter, farmers.get(1), wolf))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(carpenter, wolf)));
+    play("master", game, votes(spreader, carpenter, farmers.get(1), carpenter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.eliminated").value(carpenter))
+        .andExpect(jsonPath("$.deaths", empty()));
+
+    play("master", game, plagueBody(game, carpenter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.deaths", contains(carpenter)))
+        .andExpect(jsonPath("$.subphase").value("EXTRA"));
+  }
+
+  @Test
+  void dorkyPointingTheOnlyWolfTonight_isInThePackForThisMorningsCheck() throws Exception {
+    // rule 45: the dorky joins the pack by pointing the wolf tonight; the morning check counts him (2 wolves, 2 others)
+    String game = create("{\"players\": [\"p-one\", \"p-two\", \"p-three\", \"p-four\", \"p-five\"], "
+        + "\"roles\": {\"WOLF\": 1, \"DORKY\": 1, \"FARMER\": 3}}");
+    String wolf = userWithRole(game, Role.WOLF);
+    String dorky = userWithRole(game, Role.DORKY);
+    play("master", game, ("{\"actions\": [{\"actor\": \"%s\", \"type\": \"POINT\", \"target\": \"%s\"}, "
+        + "{\"actor\": \"%s\", \"type\": \"MAUL\", \"target\": \"%s\"}]}")
+            .formatted(dorky, wolf, wolf, farmers(game).get(0)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.deaths", contains(farmers(game).get(0))))
+        .andExpect(jsonPath("$.winner").value("WOLVES"));
   }
 }

@@ -233,6 +233,8 @@ public class GameService {
     if (deck.size() < seated)
       throw new InvalidGameException(
           deck.size() + " roles for " + seated + " players: at least one per player");
+    if (larger && deck.size() <= seated)
+      throw new InvalidGameException("LARGER_ROLE_NUMBER needs more roles than players");
     if (!larger && deck.size() > seated)
       throw new InvalidGameException("More roles than players requires LARGER_ROLE_NUMBER");
     if (!larger) {

@@ -12,7 +12,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -37,74 +36,57 @@ public final class DayResolver {
     };
   }
 
-  /** The EXTRA step after the stake. extras = actions sent by the master: Sam's REVENGE, PLAGUE on an anointed. */
-  public static ExtraOutcome extra(Table table, int eliminated, List<Action> extras) {
+  /** The stake (rule 51): the eliminated dies at once, unless the carpenter saves himself (rule 6). */
+  public static StakeOutcome stake(Table table, int eliminated) {
+    if (savedByCarpenter(table, eliminated)) {
+      return new StakeOutcome(Set.of(), List.of(new Action(eliminated, ActionType.LAST_CHANCE, eliminated)), false);
+    }
+    return new StakeOutcome(Set.of(eliminated), List.of(), true);
+  }
+
+  /** EXTRA closing request: Sam's revenge (rule 9), or none. Returns the seats that die. */
+  public static Set<Integer> revenge(Table table, int eliminated, List<Action> actions) {
     Set<Integer> deaths = new TreeSet<>();
-    List<Action> recorded = new ArrayList<>();
-
-    // rule 6: the carpenter saves himself once, automatically
-    boolean saved = savedByCarpenter(table, eliminated);
-    if (saved) {
-      recorded.add(new Action(eliminated, ActionType.LAST_CHANCE, eliminated));
-    } else {
-      deaths.add(eliminated);
+    for (Action action : actions) {
+      checkRevenge(table, eliminated, action, deaths.size());
+      deaths.add(action.target());
     }
-
-    List<Action> plagues = applyExtras(table, eliminated, extras, deaths);
-    deaths.addAll(plague(table, plagues, eliminated));
-    return new ExtraOutcome(Collections.unmodifiableSet(deaths), List.copyOf(recorded), !saved);
+    return Collections.unmodifiableSet(deaths);
   }
 
-  /** Applies the revenges to the deaths and returns the PLAGUE actions, which are resolved afterwards. */
-  private static List<Action> applyExtras(Table table, int eliminated, List<Action> extras, Set<Integer> deaths) {
-    List<Action> plagues = new ArrayList<>();
-    int revenges = 0;
-    for (Action extra : extras) {
-      switch (extra.type()) {
-        case REVENGE -> {
-          revenges++;
-          revenge(table, eliminated, extra, revenges, deaths);
-        }
-        // section 4.20: the plague spreader (even if voted out) kills an anointed who said yes or no
-        case PLAGUE -> plagues.add(extra);
-        default -> throw new InvalidActionException("Action " + extra.type() + " is not allowed after the vote");
-      }
+  /** One revenge: a REVENGE of Sam (the eliminated), his first, on another alive seat. done = revenges already checked. */
+  private static void checkRevenge(Table table, int eliminated, Action action, int done) {
+    if (action.type() != ActionType.REVENGE) {
+      throw new InvalidActionException("Action " + action.type() + " is not allowed now");
     }
-    return plagues;
-  }
-
-  /** Rule 9: Sam, when he is voted out, kills one other alive seat, once. nth = the number of this revenge. */
-  private static void revenge(Table table, int eliminated, Action extra, int nth, Set<Integer> deaths) {
-    Seat victim = table.seat(eliminated);
-    if (victim.role() != Role.SAM || extra.actor() != eliminated) {
+    if (table.seat(eliminated).role() != Role.SAM || action.actor() != eliminated) {
       throw new InvalidActionException("Only Sam, when voted out, can take revenge");
     }
-    if (nth > 1) {
+    if (done > 0) {
       throw new InvalidActionException("Sam can take revenge only once");
     }
-    if (extra.target() == null || extra.target() == eliminated || !isAlive(table, extra.target())) {
+    if (action.target() == null || action.target() == eliminated || !isAlive(table, action.target())) {
       throw new InvalidActionException("Sam's revenge needs another alive player");
     }
-    deaths.add(extra.target());
   }
 
-  /** PLAGUE actions sent during the day, applied one after the other (the chain). excluded = a seat that cannot be hit (the eliminated in EXTRA), or null. Returns the seats that die, in order. Throws InvalidActionException if an action is not a valid PLAGUE. */
-  public static List<Integer> plague(Table table, List<Action> actions, Integer excluded) {
+  /** PLAGUE actions of one request, chained in order (rule 10); step is their subphase, the replay needs it. */
+  public static List<Integer> plague(Table table, List<Action> actions, GameSubPhase step) {
     List<Integer> deaths = new ArrayList<>();
     Table working = table;
     for (Action action : actions) {
-      checkPlague(working, action, excluded);
+      checkPlague(working, action);
       Integer target = action.target();
       deaths.add(target);
       // the victim dies and the chain continues from its neighbours (any day subphase)
       working = working.with(
-          target, new PastAction(table.round(), GamePhase.DAY, GameSubPhase.VOTE, action.actor(), ActionType.PLAGUE, target, false));
+          target, new PastAction(table.round(), GamePhase.DAY, step, action.actor(), ActionType.PLAGUE, target, false));
     }
     return deaths;
   }
 
-  /** One PLAGUE of the chain: it must be a PLAGUE of the spreader, on an anointed of today who is not excluded. */
-  private static void checkPlague(Table working, Action action, Integer excluded) {
+  /** One PLAGUE of the chain: it must be a PLAGUE of the spreader, on an anointed of today. */
+  private static void checkPlague(Table working, Action action) {
     if (action.type() != ActionType.PLAGUE) {
       throw new InvalidActionException("Action " + action.type() + " is not allowed now");
     }
@@ -112,24 +94,62 @@ public final class DayResolver {
       throw new InvalidActionException("Only the plague spreader can spread the plague");
     }
     Integer target = action.target();
-    if (target == null || Objects.equals(target, excluded) || !anointedToday(working).contains(target)) {
+    if (target == null || !anointedToday(working).contains(target)) {
       throw new InvalidActionException("The plague can only hit an anointed player of today");
     }
   }
 
-  /**
-   * The anointed of today: last night's non-blocked PLAGUE target, plus the nearest ALIVE seat on each side of
-   * every plague victim of this round (rule 10, the chain). Only alive seats.
-   */
+  /** The anointed of today who are alive now: the anointing replayed in the order it happened (rule 10, see README). */
   public static Set<Integer> anointedToday(Table table) {
-    Set<Integer> result = new TreeSet<>();
+    Set<Integer> alive = aliveAtDawn(table);
+    Set<Integer> anointed = new TreeSet<>();
     Integer nightTarget = lastNightPlagueTarget(table);
-    if (nightTarget != null) {
-      result.add(nightTarget);
+    if (nightTarget != null && alive.contains(nightTarget)) {
+      anointed.add(nightTarget);
     }
-    result.addAll(neighboursOfDayPlagues(table));
-    result.removeIf(seat -> !isAlive(table, seat));
-    return Collections.unmodifiableSet(result);
+    Set<Integer> stakeVictims = stakeVictims(table);
+    for (PastAction past : dayPlagues(table)) {
+      if (past.subphase() == GameSubPhase.EXTRA) {
+        alive.removeAll(stakeVictims);
+      }
+      alive.remove(past.target());
+      anointed.addAll(nearestAlive(table.seats(), alive, past.target()));
+    }
+    anointed.removeIf(seat -> !isAlive(table, seat));
+    return Collections.unmodifiableSet(anointed);
+  }
+
+  /** The seats alive at dawn: alive now, plus the ones that died today during the day (not in the night). */
+  private static Set<Integer> aliveAtDawn(Table table) {
+    Set<Integer> alive = new HashSet<>();
+    for (Seat s : table.seats()) {
+      boolean diedToday = s.deathRound() != null && s.deathRound() == table.round() && s.deathSubphase() != GameSubPhase.NIGHT;
+      if (s.alive() || diedToday) {
+        alive.add(s.seat());
+      }
+    }
+    return alive;
+  }
+
+  /** The seats that died at the stake of this round: died in EXTRA, and not by an EXTRA plague (the saved carpenter). */
+  private static Set<Integer> stakeVictims(Table table) {
+    Set<Integer> plagueInExtra = new HashSet<>();
+    for (PastAction past : dayPlagues(table)) {
+      if (past.subphase() == GameSubPhase.EXTRA) plagueInExtra.add(past.target());
+    }
+    Set<Integer> victims = new HashSet<>();
+    for (Seat s : table.seats()) {
+      boolean diedInExtra = s.deathRound() != null && s.deathRound() == table.round() && s.deathSubphase() == GameSubPhase.EXTRA;
+      if (diedInExtra && !plagueInExtra.contains(s.seat())) victims.add(s.seat());
+    }
+    return victims;
+  }
+
+  /** The PLAGUE actions of the day of this round, in history order. */
+  private static List<PastAction> dayPlagues(Table table) {
+    return table.history().stream()
+        .filter(past -> past.round() == table.round() && past.phase() == GamePhase.DAY && past.type() == ActionType.PLAGUE)
+        .toList();
   }
 
   /** The target of the last PLAGUE of tonight that the blocker did not stop, or null. */
@@ -145,18 +165,6 @@ public final class DayResolver {
       }
     }
     return nightTarget;
-  }
-
-  /** The nearest alive seats around the victims of this round's day plagues (rule 10). */
-  private static List<Integer> neighboursOfDayPlagues(Table table) {
-    // neighbours from the current alive state: before EXTRA the only day deaths are plague deaths, which pass the anointing on, so the result is the same
-    List<Integer> neighbours = new ArrayList<>();
-    for (PastAction past : table.history()) {
-      if (past.round() == table.round() && past.phase() == GamePhase.DAY && past.type() == ActionType.PLAGUE) {
-        neighbours.addAll(aliveNeighbours(table, past.target()));
-      }
-    }
-    return neighbours;
   }
 
   /** Who votes in this step: VOTE = every seat (dead too); ballots = alive seats that are not candidates. */
@@ -319,29 +327,23 @@ public final class DayResolver {
     }
   }
 
-  /** The nearest alive seat on each side of a seat (left and right, circular, dead seats skipped). */
-  private static List<Integer> aliveNeighbours(Table table, int seat) {
-    List<Seat> seats = table.seats();
+  /** The nearest seat of alive on each side of seat (circular table, the seat itself skipped). */
+  private static List<Integer> nearestAlive(List<Seat> seats, Set<Integer> alive, int seat) {
     int index = 0;
     while (seats.get(index).seat() != seat) {
       index++;
     }
     List<Integer> result = new ArrayList<>();
     for (int step : new int[] {-1, 1}) {
-      Integer neighbour = nearestAlive(seats, index, step);
-      if (neighbour != null) result.add(neighbour);
+      for (int k = 1; k < seats.size(); k++) {
+        int candidate = seats.get(Math.floorMod(index + k * step, seats.size())).seat();
+        if (alive.contains(candidate)) {
+          result.add(candidate);
+          break;
+        }
+      }
     }
     return result;
-  }
-
-  /** Walks from the seat in the given direction and returns the first alive seat, or null. */
-  private static Integer nearestAlive(List<Seat> seats, int from, int step) {
-    int n = seats.size();
-    for (int k = 1; k < n; k++) {
-      Seat seat = seats.get(Math.floorMod(from + k * step, n));
-      if (seat.alive()) return seat.seat();
-    }
-    return null;
   }
 
   private static boolean savedByCarpenter(Table table, int seat) {

@@ -58,10 +58,10 @@ public final class Table {
         .orElseThrow(() -> new IllegalArgumentException("No seat " + seat));
   }
 
-  /** A copy with one seat dead and one more history entry. Used to chain the plague. */
+  /** A copy with one seat dead (in the round and subphase of extra) and one more history entry. Used to chain the plague. */
   public Table with(int deadSeat, PastAction extra) {
     List<Seat> changed = seats.stream()
-        .map(s -> s.seat() == deadSeat ? new Seat(s.seat(), s.playerId(), s.role(), false, s.deathRound()) : s)
+        .map(s -> s.seat() == deadSeat ? new Seat(s.seat(), s.playerId(), s.role(), false, round, extra.subphase()) : s)
         .toList();
     List<PastAction> newHistory = new ArrayList<>(history);
     newHistory.add(extra);
@@ -75,13 +75,11 @@ public final class Table {
 
   /**
    * True if the seat is in the wolf pack now. Computed from the seats and the history (rules.md 12,
-   * D10): the core pack always is; the dorky and the puppy join under the rules below.
+   * D10): the core pack and the puppy always are; the dorky joins under the rule below.
    */
   public boolean inPack(Seat s) {
-    if (CORE_PACK.contains(s.role())) return true;
-    if (s.role() == Role.DORKY) return dorkyJoined(s);
-    if (s.role() == Role.PUPPY) return puppyJoined();
-    return false;
+    if (CORE_PACK.contains(s.role()) || s.role() == Role.PUPPY) return true;
+    return s.role() == Role.DORKY && dorkyJoined(s);
   }
 
   /** The dorky joins if he ever pointed at a wolf-side seat (blocked pointings count), or if no wolf-side seat is alive. */
@@ -94,21 +92,17 @@ public final class Table {
     return pointed || seats.stream().noneMatch(s -> s.alive() && WOLF_SIDE.contains(s.role()));
   }
 
-  /** The puppy joins if no other pack member is alive: the core pack, or the dorky if he joined. */
-  private boolean puppyJoined() {
-    return seats.stream().noneMatch(s -> s.alive() && isOtherPackMember(s));
-  }
-
   /** Pack members other than the puppy: the core pack and a dorky that joined. */
   private boolean isOtherPackMember(Seat s) {
     return CORE_PACK.contains(s.role()) || (s.role() == Role.DORKY && dorkyJoined(s));
   }
 
   /**
-   * True if the puppy may attack tonight: not before the second round after the death of the last
-   * other pack member (rules.md 12, 18). A puppy who is never alone is in the pack and attacks as usual.
+   * True if the puppy may attack tonight: only when no other pack member is alive, and not before the
+   * second round after the death of the last one (rules.md 12, 18, 31).
    */
   public boolean puppyMayAttack() {
+    if (seats.stream().anyMatch(s -> s.alive() && isOtherPackMember(s))) return false;
     int lastDeath = 0;
     for (Seat s : seats) {
       if (s.deathRound() != null && isOtherPackMember(s)) {

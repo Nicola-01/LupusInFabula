@@ -305,10 +305,10 @@ vantaggio è che si testa con JUnit puro, senza Spring e senza Mockito.
 
 Ogni regola è un metodo piccolo: `canSee` si legge come l'elenco sopra.
 
-**Il branco si calcola dal log.** Lupo-aware (`wolfAware`) vuol dire: nel branco (`table.inPack`),
-oppure il cucciolo, che conosce sempre i lupi e che i lupi conoscono anche fuori dal branco. Il
+**Il branco si calcola dal log.** Lupo-aware (`wolfAware`) è semplicemente `table.inPack`: il
+cucciolo è sempre nel branco (regola 31), quindi è lupo-aware anche quando non può attaccare. Il
 branco non è un campo salvato: `table.inPack` lo ricava dai posti e dallo storico (il dorky entra
-quando indica un lupo, il cucciolo quando è rimasto solo). Così non può desincronizzarsi dalle
+quando indica un lupo). Così non può desincronizzarsi dalle
 azioni: è la stessa decisione (D10) che usa il motore per le mosse.
 
 **Il dorky fuori dal branco** non è lupo-aware: non vede nessuno e nessuno lo vede. Quando indica un
@@ -415,7 +415,7 @@ stesso giro:
 3. chiama il motore secondo `Game.subphase`:
    - `NIGHT` → `NightResolver.resolve(table, actions)`;
    - `VOTE`, `BALLOT_1`, `BALLOT_2` → `DayResolver.vote(...)`;
-   - `EXTRA` → `DayResolver.extra(...)`;
+   - `EXTRA` → `DayResolver.plague(...)` (richiesta di sola peste) o `DayResolver.revenge(...)` (chiusura del giorno).
 4. salva le azioni (con il bersaglio, il bloccato, il `LAST_CHANCE` automatico) e le morti;
 5. controlla la vittoria con `VictoryChecker` e, se la partita finisce, la chiude;
 6. avanza `Game.subphase` alla sottofase successiva (o al giorno dopo);
@@ -459,9 +459,30 @@ la peste uccide e basta, il voto arriva dopo.
 
 `dayPlague` fa questo: valida la peste con `DayResolver.plague`, salva le azioni, scrive le morti, controlla
 la vittoria. Poi, solo nei ballottaggi:
-- se resta **un** candidato vivo, è lui il votato: si passa a `EXTRA`, senza altro voto;
+- se resta **un** candidato vivo, è lui il votato e va al rogo **in questa stessa richiesta** (vedi sotto);
 - se non ne resta **nessuno**, il giorno finisce (`endDay`, notte del round successivo);
 - altrimenti i candidati restanti continuano il ballottaggio.
+
+## Il giorno: rogo subito, vittoria subito, EXTRA (regola 51)
+
+Ogni morte del giorno è **istantanea**, e la vittoria si controlla subito dopo:
+- **Il rogo** avviene nella richiesta che decide il votato: il voto che lo elegge (`vote`) o la peste che lascia
+  un solo candidato (`dayPlague`). `stake` restituisce il rogo; il carpentiere si salva (`LAST_CHANCE`) o muore.
+  Il rogo è salvato in sottofase `EXTRA`, e la vittoria si controlla con il votato se è davvero morto (giullare).
+  Le morti di peste della stessa richiesta compaiono nella risposta insieme a quelle del rogo.
+- **EXTRA** aspetta la richiesta del master. Una richiesta **di sola peste** è istantanea: gli unti muoiono, la
+  vittoria si controlla, e la sottofase resta EXTRA. Una richiesta **con la vendetta di Sam, o vuota**, chiude il
+  giorno: la vendetta si applica, la vittoria si controlla, poi `endDay`. Peste e vendetta insieme sono un 400.
+
+La peste in EXTRA usa la sottofase EXTRA nel log, quindi `PREVIOUS_SUBPHASE` la annulla con il rogo.
+
+**Gli unti rigiocano la catena.** `anointedToday` ricalcola la catena nell'ordine dello storico: il rogo
+avviene dopo le pesti di voto, e il votato era vivo quando queste sono successe. Per questo ogni `Seat`
+porta anche la sottofase della morte (`deathSubphase`), presa da `GameTables`. Vedi `engine/README.md`.
+
+**Regola 45: la vittoria del mattino vede la notte.** Dopo aver salvato la notte, `night` rilegge il log
+(`reload`): il controllo della vittoria deve contare le azioni appena salvate. Un dorky che indica l'unico
+lupo stanotte è già nel branco per il controllo di stamattina.
 
 `options(publicId)` è la lettura che dice al frontend cosa mandare adesso: le stesse regole di `play`
 (404, `MASTER_FREE`), ma con una transazione **`readOnly`**. Non scrive nulla, quindi Hibernate può

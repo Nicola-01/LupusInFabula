@@ -16,13 +16,13 @@ public final class SeerBehavior implements RoleBehavior {
 
   /**
    * True if the seer and the medium see this seat as a wolf (rules.md 4.9, 12). Giuda and the farmers
-   * look good. The puppy is a wolf only while he is in the pack and may attack; the dorky only in the
-   * pack, unless the DORKY_SEEN_AS_WOLF setting is on.
+   * look good. The puppy is a wolf only while he may attack; the dorky only in the pack, unless the
+   * DORKY_SEEN_AS_WOLF setting is on.
    */
   public static boolean seenAsWolf(Table table, Seat target) {
     return switch (target.role()) {
       case WOLF, BERSERKER, EXPLORER -> true;
-      case PUPPY -> table.inPack(target) && table.puppyMayAttack();
+      case PUPPY -> table.puppyMayAttack();
       case DORKY -> table.inPack(target) || table.settings().contains(GameSetting.DORKY_SEEN_AS_WOLF);
       default -> false;
     };

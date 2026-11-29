@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -300,7 +299,6 @@ class PackDynamicsTest {
   }
 
   // rule 44: the medium always sees a dead puppy as a wolf
-  @Disabled("BUG: dead puppy outside the pack, medium LOOK; expected wolf=true, actual wolf=false")
   @Test
   void mediumSeesADeadPuppyAsAWolf() {
     Table t =
@@ -318,7 +316,6 @@ class PackDynamicsTest {
   }
 
   // rule 44: the medium always sees a dead dorky as a wolf, even if he never joined the pack
-  @Disabled("BUG: dead dorky who never joined, medium LOOK; expected wolf=true, actual wolf=false")
   @Test
   void mediumSeesADeadDorkyWhoNeverJoinedAsAWolf() {
     Table t =

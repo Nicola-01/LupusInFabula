@@ -149,15 +149,17 @@ class TableTest {
     assertTrue(table.inPack(puppy));
   }
 
+  // rule 31: the puppy is always in the pack, but with a joined dorky alive he does not attack
   @Test
-  void puppyStaysOutIfTheDorkyJoined() {
+  void puppyIsInThePackEvenWhenTheDorkyJoined() {
     Seat dorky = seat(2, Role.DORKY, true);
     Seat puppy = seat(3, Role.PUPPY, true);
     Table table = new Table(2, List.of(deadAt(1, Role.WOLF, 1), dorky, puppy),
         List.of(point(2, 1, false)), EnumSet.noneOf(GameSetting.class));
 
     assertTrue(table.inPack(dorky));
-    assertFalse(table.inPack(puppy));
+    assertTrue(table.inPack(puppy));
+    assertFalse(table.puppyMayAttack());
   }
 
   @Test

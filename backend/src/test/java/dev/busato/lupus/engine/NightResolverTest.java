@@ -127,8 +127,9 @@ class NightResolverTest {
         () -> NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 3), act(1, ActionType.MAUL, 3))));
   }
 
+  // rule 39: a protection blocked last night still forbids the same seat tonight
   @Test
-  void knightCanRepeatProtectionThatWasBlocked() {
+  void knightCannotRepeatProtectionThatWasBlockedLastNight() {
     Table t =
         table(
             NO_SETTINGS,
@@ -137,9 +138,9 @@ class NightResolverTest {
             alive(2, Role.KNIGHT),
             alive(3, Role.FARMER));
 
-    NightResult r = NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 3), act(1, ActionType.MAUL, 3)));
-
-    assertTrue(r.deaths().isEmpty());
+    assertThrows(
+        InvalidActionException.class,
+        () -> NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 3), act(1, ActionType.MAUL, 3))));
   }
 
   @Test

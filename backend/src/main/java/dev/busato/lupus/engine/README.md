@@ -44,8 +44,8 @@ esce come risultato.
 - `seats()`, `seat(n)`, `alive()`, `aliveInPack()`, `inPack(seat)` — letture sui posti.
 - `history()` — il log delle azioni già fatte. Lo stato dei poteri non è salvato da nessuna parte:
   si **ricava** dal log (decisione D10 di `dbReport.md`). Per esempio, il cavaliere non può proteggere
-  due notti di fila lo stesso giocatore: il motore cerca nel log l'ultima `PROTECT` **non bloccata**
-  di quel cavaliere (`KnightBehavior.lastEffectiveProtection`). Così il database non ha bisogno di
+  due notti di fila lo stesso giocatore: il motore cerca nel log la `PROTECT` della **notte
+  precedente**, bloccata o no (regola 39, `KnightBehavior.lastNightProtection`). Così il database non ha bisogno di
   colonne "stato del potere" da tenere allineate.
 - `isFirstNight()` — il medium non agisce la prima notte.
 
@@ -89,11 +89,13 @@ dallo storico. Le regole, in quest'ordine (prima il cacciatore dorky, poi il cuc
 - **Dorky**: entra se almeno una volta ha puntato un lupo, un berserker, un esploratore o un cucciolo
   (anche se la mossa è stata bloccata), oppure se non c'è nessun lupo vivo contando il cucciolo.
   Il dorky entra perché è la storia a dirlo: non serve nessuno stato "è entrato" da salvare.
-- **Cucciolo**: entra se non c'è nessun altro membro del branco vivo (il branco base, o il dorky
-  se è entrato). Se il dorky è entrato, il cucciolo resta fuori.
-- **Cucciolo che può attaccare**: `Table.puppyMayAttack()`. Un membro del branco morto al round `r`
-  lascia il cucciolo solo dal round `r + 2` in poi (`round > 1 + lastDeath`): la prima notte in cui
-  è l'ultimo lupo non attacca (regola 18). Chi non è mai morto ha `lastDeath = 0`.
+- **Cucciolo**: è sempre nel branco (regola 31), anche quando non può attaccare: il branco è
+  l'insieme dei lupi che si vedono tra loro, e il cucciolo li vede sempre (regola 40).
+- **Cucciolo che può attaccare**: `Table.puppyMayAttack()`. Attacca solo se non c'è nessun altro
+  membro del branco vivo (il branco base, o il dorky se è entrato). Inoltre, un membro del branco
+  morto al round `r` lascia il cucciolo solo dal round `r + 2` in poi (`round > 1 + lastDeath`): la
+  prima notte in cui è l'ultimo lupo non attacca (regola 18). Chi non è mai morto ha `lastDeath = 0`.
+  Il cucciolo conta nel `aliveInPack`: con lupo e cucciolo vivi l'hobbit è immune (regola 40).
 
 Il perché: il branco deve poter cambiare forma durante la partita senza che il master debba
 dichiararlo. Basta ricalcolare dallo storico, ed è quello che fa già il resto del motore (il
@@ -117,8 +119,8 @@ con quattro cose:
 Esempi: `SeerBehavior` (investiga, il criceto muore), `KnightBehavior` (protegge, non due volte di
 fila), `SheriffBehavior` (spara, può non sparare), `MediumBehavior` (chiede di un morto, mai la
 prima notte), `PlagueBehavior` (unge), `IllusionistBehavior` (blocca). Il branco ha una classe per
-ruolo: `PackBehavior` (lupo, e la regola dei bersagli condivisa `packTargets`: non il branco e mai il
-cucciolo), `BerserkerBehavior` (sbrana, o furia: due `RAGE` una volta per partita), `ExplorerBehavior`
+ruolo: `PackBehavior` (lupo, e la regola dei bersagli condivisa `packTargets`: mai un membro del branco,
+cucciolo compreso), `BerserkerBehavior` (sbrana, o furia: due `RAGE` una volta per partita), `ExplorerBehavior`
 (sbrana, o `EXPLORE` una volta per partita), `PuppyBehavior` (sbrana solo se può), `DorkyBehavior`
 (punta se è fuori dal branco, sbrana se è dentro).
 I ruoli senza potere usano `NoNightPower`, che non manda nulla e rifiuta ogni azione.
@@ -250,39 +252,56 @@ c'è un votato; altrimenti `candidates` dice chi sta nel ballottaggio successivo
 voti per candidato (zeri compresi). Ogni voto è controllato da `tally`: un voto per se stessi, un
 voto doppio, un votante non ammesso o un votante mancante sono `InvalidActionException`.
 
-### `extra`: dopo il rogo
+### Il rogo: `stake`
 
-`extra(table, eliminated, extras)` gestisce la sottofase `EXTRA`, quando il votato è noto:
+Il rogo avviene **nella richiesta che decide il votato** (rogo subito, regola 51): `vote` o la peste che
+lascia un solo candidato chiamano `stake(table, eliminated)`, che restituisce `StakeOutcome(deaths, recorded,
+executed)`:
+- **Carpentiere** (regola 6): si salva da solo, una volta sola. L'effetto è `LAST_CHANCE` in `recorded`, e
+  nessuno muore. Alla seconda volta muore.
+- `executed` è `true` se il votato è morto davvero al rogo: il giullare vince solo così (regola 12).
 
-- **Carpentiere** (regola 6): si salva da solo, una volta sola, in modo automatico. Non è una scelta
-  del master: l'effetto è registrato come `LAST_CHANCE` in `recorded`, e il rogo non avviene.
-- **Sam** (regola 9): se è lui il votato, può uccidere un altro vivo, una sola volta. Un'azione
-  `REVENGE` da chiunque altro, o da Sam quando non è stato votato, è un errore.
-- **Untore** (sezione 4.20): la peste uccide un unto **di oggi** (vedi sotto).
+Il service salva il rogo in sottofase `EXTRA` e controlla subito la vittoria. Se nessuno ha vinto, la partita
+aspetta la richiesta di EXTRA.
 
-Il risultato `ExtraOutcome(deaths, recorded, executed)`:
-- `deaths` — i posti che muoiono dopo il voto (il votato se non si salva, la vendetta di Sam, la peste);
-- `recorded` — le azioni automatiche da salvare (il `LAST_CHANCE` del carpentiere);
-- `executed` — `true` se il votato è morto davvero al rogo (non salvato dal carpentiere). Serve al
-  giullare: vince solo se giustiziato (regola 12).
+### EXTRA: peste istantanea, poi vendetta o chiusura
 
-### `anointedToday`: chi è unto oggi
+In EXTRA la richiesta può essere di due tipi:
+- **Sola PLAGUE**: istantanea come nel voto. Gli unti muoiono con `plague(table, actions, EXTRA)`, si controlla
+  la vittoria con `executed` assente, e la sottofase resta EXTRA. Il carpentiere salvato dal rogo può morire
+  di peste qui: sono due morti diverse (regola 10).
+- **Vendetta o vuota**: chiude il giorno. `revenge(table, eliminated, actions)` valida la vendetta di Sam
+  (regola 9: solo se il votato è Sam, una volta, su un altro vivo), poi si controlla la vittoria e si passa
+  alla notte successiva. PLAGUE e REVENGE nella stessa richiesta sono rifiutati.
 
-L'unto di oggi è il bersaglio della peste **di stanotte** (non bloccata), più i **due vicini vivi**
-al tavolo. Il tavolo è circolare (regola 10): da un posto si cerca in avanti e indietro il primo
-vivo, e se il vicino è morto si passa al successivo nella stessa direzione (`nearestAlive`, con
-`Math.floorMod` per non uscire dall'elenco). Se l'unto stesso è morto, nessuno è unto.
+`ActionOptions` in EXTRA offre la PLAGUE e, solo se il votato è un Sam morto, la REVENGE.
 
-### Unzione a catena: chi è unto oggi
+### `anointedToday`: chi è unto oggi (rispetta la catena)
 
-La peste del giorno (sezione 4.20, regola 10) non si ferma al primo colpo. All'alba è unto solo il
-bersaglio della notte. Il giorno il master può dichiarare la peste di un unto: quello muore, e il
-suo effetto **passa ai due vivi più vicini** a destra e a sinistra (si salta chi è morto). Quei vivi
-diventano unti a loro volta, e così la catena continua finché il master non dichiara più colpi.
+All'alba è unto il bersaglio della peste **di stanotte** (non bloccata), regola 10. Poi ogni peste del giorno
+passa l'unzione ai vivi più vicini a destra e a sinistra (il tavolo è circolare, i morti si saltano). Il
+risultato sono gli unti **ancora vivi**.
 
-L'unzione **finisce al tramonto**: il giorno dopo `anointedToday` ricalcola tutto da zero, con la
-notte nuova. Per questo non si salva un flag "unto": si ricalcola dallo storico e dai vivi ogni volta.
-In EXTRA (dopo il rogo) il votato non è colpibile dalla peste, anche se è unto (`excluded`).
+Il calcolo **rigioca la catena nell'ordine in cui è successa**, invece di guardare solo i vivi di adesso.
+Perché: il rogo uccide il votato prima della EXTRA, e se la catena guardasse i vivi di adesso passerebbe
+l'unzione attraverso di lui (sbagliato: quando la peste è avvenuta era ancora vivo). Quindi:
+- i vivi all'alba sono quelli vivi ora più quelli morti **di giorno** in questo round (`deathSubphase` diverso
+  da NIGHT);
+- i morti del rogo (morti in EXTRA, e non per peste in EXTRA) restano vivi fino alla prima peste di EXTRA;
+- ogni peste toglie il suo bersaglio dai vivi e aggiunge i due vicini vivi in quel momento.
+
+Esempio: posti 1..6, la notte unge 2 (l'untore è 1). Di giorno, in VOTE, 2 muore di peste: unge 1 e 3. Poi
+3 è giustiziato. In EXTRA gli unti sono `{1}`, non `{1, 4}`: l'unzione non passa per 3.
+
+L'unzione **finisce al tramonto**: il giorno dopo `anointedToday` ricalcola tutto da zero. Non si salva un
+flag "unto": si ricalcola dallo storico e dai vivi ogni volta.
+
+### Vittoria dopo la notte (regola 45)
+
+Il controllo della vittoria del mattino deve vedere le azioni della notte appena salvate. Un dorky che ha
+indicato l'unico lupo stanotte è già nel branco per il controllo di stamattina. Per questo `GamePlayService`
+rilegge il log dopo aver salvato la notte (`reload`). Il log letto prima del salvataggio non contiene le
+azioni di stanotte.
 
 ### `ActionOptions`: cosa si può mandare adesso
 
@@ -330,13 +349,15 @@ sempre ancora uccidere un lupo.
 
 ## Veggente, medium e vittoria
 
-- Il veggente e il medium usano `SeerBehavior.seenAsWolf(table, target)`. Lupo, berserker ed
-  esploratore sono lupi. Il cucciolo è lupo solo se è nel branco **e** può attaccare stanotte (la
-  prima notte da solo è "buono"). Il dorky è lupo se è nel branco; se non è ancora entrato lo è solo
-  con l'impostazione `DORKY_SEEN_AS_WOLF`.
-- `VictoryChecker`: il branco conta i membri vivi più un cucciolo vivo fuori dal branco (lui sa di
-  essere un lupo). Gli "altri" non includono il cucciolo, e restano esclusi giuda, illusionista e
-  dorky fuori dal branco. Nessun lupo né cucciolo vivo: vincono i villici (o il criceto).
+- Il veggente usa `SeerBehavior.seenAsWolf(table, target)`. Lupo, berserker ed esploratore sono
+  lupi. Il cucciolo è lupo solo se **può attaccare** stanotte (la prima notte da solo è "buono", e
+  con un altro membro del branco vivo è "buono"). Il dorky è lupo se è nel branco; se non è ancora
+  entrato lo è solo con l'impostazione `DORKY_SEEN_AS_WOLF`.
+- Il medium (regola 44) vede sempre lupi il cucciolo e il dorky **morti**, anche se il dorky non è
+  mai entrato nel branco; per gli altri morti usa `seenAsWolf`.
+- `VictoryChecker`: il branco è `aliveInPack` (il cucciolo è sempre dentro). Gli "altri" sono i vivi
+  fuori dal branco, esclusi giuda, illusionista e dorky. Nessun lupo né cucciolo vivo: vincono i
+  villici (o il criceto).
 
 ## `Random`: il sorteggio nei test
 
@@ -357,7 +378,7 @@ Tipi di dato (record):
 - `ActionOption` — una cosa che il master può inviare ora: tipo, attori, bersagli, se è obbligatoria.
   La costruisce `ActionOptions.of(...)`, metodo statico: nessuna istanza.
 - `VoteOutcome` — esito di un passo di voto: votato (o `null`), candidati, conteggi.
-- `ExtraOutcome` — esito della sottofase EXTRA: morti, azioni automatiche, se il votato è giustiziato.
+- `StakeOutcome` — esito del rogo: morti, azioni automatiche, se il votato è giustiziato.
 - `Insight` — risposta privata di veggente o medium.
 - `ResolvedAction` — azione notturna con l'esito (bloccata o no).
 - `NightResult` — tutto ciò che è successo di notte.
@@ -382,5 +403,5 @@ Notte:
 - `roles/RoleChecks` — liste di posti condivise dai ruoli (vivi, vivi tranne se stesso). Package-private.
 
 Giorno:
-- `DayResolver` — voto (`vote`), sottofase EXTRA (`extra`), unto del giorno (`anointedToday`).
+- `DayResolver` — voto (`vote`), rogo (`stake`), peste (`plague`), vendetta (`revenge`), unto del giorno (`anointedToday`).
 - `VictoryChecker` — chi vince, se qualcuno, dopo notte o giorno.

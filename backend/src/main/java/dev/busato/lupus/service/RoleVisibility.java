@@ -41,14 +41,14 @@ final class RoleVisibility {
         || sharesMasons(me, them);
   }
 
-  /** The wolves see each other: the pack, and the puppy who always knows them. */
+  /** The wolves see each other: the pack (the puppy is always in it). */
   private static boolean sharesPack(Table table, Seat me, Seat them) {
     return wolfAware(table, me) && wolfAware(table, them);
   }
 
-  /** The pack, and the puppy (who is in the pack only when alone, but always knows the wolves). */
+  /** True if the seat knows the wolves and is known by them: a pack member. */
   private static boolean wolfAware(Table table, Seat seat) {
-    return seat.role() == Role.PUPPY || table.inPack(seat);
+    return table.inPack(seat);
   }
 
   /**

@@ -6,7 +6,6 @@ import dev.busato.lupus.engine.RoleBehavior;
 import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.ActionType;
-import dev.busato.lupus.model.Role;
 import java.util.List;
 import java.util.Set;
 
@@ -31,10 +30,10 @@ public final class PackBehavior implements RoleBehavior {
     state.maul(table, action.target());
   }
 
-  /** What the pack may attack: alive seats outside the pack, and never the puppy. */
+  /** What the pack may attack: alive seats outside the pack (the puppy is always in it). */
   public static List<Integer> packTargets(Table table) {
     return table.alive().stream()
-        .filter(s -> !table.inPack(s) && s.role() != Role.PUPPY)
+        .filter(s -> !table.inPack(s))
         .map(Seat::seat)
         .toList();
   }

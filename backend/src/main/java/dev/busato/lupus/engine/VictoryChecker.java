@@ -39,11 +39,9 @@ public final class VictoryChecker {
     return Optional.empty();
   }
 
-  /** The pack side: its alive members, and an alive puppy outside the pack (he knows he is a wolf). */
+  /** The pack side: its alive members (the puppy is always one of them). */
   private static long packSize(Table table) {
-    return table.aliveInPack() + table.alive().stream()
-        .filter(s -> s.role() == Role.PUPPY && !table.inPack(s))
-        .count();
+    return table.aliveInPack();
   }
 
   /** The farmers' winner: the hamster if it is alive (section 7.2), else the farmers. */
@@ -52,10 +50,10 @@ public final class VictoryChecker {
     return hamsterAlive ? WinFaction.HAMSTER : WinFaction.FARMERS;
   }
 
-  /** Rule 14: the alive seats on no side, without the roles that count for no side (the puppy is on the pack side). */
+  /** Rule 14: the alive seats on no side, without the roles that count for no side. */
   private static long othersCount(Table table) {
     return table.alive().stream()
-        .filter(s -> !table.inPack(s) && s.role() != Role.PUPPY && !NO_SIDE.contains(s.role()))
+        .filter(s -> !table.inPack(s) && !NO_SIDE.contains(s.role()))
         .count();
   }
 

@@ -34,7 +34,7 @@ final class GameTables {
   static Table of(Game game, Collection<GamePlayer> seats, List<GameAction> log) {
     List<Seat> engineSeats =
         seats.stream()
-            .map(gp -> new Seat(gp.getSeat(), gp.getPlayer().getId(), gp.getRole(), gp.getDeathRound() == null, gp.getDeathRound()))
+            .map(gp -> new Seat(gp.getSeat(), gp.getPlayer().getId(), gp.getRole(), gp.getDeathRound() == null, gp.getDeathRound(), gp.getDeathSubphase()))
             .toList();
     List<PastAction> history =
         log.stream()

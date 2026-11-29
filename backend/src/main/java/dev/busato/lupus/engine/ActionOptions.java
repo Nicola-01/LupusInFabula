@@ -33,13 +33,13 @@ public final class ActionOptions {
       List<Integer> voters = DayResolver.voters(table, subphase, candidates);
       options.add(new ActionOption(ActionType.VOTE, voters, targets, true));
     }
-    plague(table, null, options);
+    plague(table, options);
   }
 
-  /** After the stake: the plague (the eliminated cannot be hit) and, if he is Sam, his revenge on another alive seat. */
+  /** After the stake: the plague, and if the eliminated is a dead Sam, his revenge on another alive seat. */
   private static void afterStake(Table table, Integer eliminated, List<ActionOption> options) {
-    plague(table, eliminated, options);
-    if (table.seat(eliminated).role() == Role.SAM) {
+    plague(table, options);
+    if (table.seat(eliminated).role() == Role.SAM && !table.seat(eliminated).alive()) {
       List<Integer> others = table.alive().stream()
           .map(Seat::seat)
           .filter(s -> !Objects.equals(s, eliminated))
@@ -96,11 +96,9 @@ public final class ActionOptions {
         .toList();
   }
 
-  /** The plague: the spreader (alive or dead) hits one of today's anointed, except the excluded seat. */
-  private static void plague(Table table, Integer excluded, List<ActionOption> options) {
-    List<Integer> anointed = DayResolver.anointedToday(table).stream()
-        .filter(s -> !Objects.equals(s, excluded))
-        .toList();
+  /** The plague: the spreader (alive or dead) hits one of today's anointed. */
+  private static void plague(Table table, List<ActionOption> options) {
+    List<Integer> anointed = List.copyOf(DayResolver.anointedToday(table));
     List<Integer> spreaders = table.seats().stream()
         .filter(s -> s.role() == Role.PLAGUE_SPREADER)
         .map(Seat::seat)

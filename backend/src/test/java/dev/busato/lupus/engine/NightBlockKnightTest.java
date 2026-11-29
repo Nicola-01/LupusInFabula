@@ -16,7 +16,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 class NightBlockKnightTest {
@@ -274,7 +273,6 @@ class NightBlockKnightTest {
   // knight
 
   // rule 39: the knight cannot protect the seat he protected last night, if that protection was blocked
-  @Disabled("BUG: knight 2 protects 4 again after a blocked protection of 4 on round 1 (rule 39); expected InvalidActionException, actual: no exception, the PROTECT is accepted")
   @Test
   void knightCannotRepeatAProtectionThatWasBlockedLastNight() {
     Table t =
@@ -292,7 +290,6 @@ class NightBlockKnightTest {
   }
 
   // rule 39: an older protection does not matter, the knight may return to that seat
-  @Disabled("BUG: round 3, knight protected 4 unblocked on round 1 then 5 blocked on round 2; expected PROTECT 2->4 valid with deaths {3}, actual: InvalidActionException 'Seat 2 cannot choose seat 4 for PROTECT'")
   @Test
   void knightMayReturnToASeatAfterANightOnAnother() {
     Table t =
@@ -329,7 +326,6 @@ class NightBlockKnightTest {
   }
 
   // rule 39: the blocked target of last night is not offered to the knight
-  @Disabled("BUG: knight protected 4 blocked on round 1; expected PROTECT targets without 4, actual: targets contain 4")
   @Test
   void knightOptionsExcludeLastNightsBlockedTarget() {
     Table t =
@@ -379,7 +375,6 @@ class NightBlockKnightTest {
   // hobbit (rule 40): the pack is every wolf-aware seat, the puppy always included
 
   // rule 40: the puppy is part of the pack, so the hobbit is immune to the maul
-  @Disabled("BUG: wolf 1 and puppy 2 alive; puppy is not counted in the pack, so the hobbit dies to the maul; expected deaths empty, actual deaths {3}")
   @Test
   void hobbitIsImmuneWhenAWolfAndThePuppyAreAlive() {
     Table t =
@@ -396,7 +391,6 @@ class NightBlockKnightTest {
   }
 
   // rule 40: a joined dorky and the puppy are two pack members, so the hobbit is immune
-  @Disabled("BUG: joined dorky 2 and puppy 4 alive; puppy is not counted in the pack, so the hobbit dies to the maul; expected deaths empty, actual deaths {3}")
   @Test
   void hobbitIsImmuneWithAJoinedDorkyAndThePuppy() {
     Table t =

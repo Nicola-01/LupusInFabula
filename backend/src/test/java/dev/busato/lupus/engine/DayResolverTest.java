@@ -171,7 +171,7 @@ class DayResolverTest {
         List.of(seat(1, Role.CARPENTER, true), seat(2, Role.FARMER, true), seat(3, Role.WOLF, true)),
         List.of());
 
-    ExtraOutcome saved = DayResolver.extra(first, 1, List.of());
+    StakeOutcome saved = DayResolver.stake(first, 1);
 
     assertTrue(saved.deaths().isEmpty());
     assertFalse(saved.executed());
@@ -183,7 +183,7 @@ class DayResolverTest {
         List.of(seat(1, Role.CARPENTER, true), seat(2, Role.FARMER, true), seat(3, Role.WOLF, true)),
         List.of(used));
 
-    ExtraOutcome dies = DayResolver.extra(second, 1, List.of());
+    StakeOutcome dies = DayResolver.stake(second, 1);
 
     assertEquals(Set.of(1), dies.deaths());
     assertTrue(dies.recorded().isEmpty());
@@ -197,10 +197,11 @@ class DayResolverTest {
         List.of(seat(1, Role.SAM, true), seat(2, Role.FARMER, true), seat(3, Role.WOLF, true)),
         List.of());
 
-    ExtraOutcome out = DayResolver.extra(t, 1, List.of(new Action(1, ActionType.REVENGE, 3)));
+    StakeOutcome out = DayResolver.stake(t, 1);
 
-    assertEquals(Set.of(1, 3), out.deaths());
+    assertEquals(Set.of(1), out.deaths());
     assertTrue(out.executed());
+    assertEquals(Set.of(3), DayResolver.revenge(t, 1, List.of(new Action(1, ActionType.REVENGE, 3))));
   }
 
   @Test
@@ -211,9 +212,9 @@ class DayResolverTest {
         List.of());
 
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 1, List.of(new Action(2, ActionType.REVENGE, 3))));
+        () -> DayResolver.revenge(t, 1, List.of(new Action(2, ActionType.REVENGE, 3))));
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 2, List.of(new Action(1, ActionType.REVENGE, 3))));
+        () -> DayResolver.revenge(t, 2, List.of(new Action(1, ActionType.REVENGE, 3))));
   }
 
   @Test
@@ -258,7 +259,7 @@ class DayResolverTest {
     List<Integer> deaths = DayResolver.plague(
         table(1, seats, List.of(night)),
         List.of(new Action(6, ActionType.PLAGUE, 1), new Action(6, ActionType.PLAGUE, 2), new Action(6, ActionType.PLAGUE, 3)),
-        null);
+        GameSubPhase.VOTE);
 
     assertEquals(List.of(1, 2, 3), deaths);
   }
@@ -273,7 +274,7 @@ class DayResolverTest {
     Table t = table(1, seats, List.of(night));
 
     assertEquals(Set.of(1), DayResolver.anointedToday(t));
-    assertEquals(List.of(1, 6), DayResolver.plague(t, List.of(new Action(6, ActionType.PLAGUE, 1), new Action(6, ActionType.PLAGUE, 6)), null));
+    assertEquals(List.of(1, 6), DayResolver.plague(t, List.of(new Action(6, ActionType.PLAGUE, 1), new Action(6, ActionType.PLAGUE, 6)), GameSubPhase.VOTE));
   }
 
   @Test
@@ -288,7 +289,7 @@ class DayResolverTest {
   }
 
   @Test
-  void plagueRejectsNonAnointedNonSpreaderAndExcludedSeat() {
+  void plagueRejectsNonAnointedAndNonSpreader() {
     List<Seat> seats = List.of(
         seat(1, Role.FARMER, true), seat(2, Role.FARMER, true), seat(3, Role.FARMER, true),
         seat(4, Role.PLAGUE_SPREADER, true), seat(5, Role.FARMER, true));
@@ -296,46 +297,27 @@ class DayResolverTest {
     Table t = table(1, seats, List.of(night));
 
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.plague(t, List.of(new Action(4, ActionType.PLAGUE, 3)), null));
+        () -> DayResolver.plague(t, List.of(new Action(4, ActionType.PLAGUE, 3)), GameSubPhase.VOTE));
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.plague(t, List.of(new Action(3, ActionType.PLAGUE, 1)), null));
+        () -> DayResolver.plague(t, List.of(new Action(3, ActionType.PLAGUE, 1)), GameSubPhase.VOTE));
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.plague(t, List.of(new Action(4, ActionType.PLAGUE, 1)), 1));
-    assertThrows(InvalidActionException.class,
-        () -> DayResolver.plague(t, List.of(new Action(4, ActionType.REVENGE, 1)), null));
+        () -> DayResolver.plague(t, List.of(new Action(4, ActionType.REVENGE, 1)), GameSubPhase.VOTE));
   }
 
   @Test
-  void extraRejectsPlagueOnTheEliminatedSeat() {
-    List<Seat> seats = List.of(
-        seat(1, Role.FARMER, false), seat(2, Role.FARMER, true), seat(3, Role.FARMER, true),
-        seat(6, Role.PLAGUE_SPREADER, true));
-    // 1 died of plague: its neighbours 6 (wrap) and 2 are anointed; 2 is then voted out in EXTRA
-    PastAction dayPlague = new PastAction(1, GamePhase.DAY, GameSubPhase.VOTE, 6, ActionType.PLAGUE, 1, false);
-    Table t = table(1, seats, List.of(dayPlague));
+  void extraRejectsPlagueOnTheExecutedSeat() {
+    // 1 died of plague in VOTE: its neighbours 6 (wrap) and 2 are anointed. 2 is then executed at the stake (EXTRA)
+    Table t = new Table(1, List.of(
+            new Seat(1, UUID.randomUUID(), Role.FARMER, false, 1, GameSubPhase.VOTE),
+            new Seat(2, UUID.randomUUID(), Role.FARMER, false, 1, GameSubPhase.EXTRA),
+            seat(3, Role.FARMER, true),
+            seat(6, Role.PLAGUE_SPREADER, true)),
+        List.of(new PastAction(1, GamePhase.DAY, GameSubPhase.VOTE, 6, ActionType.PLAGUE, 1, false)),
+        EnumSet.noneOf(GameSetting.class));
 
-    assertEquals(Set.of(2, 6), DayResolver.anointedToday(t));
+    assertEquals(Set.of(6), DayResolver.anointedToday(t));
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 2, List.of(new Action(6, ActionType.PLAGUE, 2))));
-  }
-
-  @Test
-  void extraPlagueChainUsesTheEliminatedAsAnointedButUntargetable() {
-    // seat 1 died of plague in VOTE: its neighbours 2 and 4 (wrap) are anointed; 2 is voted out in EXTRA
-    List<Seat> seats = List.of(
-        seat(1, Role.FARMER, false), seat(2, Role.FARMER, true), seat(3, Role.FARMER, true),
-        seat(4, Role.PLAGUE_SPREADER, true));
-    PastAction night = new PastAction(1, GamePhase.NIGHT, GameSubPhase.NIGHT, 4, ActionType.PLAGUE, 1, false);
-    PastAction dayPlague = new PastAction(1, GamePhase.DAY, GameSubPhase.VOTE, 4, ActionType.PLAGUE, 1, false);
-    Table t = table(1, seats, List.of(night, dayPlague));
-
-    assertEquals(Set.of(2, 4), DayResolver.anointedToday(t));
-    // 4 is anointed and alive: valid. 3 is not anointed: rejected. 2 (eliminated) cannot be hit
-    assertEquals(Set.of(2, 4), DayResolver.extra(t, 2, List.of(new Action(4, ActionType.PLAGUE, 4))).deaths());
-    assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 2, List.of(new Action(4, ActionType.PLAGUE, 3))));
-    assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 2, List.of(new Action(4, ActionType.PLAGUE, 2))));
+        () -> DayResolver.plague(t, List.of(new Action(6, ActionType.PLAGUE, 2)), GameSubPhase.EXTRA));
   }
 
   @Test
@@ -416,7 +398,7 @@ class DayResolverTest {
   }
 
   @Test
-  void plagueExtraOnNonAnointedIsRejected() {
+  void plagueInExtraOnNonAnointedIsRejected() {
     List<Seat> seats = List.of(
         seat(1, Role.FARMER, true),
         seat(2, Role.FARMER, true),
@@ -427,9 +409,8 @@ class DayResolverTest {
     Table t = table(1, seats, List.of(plague));
 
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 2, List.of(new Action(4, ActionType.PLAGUE, 3))));
-    // the anointed (1) said yes: it dies, and the eliminated seat (2) too
-    assertEquals(Set.of(1, 2), DayResolver.extra(t, 2, List.of(new Action(4, ActionType.PLAGUE, 1))).deaths());
+        () -> DayResolver.plague(t, List.of(new Action(4, ActionType.PLAGUE, 3)), GameSubPhase.EXTRA));
+    assertEquals(List.of(1), DayResolver.plague(t, List.of(new Action(4, ActionType.PLAGUE, 1)), GameSubPhase.EXTRA));
   }
 
   @Test
@@ -437,6 +418,6 @@ class DayResolverTest {
     Table t = fiveFarmers();
 
     assertThrows(InvalidActionException.class,
-        () -> DayResolver.extra(t, 2, List.of(new Action(1, ActionType.MAUL, 3))));
+        () -> DayResolver.revenge(t, 2, List.of(new Action(1, ActionType.MAUL, 3))));
   }
 }

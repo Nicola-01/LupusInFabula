@@ -6,6 +6,8 @@ sezione 12.
 
 ## T1 — Cavaliere: la protezione bloccata non conta per la notte dopo
 
+**Risolto:** conta solo la `PROTECT` della notte precedente, bloccata o no (`KnightBehavior.lastNightProtection`).
+
 - **Regola:** 39. Conta solo la notte precedente, che la protezione sia stata bloccata o no.
 - **Scenario A:** round 1, il cavaliere protegge 4 ed è bloccato. Round 2, protegge di nuovo 4.
   - Atteso: rifiutato (`InvalidActionException`).
@@ -27,6 +29,8 @@ sezione 12.
 
 ## T2 — Hobbit: il cucciolo non è contato nel branco
 
+**Risolto:** il cucciolo è sempre nel branco (regola 31); attacca solo se non c'è altro membro vivo.
+
 - **Regola:** 40. Il branco comprende sempre il cucciolo, anche quando non può attaccare. L'hobbit
   muore solo se il branco vivo ha un solo membro.
 - **Scenario A:** lupo e cucciolo vivi, il lupo sbrana l'hobbit.
@@ -44,6 +48,8 @@ sezione 12.
 
 ## T3 — Medium: cucciolo e dorky morti non risultano lupi
 
+**Risolto:** `MediumBehavior` vede sempre lupi il cucciolo e il dorky morti (regola 44).
+
 - **Regola:** 44. Il medium vede sempre come lupi il cucciolo e il dorky morti.
 - **Scenario A:** cucciolo morto mentre il lupo è vivo, il medium lo guarda.
   - Atteso: `wolf = true`.
@@ -59,6 +65,8 @@ sezione 12.
   - `PackDynamicsTest.mediumSeesADeadDorkyWhoNeverJoinedAsAWolf`
 
 ## T4 — `LARGER_ROLE_NUMBER` accetta tante carte quanti giocatori
+
+**Risolto:** `GameService.deal` rifiuta carte <= giocatori con `LARGER_ROLE_NUMBER` (400).
 
 - **Regola:** 55. Servono piu' carte che giocatori.
 - **Scenario:** `LARGER_ROLE_NUMBER`, 5 giocatori, 5 carte bilanciate.

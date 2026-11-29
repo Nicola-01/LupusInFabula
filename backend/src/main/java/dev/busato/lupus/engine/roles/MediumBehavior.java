@@ -6,6 +6,7 @@ import dev.busato.lupus.engine.RoleBehavior;
 import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.ActionType;
+import dev.busato.lupus.model.Role;
 import java.util.List;
 import java.util.Set;
 
@@ -27,6 +28,8 @@ public final class MediumBehavior implements RoleBehavior {
   @Override
   public void apply(Table table, Seat me, Action action, NightState state) {
     Seat target = table.seat(action.target());
-    state.insight(me.seat(), target.seat(), SeerBehavior.seenAsWolf(table, target));
+    // rule 44: a dead puppy or dorky is always a wolf for the medium, whatever the pack is now
+    boolean wolf = target.role() == Role.PUPPY || target.role() == Role.DORKY || SeerBehavior.seenAsWolf(table, target);
+    state.insight(me.seat(), target.seat(), wolf);
   }
 }

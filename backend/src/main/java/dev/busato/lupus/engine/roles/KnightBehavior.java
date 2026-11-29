@@ -22,7 +22,7 @@ public final class KnightBehavior implements RoleBehavior {
 
   @Override
   public List<Integer> targets(Table table, Seat me, ActionType type) {
-    Integer last = lastEffectiveProtection(table, me);
+    Integer last = lastNightProtection(table, me);
     return RoleChecks.aliveOthers(table, me).stream().filter(s -> !Objects.equals(s, last)).toList();
   }
 
@@ -35,14 +35,15 @@ public final class KnightBehavior implements RoleBehavior {
     }
   }
 
-  /** Target of the knight's last protection that was not blocked; null if none. */
-  static Integer lastEffectiveProtection(Table table, Seat me) {
-    Integer last = null;
+  /** Target of the knight's PROTECT last night, blocked or not (rule 39); null if none. */
+  static Integer lastNightProtection(Table table, Seat me) {
     for (PastAction past : table.history()) {
-      if (past.actor() == me.seat() && past.type() == ActionType.PROTECT && !past.blocked()) {
-        last = past.target();
+      if (past.round() == table.round() - 1
+          && past.actor() == me.seat()
+          && past.type() == ActionType.PROTECT) {
+        return past.target();
       }
     }
-    return last;
+    return null;
   }
 }
