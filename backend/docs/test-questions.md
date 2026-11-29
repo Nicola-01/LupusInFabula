@@ -67,3 +67,13 @@ Le domande:
    caduto. I valori `VOTE`, `BALLOT_1` e `BALLOT_2` restano comunque possibili per i morti di peste.
    Test in attesa: `GameLogFlowTest.stakeInTheFirstBallotIsDeathSubphaseBallot1` (`@Disabled`, si
    aspetta `BALLOT_1`).
+
+## Sezione 9 di `expected-behavior.md` (WebSocket)
+
+Risposta (2026-11-29, passata dalla chat che implementa, ora nella sezione 9): va bene così. In MASTER_FREE, all'apertura di ogni votazione (`VOTE` e ogni `BALLOT_*`), arrivano `update` e poi `votes` vuoto, che azzera i voti mostrati. `GameSocketFlowTest` ora lo verifica.
+
+1. In MASTER_FREE, quando la notte finisce e si apre il voto, il codice manda alla stanza `update` e
+   subito dopo `{"type":"votes","votes":{}}` (voti vuoti). La sezione 9 parla di `votes` solo dopo una
+   conferma di voto accettata e alla connessione. Va bene così (la lista vuota "azzera" i voti della
+   giornata prima), o deve arrivare solo `update`? Per ora `GameSocketFlowTest` scarta quel messaggio
+   senza verificarlo.

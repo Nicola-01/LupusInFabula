@@ -260,3 +260,43 @@ lista di `{publicId, startedAt, endedAt, rounds, role, faction, winner, won}`, d
   `wins` conta le partite con `won` = true.
 - `mastered`: partite **finite** fatte da master **senza** MASTER_FREE (quelle in MASTER_FREE stanno in
   `roles`). Le partite in corso non contano.
+
+## 9. WebSocket `/gameWS/{publicId}` — `testato` (`GameSocketFlowTest`, `GameSocketHandlerTest`; 1 dubbio, risolto)
+
+Implementazione: `websocket/GameSocketHandler`. Messaggi JSON di testo.
+
+**Connessione.** Pubblica: anche senza login (handshake GET, nessun CSRF). Solo stessa origin (un header
+`Origin` di un altro sito: handshake rifiutato, 403). Partita inesistente: il server chiude subito con
+close status `NOT_ACCEPTABLE` (1003).
+
+**`{"type":"update"}`** (server → tutta la stanza della partita): dopo **ogni** POST riuscito che cambia la
+partita, quando la transazione è committata:
+- `POST /game/actions/{id}` del master (ogni sottofase) e di ogni giocatore in MASTER_FREE (anche una sola
+  conferma, anche `SLEEP`);
+- `POST /game/status/{id}` (tutti i comandi: `END_GAME`, `PREVIOUS_*`, `SKIP_DAY`, `TIMER_EXTEND`,
+  `TIMER_EXPIRE`, `TIMEOUT`).
+Un POST rifiutato (400/403/409) **non** manda nulla. Le altre partite (altre stanze) non ricevono nulla.
+
+**`{"type":"votes","votes":{"alice":"bob","carl":null}}`** (bozza dei voti del master, in diretta):
+- accettato solo se: chi manda è il master (loggato) di una partita **senza** MASTER_FREE, partita non
+  finita, fase DAY, sottofase `VOTE`, `BALLOT_1` o `BALLOT_2`. Allora il server lo rimanda a **tutta la
+  stanza** (master compreso), ricostruito da lui (stessa forma, campi estranei scartati).
+- ignorato in silenzio (nessuna risposta, la connessione resta aperta): JSON non valido, `type` diverso,
+  `votes` non oggetto, valori non stringa/null, più di 50 voci, mittente anonimo o non master, partita
+  MASTER_FREE, notte o `EXTRA`, partita finita.
+- **chi si connette dopo** riceve subito l'ultima bozza, ma solo se la partita è ancora nello stesso round e
+  sottofase in cui è stata mandata (dopo un cambio di sottofase non riceve niente). Quando la stanza si
+  svuota la bozza è persa.
+
+**Voti in MASTER_FREE (regola I).** I giocatori non mandano `votes` dal socket (ignorato, come sopra): votano
+con `POST /game/actions`. Dopo ogni conferma di voto accettata in `VOTE`, `BALLOT_1` o `BALLOT_2` la stanza
+riceve `{"type":"update"}` e subito dopo `{"type":"votes","votes":{...}}` con **tutti** i voti confermati
+finora nella sottofase (votante → bersaglio, username). Chi si connette durante il voto li riceve subito (letti
+dal DB: sopravvivono anche alla stanza vuota). Di notte, in `EXTRA` o a partita finita: solo `update`.
+Quando il voto si apre (fine della notte, passaggio a un ballottaggio) la stanza riceve `update` e `votes` con
+`{}`: serve al frontend per azzerare i voti mostrati del passo precedente.
+
+**Test**: pochi test con un client WebSocket vero (`@SpringBootTest(webEnvironment = RANDOM_PORT)` +
+`StandardWebSocketClient`, con il cookie di sessione nell'handshake per il master), solo per verificare
+`update` dopo un POST, `votes` del master rimandato e la bozza a chi si connette dopo. Il resto, se
+possibile, chiamando direttamente i metodi di `GameSocketHandler` con sessioni finte.

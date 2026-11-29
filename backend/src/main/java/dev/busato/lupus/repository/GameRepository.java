@@ -43,4 +43,8 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
   /** Games not ended yet, newest first; the master is fetched for the live board. */
   @Query("SELECT g FROM Game g JOIN FETCH g.master WHERE g.endedAt IS NULL ORDER BY g.startedAt DESC")
   List<Game> findLive(Limit limit);
+
+  /** Game for the WebSocket: master and settings fetched, since the socket has no open session to load them lazily. */
+  @Query("SELECT g FROM Game g JOIN FETCH g.master LEFT JOIN FETCH g.settings WHERE g.publicId = :publicId")
+  Optional<Game> findForSocket(String publicId);
 }

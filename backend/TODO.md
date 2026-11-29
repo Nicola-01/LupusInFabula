@@ -80,8 +80,8 @@ Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove im
 
 ## 6. Tempo reale
 
-- [ ] WebSocket `/gameWS/{room}` come bean (niente mappe statiche), autenticato con la sessione (cookie JSESSIONID / remember-me)
-- [ ] `#update` dopo ogni azione/cambio fase, `#votes:` del master
+- [x] WebSocket `/gameWS/{publicId}` come bean (GameSocketHandler), stanze in memoria; utente dalla sessione
+- [x] `{"type":"update"}` dopo ogni cambio (dopo il commit), {"type":"votes"} del master in diretta (bozza rimandata a chi si connette)
 
 ## 7. Statistiche e log
 

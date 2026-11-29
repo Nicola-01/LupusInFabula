@@ -515,3 +515,10 @@ prima che il metodo parta. Un anonimo riceve 401 dal filtro, prima della SpEL.
 
 Oltre a `/game/status`, `/game/players`, `/game/configuration`, `/game/live`, sono `GET` pubblici anche
 `/game/logs/*`, `/user/*/logs` e `/user/*/statistic` (la regola `permitAll()` sta prima di `authenticated()`).
+
+## WebSocket `/gameWS/*`
+
+`/gameWS/*` non è sotto `/game/**`, quindi cade in `anyRequest().permitAll()`: chiunque, anche anonimo, può
+aprire il socket e riceve solo `update` (il "ricarica"). L'handshake è una GET, quindi il CSRF non si applica.
+L'utente loggato non viene controllato qui: `GameSocketHandler` lo legge dalla sessione (`session.getPrincipal()`)
+per decidere se il messaggio dei voti è del master. Vedi `websocket/README.md`.

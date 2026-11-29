@@ -17,6 +17,7 @@ HTTP ──► controller ──► service ──► repository ──► datab
 | `model/`      | entity JPA = tabelle                          | `@Entity` (non è un bean) |
 | `dto/`        | JSON in ingresso/uscita                       | `record` (non è un bean) |
 | `mappers/`    | conversione entity → DTO                      | `@Component`           |
+| `websocket/`  | avvisi in tempo reale alla partita (`/gameWS/`) | `@Component` + `WebSocketConfig` |
 | `security/`   | login, sessione, remember-me, CSRF, `SecurityFilterChain` | `@Configuration` |
 | `exceptions/` | eccezioni di dominio (`ErrorResponseException`) | estende l'eccezione Spring |
 
@@ -126,3 +127,35 @@ public class AuthService {
 
 Il contesto della richiesta (utente e IP) non si passa come parametro: sta nell'**MDC**, vedi
 `security/README.md`, sezione "Log di sicurezza".
+
+## WebSocket: come funziona
+
+**Il problema.** HTTP va in una sola direzione: il client chiede, il server risponde, la connessione
+finisce. Il server non può avvisare il client di sua iniziativa ("il master ha chiuso la notte").
+Le alternative sarebbero chiedere ogni pochi secondi (*polling*: tante richieste inutili) o tenere
+aperta una connessione su cui anche il server possa scrivere: il WebSocket.
+
+**La connessione.**
+1. Il browser fa una richiesta HTTP normale a `ws://host/gameWS/{id}` con l'header
+   `Upgrade: websocket` (*handshake*). Essendo HTTP, porta i cookie: Spring Security sa chi è l'utente.
+2. Il server risponde `101 Switching Protocols`: da quel momento la stessa connessione TCP non è più
+   HTTP ma un canale **a due vie**, aperto finché uno dei due la chiude.
+3. Entrambi possono mandare **messaggi** (testo o binario) quando vogliono. Lato browser:
+   `new WebSocket(url)`, `socket.onmessage = e => ...`, `socket.send("...")`. Lato server un handler
+   con `afterConnectionEstablished`, `handleTextMessage`, `afterConnectionClosed`.
+
+Il WebSocket trasporta solo messaggi "nudi": cosa c'è dentro e a chi mandarli lo decide l'applicazione.
+
+**WebSocket semplice o STOMP.**
+- *Semplice*: lavoriamo direttamente sui messaggi. Il server tiene l'elenco delle connessioni aperte
+  per ogni partita (una "stanza") e, quando la partita cambia, scrive `#update` a ognuna. Il formato
+  dei messaggi lo inventiamo noi (qui stringhe come `#update`).
+- *STOMP* è un protocollo **sopra** il WebSocket (come HTTP sta sopra TCP): aggiunge comandi
+  `SUBSCRIBE /topic/game/abc`, `SEND`, destinazioni, intestazioni. Spring con STOMP fa da *broker*:
+  gestisce lui iscrizioni e smistamento, si scrive `convertAndSend("/topic/game/abc", ...)`. In cambio
+  il client deve parlare STOMP (una libreria JS) e c'è più configurazione. Conviene con tanti canali e
+  tipi di messaggio; a noi basta "ricarica", quindi WebSocket semplice.
+
+**Il nostro uso: il socket avvisa, i dati arrivano dalle GET.** Il server manda solo `#update`, il
+client ricarica `status`, `players`, `actions`, `logs`. Così il socket non deve sapere cosa può vedere
+ognuno: lo decidono già le GET, che filtrano per chi chiede.
