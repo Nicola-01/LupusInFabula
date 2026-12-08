@@ -230,13 +230,14 @@ class RewindSkipDayFlowTest {
     return votes(userWithRole(publicId, Role.SEER), farmers.get(1), farmers.get(2), farmers.get(1));
   }
 
-  /** FIVE: night 1, day 1 voted to ballot 1, the second farmer staked: the game is in EXTRA. */
+  /** FIVE: night 1, day 1 voted to ballot 1, the second farmer staked: a plain stake, so round 2 night at once. */
   private void dayOneStaked(String publicId) throws Exception {
     step(publicId, nightOne(publicId)).andExpect(status().isOk());
     step(publicId, standardVote(publicId)).andExpect(status().isOk())
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"));
     step(publicId, ballotSendsSecondFarmer(publicId)).andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"));
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
   }
 
   /** Test 1: night 1 played, SKIP_DAY, round 2 night with no actions: PREVIOUS_PHASE goes to the day 1 vote. */
@@ -279,17 +280,13 @@ class RewindSkipDayFlowTest {
     assertThat(isDead(game, victim)).isTrue();
   }
 
-  /** Test 3: day 1 staked (ballot, EXTRA closed), round 2 night: PREVIOUS_PHASE undoes the day 1 votes and the stake. */
+  /** Test 3: day 1 staked (ballot, round 2 night at once), PREVIOUS_PHASE undoes the day 1 votes and the stake. */
   @Test
   void previousPhaseUndoesDayOneVotesAndTheStake() throws Exception {
     String game = five();
     String victim = farmers(game).get(0);
     String staked = farmers(game).get(1);
     dayOneStaked(game);
-    step(game, "{}")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.round").value(2))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
     assertThat(isDead(game, staked)).isTrue();
 
     command(game, "PREVIOUS_PHASE")
@@ -306,16 +303,12 @@ class RewindSkipDayFlowTest {
         .andExpect(jsonPath("$[?(@.round == 1 && @.type == 'MAUL')]").isNotEmpty());
   }
 
-  /** Test 4: the same as test 3 with PREVIOUS_SUBPHASE: back to the last ballot of day 1, EXTRA undone. */
+  /** Test 4: the same as test 3 with PREVIOUS_SUBPHASE: back to the last ballot of day 1, the stake undone. */
   @Test
   void previousSubphaseUndoesTheStakeAndKeepsBallot1() throws Exception {
     String game = five();
     String staked = farmers(game).get(1);
     dayOneStaked(game);
-    step(game, "{}")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.round").value(2))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
 
     command(game, "PREVIOUS_SUBPHASE")
         .andExpect(status().isOk())
@@ -437,10 +430,7 @@ class RewindSkipDayFlowTest {
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf1, f2)));
     step(game, votes(seer, wolf1, f3, wolf1, f4, wolf1, wolf2, wolf1))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
-        .andExpect(jsonPath("$.eliminated").value(wolf1));
-    step(game, "{}")
-        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.eliminated").value(wolf1))
         .andExpect(jsonPath("$.round").value(3))
         .andExpect(jsonPath("$.subphase").value("NIGHT"));
     assertThat(isDead(game, wolf1)).isTrue();

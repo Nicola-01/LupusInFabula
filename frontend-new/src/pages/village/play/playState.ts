@@ -1,0 +1,158 @@
+import type { S } from "@/api/types";
+import type { Arrow } from "../table/GameTable";
+
+export type Option = S["ActionOptionResponse"];
+export type Options = S["ActionsResponse"];
+export type ActionRequest = S["ActionRequest"];
+export type PlayRequest = S["PlayRequest"];
+
+/** Draft of one action entry; the key is its index in options.actions. */
+export type Pick = { actor: string | null; target: string | null; skip: boolean };
+export type Picks = Record<number, Pick>;
+/** voter -> target, null = not voted yet. */
+export type Votes = Record<string, string | null>;
+
+const VOTE_SUBPHASES: string[] = ["VOTE", "BALLOT_1", "BALLOT_2"];
+
+export const isVoteSubphase = (sub: string) => VOTE_SUBPHASES.includes(sub);
+
+/** A decision the player takes in the night/extra form: not the vote, not the plague (own POST). */
+export const isActionEntry = (o: Option) => o.type !== "VOTE" && o.type !== "PLAGUE";
+
+const blankPick = (o: Option): Pick => ({
+  actor: o.actors.length === 1 ? o.actors[0] : null,
+  target: null,
+  skip: false,
+});
+
+/** Draft of entry i; a missing one is the blank pick. */
+export const pickAt = (options: Options, picks: Picks, i: number): Pick =>
+  picks[i] ?? blankPick(options.actions[i]);
+
+export function initialPicks(options: Options): Picks {
+  const picks: Picks = {};
+  options.actions.forEach((o, i) => {
+    if (isActionEntry(o)) picks[i] = blankPick(o);
+  });
+  return picks;
+}
+
+export function initialVotes(options: Options): Votes {
+  const voteEntry = options.actions.find((o) => o.type === "VOTE");
+  return Object.fromEntries((voteEntry?.actors ?? []).map((a) => [a, null]));
+}
+
+/** Has an actor, and a target when the entry has targets. */
+const entryDone = (o: Option, p: Pick) =>
+  p.actor !== null && (o.targets.length === 0 || p.target !== null);
+
+/** An entry still needs a decision: not chosen, not skipped. */
+const isPending = (options: Options, picks: Picks, i: number) => {
+  const o = options.actions[i];
+  if (!isActionEntry(o)) return false;
+  const p = pickAt(options, picks, i);
+  return !p.skip && !entryDone(o, p);
+};
+
+/** Request item of an entry, or null when skipped or not fully chosen. */
+function toRequest(o: Option, p: Pick): ActionRequest | null {
+  if (p.skip || p.actor === null) return null;
+  if (o.targets.length === 0) return { actor: p.actor, type: o.type };
+  return p.target === null ? null : { actor: p.actor, type: o.type, target: p.target };
+}
+
+/** Index of the first pending entry at or after `from` (wraps around), null if none. */
+export function nextPendingIndex(options: Options, picks: Picks, from: number): number | null {
+  const n = options.actions.length;
+  for (let step = 0; step < n; step++) {
+    const i = (from + step) % n;
+    if (isPending(options, picks, i)) return i;
+  }
+  return null;
+}
+
+/** Tap on the target of entry `index`: sets it, tapping the same target again clears it. */
+export function tapForEntry(options: Options, picks: Picks, index: number, username: string): Picks {
+  const o = options.actions[index];
+  if (!o || !isActionEntry(o) || !o.targets.includes(username)) return picks;
+  const p = pickAt(options, picks, index);
+  const target = p.target === username ? null : username;
+  return { ...picks, [index]: { ...p, target, skip: false } };
+}
+
+/**
+ * Two taps per vote: first the voter, then the target. No voter yet: select `username` if it is a voter.
+ * Tapping the selected voter again deselects. Otherwise the vote is set (or cleared when repeated) if
+ * `username` is a valid target, and the voter is deselected either way.
+ */
+export function tapForVote(
+  votes: Votes,
+  voter: string | null,
+  username: string,
+  voteEntry: Option | undefined,
+): { votes: Votes; voter: string | null } {
+  if (!voteEntry) return { votes, voter };
+  if (voter === null) return { votes, voter: voteEntry.actors.includes(username) ? username : null };
+  if (username === voter || !voteEntry.targets.includes(username)) return { votes, voter: null };
+  const target = votes[voter] === username ? null : username;
+  return { votes: { ...votes, [voter]: target }, voter: null };
+}
+
+/** Body of a NIGHT/EXTRA POST: skipped and incomplete optional entries are left out. */
+export function playBody(options: Options, picks: Picks): PlayRequest {
+  const actions: ActionRequest[] = [];
+  options.actions.forEach((o, i) => {
+    const req = isActionEntry(o) ? toRequest(o, pickAt(options, picks, i)) : null;
+    if (req) actions.push(req);
+  });
+  return { actions };
+}
+
+/** Body of a VOTE/BALLOT POST; votes not cast yet are left out (the UI only sends when all are cast). */
+export function voteBody(votes: Votes): PlayRequest {
+  return {
+    votes: Object.entries(votes).flatMap(([voter, target]) => (target === null ? [] : [{ voter, target }])),
+  };
+}
+
+/** Body of a PLAGUE POST: it goes alone, never with votes or other actions. */
+export function plagueBody(entry: Option, actor: string, target: string): PlayRequest {
+  return { actions: [{ actor, type: entry.type, target }] };
+}
+
+/** Every required action entry is chosen. */
+export function isReady(options: Options, picks: Picks): boolean {
+  return options.actions.every(
+    (o, i) => !isActionEntry(o) || !o.required || entryDone(o, pickAt(options, picks, i)),
+  );
+}
+
+/** Every voter has a target (and there is at least one voter). */
+export function votesReady(votes: Votes): boolean {
+  const values = Object.values(votes);
+  return values.length > 0 && values.every((t) => t !== null);
+}
+
+export function voteCounts(votes: Votes): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const target of Object.values(votes)) {
+    if (target !== null) counts[target] = (counts[target] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function voteArrows(votes: Votes): Arrow[] {
+  return Object.entries(votes).flatMap(([voter, to]) =>
+    to === null ? [] : [{ from: voter, to, tone: "ink" as const }],
+  );
+}
+
+/** shortcut: every action is drawn "evil" because ActionOptionResponse has no side, upgrade when the table needs good/evil colours. */
+export function pickArrows(options: Options, picks: Picks): Arrow[] {
+  const arrows: Arrow[] = [];
+  options.actions.forEach((o, i) => {
+    const req = isActionEntry(o) ? toRequest(o, pickAt(options, picks, i)) : null;
+    if (req?.target) arrows.push({ from: req.actor, to: req.target, tone: "evil" });
+  });
+  return arrows;
+}

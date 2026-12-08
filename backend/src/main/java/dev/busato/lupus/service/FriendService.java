@@ -47,6 +47,7 @@ public class FriendService {
     log.info("Friend added: {} -> {}", me.getUsername(), friend.getUsername());
     return new FriendResponse(
         friend.getUsername(),
+        friend.getColor(),
         gamePlayerRepository.countCommonGames(me.getId(), friend.getId()),
         saved.getSince());
   }

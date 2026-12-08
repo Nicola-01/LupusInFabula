@@ -251,6 +251,7 @@ class UserStatisticFlowTest {
   void endedGameAppearsWithItsFields() throws Exception {
     String game = farmersWin();
     int rounds = state(game).getRound();
+    int players = seats(game).size();
 
     // the wolf lost: the wolves are not the winners
     logs("ust-p1")
@@ -262,6 +263,7 @@ class UserStatisticFlowTest {
         .andExpect(jsonPath("$[0].winner").value("FARMERS"))
         .andExpect(jsonPath("$[0].won").value(false))
         .andExpect(jsonPath("$[0].rounds").value(rounds))
+        .andExpect(jsonPath("$[0].players").value(players))
         .andExpect(jsonPath("$[0].startedAt").value(notNullValue()))
         .andExpect(jsonPath("$[0].endedAt").value(notNullValue()));
 

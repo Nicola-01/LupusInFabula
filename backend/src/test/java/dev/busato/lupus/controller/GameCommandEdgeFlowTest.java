@@ -217,13 +217,17 @@ class GameCommandEdgeFlowTest {
         farmers(publicId).get(2), userWithRole(publicId, Role.WOLF));
   }
 
-  /** FIVE: night, standard vote, ballot sends f1 to the stake: the game is in EXTRA, f1 eliminated, not played. */
-  private void dayToExtra(String game) throws Exception {
+  /**
+   * FIVE: night, standard vote, ballot sends f1 to the stake. Nothing can happen after a plain stake (no Sam,
+   * no living anointed), so the answer is already round 2's night (rule 51): no EXTRA to close.
+   */
+  private void dayToNight2(String game) throws Exception {
     play("c2-master", game, nightBody(game)).andExpect(status().isOk());
     play("c2-master", game, standardVote(game)).andExpect(status().isOk())
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"));
     play("c2-master", game, ballotSendsF1(game)).andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"));
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
   }
 
   /** CARPENTER_FIVE: the wolf mauls the first farmer; the day: everyone votes the carpenter, except the carpenter. */
@@ -246,11 +250,7 @@ class GameCommandEdgeFlowTest {
   void previousSubphaseFromNight2GoesToBallot1() throws Exception {
     String game = create(FIVE);
     String f1 = farmers(game).get(1);
-    dayToExtra(game);
-    play("c2-master", game, "{}")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.round").value(2))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    dayToNight2(game);
 
     command(game, "PREVIOUS_SUBPHASE").andExpect(status().isOk());
 
@@ -264,10 +264,10 @@ class GameCommandEdgeFlowTest {
   }
 
   @Test
-  void previousSubphaseFromExtraGoesToBallot1() throws Exception {
+  void previousSubphaseAfterAStakeGoesToBallot1() throws Exception {
     String game = create(FIVE);
     String f1 = farmers(game).get(1);
-    dayToExtra(game);
+    dayToNight2(game);
     // the stake killed f1 in the ballot request: his death is recorded in EXTRA
     assertThat(isDead(game, f1)).isTrue();
 
@@ -280,9 +280,9 @@ class GameCommandEdgeFlowTest {
   }
 
   @Test
-  void previousPhaseFromExtraGoesToVote() throws Exception {
+  void previousPhaseAfterAStakeGoesToVote() throws Exception {
     String game = create(FIVE);
-    dayToExtra(game);
+    dayToNight2(game);
 
     command(game, "PREVIOUS_PHASE").andExpect(status().isOk());
 
@@ -296,8 +296,7 @@ class GameCommandEdgeFlowTest {
   void previousPhaseFromNight2GoesToDay1Vote() throws Exception {
     String game = create(FIVE);
     String f1 = farmers(game).get(1);
-    dayToExtra(game);
-    play("c2-master", game, "{}").andExpect(status().isOk()).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    dayToNight2(game);
 
     command(game, "PREVIOUS_PHASE").andExpect(status().isOk());
 
@@ -336,15 +335,11 @@ class GameCommandEdgeFlowTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(carpenter, wolf)));
+    // the carpenter saves himself at the stake: nobody dies, round 2 starts with the night
     play("c2-master", game, carpenterBallot(game))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
-        .andExpect(jsonPath("$.eliminated").value(carpenter));
-
-    // the carpenter saves himself at the stake: nobody dies, round 2 starts with the night
-    play("c2-master", game, "{}")
-        .andExpect(status().isOk())
         .andExpect(jsonPath("$.deaths", empty()))
+        .andExpect(jsonPath("$.eliminated").value(carpenter))
         .andExpect(jsonPath("$.round").value(2))
         .andExpect(jsonPath("$.subphase").value("NIGHT"));
     assertThat(log(game)).filteredOn(a -> a.getType() == ActionType.LAST_CHANCE).hasSize(1);
@@ -357,9 +352,6 @@ class GameCommandEdgeFlowTest {
 
     // the same ballot again: the carpenter goes to the stake and the power is not used a second time
     play("c2-master", game, carpenterBallot(game))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"));
-    play("c2-master", game, "{}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.deaths", empty()))
         .andExpect(jsonPath("$.round").value(2))
@@ -413,15 +405,6 @@ class GameCommandEdgeFlowTest {
   }
 
   @Test
-  void timerCommandsInExtraAreBadRequest() throws Exception {
-    String game = create(FIVE_TIMED);
-    dayToExtra(game);
-
-    command(game, "TIMER_EXTEND", 3).andExpect(status().isBadRequest());
-    command(game, "TIMER_EXPIRE").andExpect(status().isBadRequest());
-  }
-
-  @Test
   void timerExtendOutOfRangeIsBadRequest() throws Exception {
     String game = create(FIVE_TIMED);
 
@@ -451,13 +434,13 @@ class GameCommandEdgeFlowTest {
         .andExpect(jsonPath("$.winner").value("DRAW"));
     assertThat(state(inBallot).getDeadline()).isNull();
 
-    // in extra
-    String inExtra = create(FIVE_TIMED);
-    dayToExtra(inExtra);
-    command(inExtra, "END_GAME")
+    // in night 2, right after a plain stake (no EXTRA: nothing can happen after it)
+    String afterStake = create(FIVE_TIMED);
+    dayToNight2(afterStake);
+    command(afterStake, "END_GAME")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.winner").value("DRAW"));
-    assertThat(state(inExtra).getDeadline()).isNull();
+    assertThat(state(afterStake).getDeadline()).isNull();
   }
 
   @Test
@@ -493,8 +476,7 @@ class GameCommandEdgeFlowTest {
             .formatted(userWithRole(second, Role.WOLF), farmers(second).get(0)))
         .andExpect(status().isOk());
     play("c2-master", second, carpenterVote(second)).andExpect(status().isOk());
-    play("c2-master", second, carpenterBallot(second)).andExpect(status().isOk());
-    play("c2-master", second, "{}").andExpect(status().isOk())
+    play("c2-master", second, carpenterBallot(second)).andExpect(status().isOk())
         .andExpect(jsonPath("$.round").value(2))
         .andExpect(jsonPath("$.subphase").value("NIGHT"));
     play("c2-master", second, "{\"actions\": [{\"actor\": \"%s\", \"type\": \"MAUL\", \"target\": \"%s\"}]}"

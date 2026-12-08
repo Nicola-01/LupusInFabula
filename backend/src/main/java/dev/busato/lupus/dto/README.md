@@ -177,11 +177,14 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
   loggato 30 giorni con il cookie remember-me; può essere omesso = false, per questo è un `Boolean`
   e non un `boolean` primitivo: Jackson 3 fallisce su un primitivo mancante). Nessuna regola di formato: chi sbaglia la password
   non deve sapere quali regole valgono.
-- `PlayerResponse` — `username`, `email` di un utente.
-- `SessionResponse` — `GET /api/session`: `user` (un `PlayerResponse`) e `gamemaster` (publicId
-  della partita di cui è master, oppure `null`; il JSON include il campo anche quando è `null`,
-  perché Spring Boot non esclude i null di default).
-- `ProfileResponse` — `username`, `email`, `registeredOn`. Su `email` c'è
+- `PlayerResponse` — `username`, `color` (`null` = default), `email` di un utente.
+- `SessionResponse` — `GET /api/session`: `user` (un `PlayerResponse`), `gamemaster` (publicId
+  della partita di cui è master, oppure `null`) e `currentGame` (publicId della partita non ancora finita
+  in cui è master **o** giocatore, oppure `null`). Il JSON include i campi anche quando sono `null`,
+  perché Spring Boot non esclude i null di default. `@Schema(nullable = true)` li segna nullable in OpenAPI.
+- `ColorRequest` — `PUT /user/me/color`: `color`, formato `#rrggbb` (`@Pattern`, es. `#e11d48`). `null` = colore
+  di default. Il `@Pattern` lascia passare `null` come gli altri campi opzionali.
+- `ProfileResponse` — `username`, `color` (`null` se il giocatore non ha scelto un colore), `email`, `registeredOn`. Su `email` c'è
   `@JsonInclude(JsonInclude.Include.NON_NULL)`: quando è `null` (profilo di un altro utente) il
   campo **non compare** nel JSON, invece di valere `null`. A differenza di `gamemaster`, qui
   l'assenza è il messaggio: "questo dato non è per te".
@@ -191,10 +194,10 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
   `null`, quindi un campo omesso passa e uno presente deve essere corretto.
 - `DeleteAccountRequest` — `DELETE /user/me`: `currentPassword`.
 - `FriendRequest` — `POST` e `DELETE /user/me/friend`: `username`.
-- `FriendResponse` — `username`, `commonGames` (partite giocate insieme), `since`. `commonGames` è
+- `FriendResponse` — `username`, `color`, `commonGames` (partite giocate insieme), `since`. `commonGames` è
   `Long` e non `long` perché il record è creato dalla query JPQL (`SELECT new ...`) e `count`
   restituisce `Long`: il costruttore deve avere lo stesso tipo.
-- `PlayerSearchResponse` — `username`, `currentGame` (publicId della partita in corso, o `null`).
+- `PlayerSearchResponse` — `username`, `color`, `currentGame` (publicId della partita in corso, o `null`).
 - `DeckRequest` — `POST` e `PUT /user/me/deck`: `name`, `players`, `roles` (`Map<Role, Integer>`
   con `@Min(1)` su ogni valore). Un ruolo con 0 carte non si salva: basta toglierlo dalla mappa.
   Le regole di sostanza (carte ≥ giocatori, equilibrio, nome libero) stanno nel service, come per
@@ -213,7 +216,7 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 
 ## Classi
 
-- `RoleResponse` — un ruolo (`name` è la costante dell'enum, es. `"WOLF"`; `type`, `withWhoWins`, `maxNumber`, `description`).
+- `RoleResponse` — un ruolo (`name` è la costante dell'enum, es. `"WOLF"`; `type`, `withWhoWins`, `maxNumber`, `minNumber`; `description` è una mappa per lingua `{"en": ..., "it": ...}`, vedi `mappers/README.md`).
 - `RolesByTypeResponse` — `{"roles": {"GOOD": [...], "EVIL": [...], "VICTORY_STEALER": [...], "NEUTRAL": [...]}}`.
   Una `Map<RoleType, ...>` diventa un oggetto JSON con i nomi delle costanti come chiavi; è un
   `EnumMap`, quindi le chiavi escono nell'ordine dell'enum.
@@ -225,21 +228,22 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 - `CreateGameResponse` — `{publicId}`: la risposta di `POST /game/create`, con lo stesso valore
   nell'header `Location`.
 - `SettingResponse` — `{name, description}` di una impostazione, per `GET /game/settings`.
-- `GameSummaryResponse` — `{publicId, startedAt, endedAt, winner, master}`: una riga di
-  `GET /game/list`, che è un array di queste. `master` dice se il chiamante è il master.
+- `GameSummaryResponse` — `{publicId, startedAt, endedAt, winner, master, masterColor, players, round, phase, subphase}`:
+  una riga di `GET /game/list`, che è un array di queste. `master` dice se il chiamante è il master;
+  `masterColor` è il colore del master (`null` = default); `players` è il numero di posti; `round`, `phase`, `subphase` dicono dove la partita è ora (o dove è finita).
 - `VillageResponse` — `GET /api/village/{publicId}`: `{publicId, isMaster, winner, settings}`. La
   chiave JSON è proprio `isMaster` (non `master`), perché il frontend la legge con quel nome.
 - `GameStatusResponse` — `GET /game/status/{publicId}`: `{publicId, master, round, phase, subphase, startedAt,
   endedAt, winner, settings}`; `subphase` è la sottofase (`GameSubPhase`), visibile anche agli anonimi. `endedAt` e `winner` sono `null` finché la partita è in corso.
-- `GamePlayerResponse` — un posto di `GET /game/players/{publicId}`: `{username, seat, role, dead,
-  deathRound, deathPhase}`. `role` è `null` se il ruolo non è visibile a chi chiede (vedi
+- `GamePlayerResponse` — un posto di `GET /game/players/{publicId}`: `{username, color, seat, role, dead,
+  deathRound, deathPhase}`. `color` è il colore del giocatore (`null` = default), come in profilo, amici e ricerca. `role` è `null` se il ruolo non è visibile a chi chiede (vedi
   `RoleVisibility` in `service/README.md`). `dead` non è un campo dell'entity: è calcolato da
   `deathRound` (`dead = deathRound != null`), così il frontend non deve ricordare la convenzione dei
   `null`.
 - `ConfigurationResponse` — `GET /game/configuration/{publicId}`: `{deck: {"WOLF": 2, ...}}`, cioè la
   mappa dei ruoli del mazzo. Con `LARGER_ROLE_NUMBER` è il mazzo intero (vedi `controller/README.md`).
-- `LiveGameResponse` — un elemento di `GET /game/live`: `{publicId, master, startedAt, round, phase,
-  players, settings}`. `players` è il **numero** di giocatori, non la lista: la bacheca non mostra i
+- `LiveGameResponse` — un elemento di `GET /game/live`: `{publicId, master, masterColor, startedAt, round,
+  phase, subphase, players, settings}`; `masterColor` è il colore del master (`null` = default). `players` è il **numero** di giocatori, non la lista: la bacheca non mostra i
   nomi di tutti.
 - `ActionRequest` — una azione notturna o post-rogo nel body di `POST /game/actions/{publicId}`:
   `actor` (username), `type` (`ActionType`), `target` (username, `null` = nessun bersaglio).
@@ -269,5 +273,5 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 ## Log e statistiche
 
 - `LogEntryResponse`: una riga del log. `actor`, `blocked` e `seenWolf` sono null quando non si possono vedere.
-- `UserGameResponse`: una partita finita di un giocatore, con il suo ruolo e se ha vinto (un pareggio non è mai una vittoria).
+- `UserGameResponse`: una partita finita di un giocatore, con i round, i posti al tavolo (`players`), il suo ruolo e se ha vinto (un pareggio non è mai una vittoria).
 - `RoleStatResponse` e `StatisticResponse`: partite giocate e vinte per ruolo, e partite da master.

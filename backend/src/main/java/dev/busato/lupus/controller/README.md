@@ -416,9 +416,10 @@ restituire dati: il frontend, se gli servono, chiama `GET /api/session`. Il sign
 |---|---|---|---|
 | `GET /user/me` | — | 200 `ProfileResponse` con email | 401 |
 | `PUT /user/me` | `{currentPassword, username?, email?, password?}` | 200 profilo aggiornato | 400, 403 password sbagliata, 409 username/email usati |
+| `PUT /user/me/color` | `{color}` (`#rrggbb` o `null`) | 204 | 400 formato sbagliato, 401 |
 | `DELETE /user/me` | `{currentPassword}` | 204, sessione e remember-me chiusi | 403 |
 | `GET /user/{username}` | — | 200 profilo **senza email** | 404 |
-| `GET /user/search/{text}` | — | 200 `[PlayerSearchResponse]` | 400 se meno di 2 caratteri |
+| `GET /user/search/{text}` | — | 200 `[PlayerSearchResponse]` | 400 se vuota |
 | `GET /user/me/friend` | — | 200 `[FriendResponse]` | |
 | `POST /user/me/friend` | `{username}` | 201 `FriendResponse` | 400 te stesso, 404, 409 già amico |
 | `DELETE /user/me/friend` | `{username}` | 204 | 404 non è un amico |

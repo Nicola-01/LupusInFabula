@@ -183,7 +183,7 @@ class UserFlowTest {
   }
 
   @Test
-  void search_findsOthersNotYourself_andNeedsTwoCharacters() throws Exception {
+  void search_findsOthersNotYourself_andRejectsBlank() throws Exception {
     MockHttpSession session = signup("ab-me", "me@test.it");
     signup("xab-friend", "friend@test.it");
 
@@ -194,6 +194,9 @@ class UserFlowTest {
         .andExpect(jsonPath("$[*].username", not(hasItem("ab-me"))));
     mockMvc
         .perform(get("/user/search/a").session(session))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(get("/user/search/%20").session(session))
         .andExpect(status().isBadRequest());
   }
 

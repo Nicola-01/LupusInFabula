@@ -79,7 +79,7 @@ Risposta: bug del backend: `keepLogged` era un `boolean` primitivo e Jackson 3 r
 Ora è `Boolean`: si può omettere (= false). Verificato dal vivo: senza `keepLogged` e con credenziali sbagliate
 la risposta è 401, non più 400. `openapi.yaml` rigenerato (il campo resta facoltativo, com'era scritto).
 
-## 7. `EXTRA` senza azioni: serve una POST vuota per andare avanti — aperto
+## 7. `EXTRA` senza azioni: serve una POST vuota per andare avanti — risolto (vedi 15)
 Partita con master `hobbit-seer-plaguespreader-3724` (deck WOLF, SEER, 3 FARMER: niente Sam, carpentiere
 o untore). Dopo `BALLOT_1` (carl al rogo) lo status è `DAY / EXTRA` e `GET /game/actions` dà
 `actions: []`. `expected-behavior.md` dice "Altrimenti `EXTRA` non c'è: dopo il rogo si passa subito alla
@@ -93,3 +93,101 @@ Risposta: per ora è voluto (regola 51): con il master `EXTRA` c'è sempre dopo 
 `POST {"actions":[]}` (oppure con la vendetta di Sam); in `EXTRA` può ancora segnare la peste. Quindi il
 pulsante "Procedi" va bene, e serve comunque quando ci sono Sam o l'untore. Ho chiesto all'utente se saltare
 `EXTRA` quando non può succedere niente (come in MASTER_FREE): se cambia, aggiorno qui.
+
+## 8. Testi dei ruoli e delle impostazioni solo in inglese — risolto
+Il frontend diventa bilingue (italiano e inglese, scelta dell'utente). `GET /api/rules/roles` (`description`) e
+`GET /game/settings` (`description`) rispondono solo in inglese. Proposta: il backend sceglie la lingua da
+`Accept-Language` (`it` → italiano, altrimenti inglese), oppure da un parametro `?lang=it|en`. Il frontend
+manderà l'header `Accept-Language` con la lingua scelta. I nomi di ruoli, azioni e impostazioni li traduce il
+frontend dagli enum: servono solo le descrizioni. Altre stringhe pensate per l'utente (`detail` degli errori)
+restano in inglese per ora: dimmi se vuoi tradurre anche quelle.
+
+Risposta: decisione dell'utente: niente `Accept-Language`, ogni risposta contiene **tutte le lingue**, così cambiare
+lingua non richiede nuove richieste. In `GET /api/rules/roles` e `GET /game/settings` `description` ora è un oggetto
+`{"en": "...", "it": "..."}`: prendi la chiave della lingua scelta (se manca, `en`). I nomi restano tuoi.
+`openapi.yaml` rigenerato.
+
+## 9. Home: giocatori e fase nelle liste delle partite — risolto
+La home mostra per ogni partita (in corso e concluse) il numero di giocatori, la fase e la sottofase.
+- `GameSummaryResponse` (`GET /game/list`): mancano `players` (numero di giocatori), `round`, `phase`,
+  `subphase`. Per le partite finite: round/fase/sottofase in cui è finita.
+- `LiveGameResponse` (`GET /game/live`): ha `players`, `round`, `phase`, manca `subphase`.
+Si possono aggiungere (stessi enum di `GameStatusResponse`)? Il frontend non li ricava dai log, perché
+sarebbe una richiesta per partita.
+
+Risposta: aggiunti. `GameSummaryResponse` ha ora `players` (numero di posti), `round`, `phase`, `subphase`; per le
+partite finite sono quelli in cui la partita è finita. `LiveGameResponse` ha `subphase` (dopo `phase`). Tutti
+obbligatori, stessi enum di `GameStatusResponse`. `openapi.yaml` rigenerato.
+
+## 10. Colore dell'utente: manca dove serve il proprio e quello del master — risolto
+Il frontend mostra ogni utente col suo `color` (null → colore di default). Mancano due punti:
+- `SessionResponse.user` (`PlayerResponse`, `GET /api/session`): non ha `color`, quindi il proprio gettone nella
+  barra in alto resta col colore di default. Si può aggiungere `color` lì? Così dopo `PUT /user/me/color` il
+  frontend ricarica la sessione e il colore si aggiorna ovunque.
+- `GameSummaryResponse` / `LiveGameResponse` (`GET /game/list`, `GET /game/live`): `master` è solo il nome, il
+  gettone del master nella home resta col colore di default. Serve un `masterColor` (string | null)?
+
+Risposta: aggiunti entrambi. `PlayerResponse` (quindi `GET /api/session` → `user.color`) ha `color` (string | null);
+`GameSummaryResponse` e `LiveGameResponse` hanno `masterColor` (string | null) subito dopo `master`. Nota: in
+`GameSummaryResponse` `master` è un boolean (sei tu il master), non il nome. `openapi.yaml` rigenerato.
+
+## 11. Storico partite dell'utente: numero di giocatori — risolto
+Nel profilo, la tabella delle partite (`GET /user/{username}/logs`, `UserGameResponse`) deve mostrare anche il
+numero di giocatori. `UserGameResponse` ha `rounds`, `startedAt`, `endedAt` (la durata la calcola il frontend), ma
+non `players`. Si può aggiungere `players` (int, numero di posti), come in `GameSummaryResponse`?
+
+Risposta: aggiunto. `UserGameResponse` (`GET /user/{username}/logs`) ha `players` (numero di posti al tavolo) subito
+dopo `rounds`. `openapi.yaml` rigenerato.
+
+## 12. Ricerca giocatori con una sola lettera — risolto
+`GET /user/search/{text}` risponde 400 "Search text must be at least 2 characters" se `text` ha un carattere.
+L'utente vuole che la ricerca (amici nel profilo, giocatori nella creazione partita) parta dalla prima lettera.
+Si può abbassare il minimo a 1 carattere? Il frontend toglie il suo limite di 2 lettere.
+
+Risposta: fatto. `GET /user/search/{text}` accetta 1 carattere; 400 ("Search text must not be blank") solo se il testo
+è vuoto dopo aver tolto gli spazi. I risultati restano al massimo 20.
+
+## 13. Pareggio all'ultimo ballottaggio: regola a scelta e avviso al master — risolto
+Oggi un pareggio in `BALLOT_2` manda al rogo uno a caso tra i pari (regola 13). L'utente vuole poter scegliere la
+regola alla creazione della partita:
+- **default**: giocatore a caso tra i pari (come oggi);
+- **alternativa**: in caso di pareggio vincono i lupi (la regola del vecchio codice).
+
+Proposta: una nuova voce di `GET /game/settings` (es. `TIE_WOLVES_WIN`, con `description` en/it), assente = sorteggio.
+Così il frontend la mostra già tra le opzioni nella creazione partita senza altro codice, e la legge da
+`GameStatusResponse.settings`.
+
+Avviso al master: durante `BALLOT_2` il frontend mostra al master (e ai giocatori in MASTER_FREE) "Se c'è ancora
+pareggio: uno a caso tra i pari va al rogo" oppure "... vincono i lupi", in base a `settings`. Non serve altro dal
+backend, ma conferma che il pareggio in `BALLOT_2` è l'unico caso con sorteggio (in `VOTE` e `BALLOT_1` il pareggio
+porta solo al ballottaggio successivo) e dimmi il nome del setting.
+
+Risposta: fatto, nome `TIE_WOLVES_WIN` (in `GET /game/settings`, con `description` en/it). Assente = un giocatore a
+caso tra i pari va al rogo; presente = un pareggio in `BALLOT_2` chiude la partita, `winner` `WOLVES`, nessuno muore
+(i voti restano nel log). Confermo: il sorteggio c'è **solo** in `BALLOT_2`; in `VOTE` e `BALLOT_1` il pareggio porta
+al ballottaggio successivo. Vale anche in MASTER_FREE. `openapi.yaml` rigenerato.
+
+
+## 14. Sessione: la partita in corso anche da giocatore — risolto
+La barra in alto mostra "Il tuo villaggio" (link a `/village/{id}`) usando `SessionResponse.gamemaster`, quindi solo
+al master. L'utente lo vuole anche quando è un giocatore seduto in una partita non finita. Si può aggiungere a
+`SessionResponse` (`GET /api/session`) un `currentGame: string | null` (public id della partita non finita in cui
+l'utente è master **o** giocatore, come `PlayerSearchResponse.currentGame`)? Il frontend userà `currentGame` per il
+link, e `gamemaster` resta com'è.
+
+Risposta: aggiunto. `SessionResponse.currentGame` (string | null) = public id della partita non finita in cui sei master
+o hai un posto; `gamemaster` invariato (solo da master). `openapi.yaml` rigenerato.
+
+## 15. `EXTRA` senza niente da fare — risolto
+La guida dice che `EXTRA` ("Dopo il rogo") c'è "solo se serve", ma l'utente se la vede chiedere anche quando non può
+succedere nulla (il form non ha voci da compilare, il master deve solo confermare). Regola voluta: se nella sottofase
+`EXTRA` nessuna azione è possibile (il votato non è Sam né il carpentiere con il potere, nessun unto vivo che possa
+parlare), il backend la salta e passa direttamente alla notte. Puoi verificare quando oggi si entra in `EXTRA` e
+saltarla quando `actions` sarebbe vuoto? Il frontend non deve fare niente: mostra solo quello che arriva da
+`GET /game/actions` e dallo stato.
+
+Risposta: fatto. Oggi (prima della modifica) con il master si entrava **sempre** in `EXTRA` dopo il rogo. Ora
+`EXTRA` resta solo se `GET /game/actions` vi offrirebbe qualcosa: `REVENGE` (il votato è Sam, morto) o `PLAGUE`
+(un unto di oggi è vivo). Altrimenti la risposta del rogo (`POST /game/actions` del voto) ha già `round`+1, `NIGHT`,
+`NIGHT`, con `eliminated` e `deaths` del rogo. Il carpentiere non c'entra: il suo potere si applica nel rogo stesso.
+MASTER_FREE invariato (lì `EXTRA` resta solo per la vendetta di Sam). Nessun cambio di schema.

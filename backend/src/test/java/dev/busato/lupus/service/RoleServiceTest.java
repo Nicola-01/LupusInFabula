@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.busato.lupus.dto.RoleResponse;
+import dev.busato.lupus.mappers.Descriptions;
 import dev.busato.lupus.mappers.RoleMapper;
 import dev.busato.lupus.model.Role;
 import dev.busato.lupus.model.RoleType;
@@ -14,11 +15,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.support.StaticMessageSource;
 
 @ExtendWith(MockitoExtension.class)
 class RoleServiceTest {
 
-  @Spy private RoleMapper roleMapper; // real mapper, nothing to fake
+  @Spy private RoleMapper roleMapper = new RoleMapper(new Descriptions(new StaticMessageSource())); // real mapper, no messages: English
   @InjectMocks private RoleService roleService;
 
   @Test

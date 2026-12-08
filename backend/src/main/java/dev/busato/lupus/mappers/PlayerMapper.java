@@ -9,15 +9,15 @@ import org.springframework.stereotype.Component;
 public class PlayerMapper {
 
   public PlayerResponse mapToResponse(Player player) {
-    return new PlayerResponse(player.getUsername(), player.getEmail());
+    return new PlayerResponse(player.getUsername(), player.getColor(), player.getEmail());
   }
 
   public ProfileResponse mapToOwnProfile(Player player) {
-    return new ProfileResponse(player.getUsername(), player.getEmail(), player.getRegisteredOn());
+    return new ProfileResponse(player.getUsername(), player.getColor(), player.getEmail(), player.getRegisteredOn());
   }
 
   /** Profile of another player: no email. */
   public ProfileResponse mapToPublicProfile(Player player) {
-    return new ProfileResponse(player.getUsername(), null, player.getRegisteredOn());
+    return new ProfileResponse(player.getUsername(), player.getColor(), null, player.getRegisteredOn());
   }
 }

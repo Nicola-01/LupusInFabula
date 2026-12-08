@@ -49,7 +49,7 @@ codice: non le possiamo cambiare. Le trasformiamo in `ProblemDetail` nel `Global
 - `AlreadyFriendException` — 409, l'amico è già nella lista.
 - `NotFriendException` — 404, rimozione di qualcuno che non è nella lista.
 - `InvalidFriendException` — 400, aggiungere se stessi.
-- `SearchTooShortException` — 400, ricerca con meno di 2 caratteri.
+- `SearchTooShortException` — 400, ricerca vuota.
 - `InGameException` — 409, il master o un giocatore è già in una partita non finita.
 - `InvalidGameException` — 400, una regola della partita non è rispettata; il `detail` dice quale.
 - `InvalidPlayersException` — 400, uno o più giocatori non possono giocare. Ha un enum annidato

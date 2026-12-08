@@ -22,8 +22,9 @@ backend risponde 400 con la spiegazione.
 - **Sessione con cookie.** `POST /login` `{"user": "<username o email>", "password": "...", "keepLogged": true}`
   → 204 e cookie `JSESSIONID` (più `remember-me` se `keepLogged`). `POST /signup`
   `{"username","email","password"}` → 201, già loggato. `POST /logout` → 204.
-- **Chi sono:** `GET /api/session` → 200 `{user: {username, email}, gamemaster}` (`gamemaster` = `publicId`
-  della partita in corso di cui sei master, o null), oppure 401 se non sei loggato. È il modo per sapere
+- **Chi sono:** `GET /api/session` → 200 `{user: {username, email}, gamemaster, currentGame}` (`gamemaster` = `publicId`
+  della partita in corso di cui sei master, o null; `currentGame` = `publicId` della partita in corso in cui sei master
+  **o** giocatore, o null; usa `currentGame` per il pulsante "torna alla partita"), oppure 401 se non sei loggato. È il modo per sapere
   all'avvio se l'utente è loggato.
 - **CSRF (obbligatorio per POST/PUT/DELETE).** Il backend mette un cookie `XSRF-TOKEN` leggibile da JS; ogni
   richiesta che modifica qualcosa deve rimandarne il valore nell'header `X-XSRF-TOKEN`. Senza: 403
@@ -50,17 +51,30 @@ Ogni errore è un **ProblemDetail** (RFC 9457): `{"status": 400, "title": "Bad R
 | Pagina | API |
 |---|---|
 | Login / registrazione | `POST /login`, `POST /signup`, `POST /logout`, `GET /api/session` |
-| Home | `GET /game/live` (partite in corso, pubblico), `GET /game/list` (le mie, da master o giocatore, dalla più recente, max 50; `[]` se nessuna) |
+| Home | `GET /game/live` (partite in corso, pubblico), `GET /game/list` (le mie, da master o giocatore, dalla più recente, max 50; `[]` se nessuna; ogni riga ha `players`, `round`, `phase`, `subphase`, oltre a `publicId`, `startedAt`, `endedAt`, `winner`, `master`, `masterColor`) |
 | Regole | `GET /api/rules/roles` (ruoli per fazione, con descrizione) |
-| Profilo mio | `GET/PUT/DELETE /user/me`, amici `GET/POST/DELETE /user/me/friend`, mazzi `GET/POST /user/me/deck`, `PUT/DELETE /user/me/deck/{id}` |
+| Profilo mio | `GET/PUT/DELETE /user/me`, colore `PUT /user/me/color`, amici `GET/POST/DELETE /user/me/friend`, mazzi `GET/POST /user/me/deck`, `PUT/DELETE /user/me/deck/{id}` |
 | Profilo di un altro | `GET /user/{username}`, `GET /user/{username}/logs`, `GET /user/{username}/statistic`, `GET /user/{username}/deck` |
 | Ricerca utenti | `GET /user/search/{text}` |
 | Nuova partita | `GET /api/rules/roles`, `GET /game/settings`, amici e mazzi, `POST /game/create` |
 | Partita | `GET /api/village/{id}`, `GET /game/status/{id}`, `/game/players/{id}`, `/game/configuration/{id}`, `/game/logs/{id}`, `/game/insights/{id}`, `GET/POST /game/actions/{id}`, `POST /game/status/{id}`, WebSocket `/gameWS/{id}` |
 
+**Lingua delle descrizioni:** `description` di `GET /api/rules/roles` (ogni ruolo) e `GET /game/settings` è un
+oggetto con tutte le lingue, es. `{"en": "He is a farmer...", "it": "È un contadino..."}`. Il frontend sceglie la
+chiave della lingua dell'utente (fallback `en`) e cambia lingua senza nuove richieste. I nomi dei ruoli (`name`)
+restano codici (`WOLF`): li traduce il frontend.
+
 **Pubbliche (anche senza login):** `status`, `players`, `configuration`, `logs`, `live`, `/user/{username}/logs`
 e `/statistic`. Un visitatore può guardare una partita, ma vede solo ciò che è pubblico. Il resto chiede il
 login (401).
+
+**Colore del giocatore:** `PUT /user/me/color` con `{"color": "#e11d48"}` (formato `#` + 6 esadecimali, anche
+maiuscole: il server salva in minuscolo) imposta il colore che gli altri vedono; `{"color": null}` torna al default.
+Risposta `204` senza corpo; `400` se il formato non è valido; `401` senza login. Il campo `color` (stringa o `null`)
+compare in `GET /user/me`, `GET /user/{username}`, `GET /game/players/{publicId}`, `GET /user/me/friend`
+(e nella risposta di `POST /user/me/friend`) e `GET /user/search/{text}`: mostra ogni utente con il suo colore, e
+usa un colore di default quando è `null`. Dentro `GET /api/session` il colore è `user.color`; in `GET /game/list`
+(`masterColor`) e `GET /game/live` (`masterColor`) è il colore del master della partita.
 
 ## 5. Creare una partita
 
@@ -75,8 +89,9 @@ login (401).
   `MASTER_FREE` non deve essere tra i giocatori; con `MASTER_FREE` gioca anche lui e deve esserci.
 - `roles`: quante carte per ruolo; devono essere tante quanti i giocatori (con `LARGER_ROLE_NUMBER` di più:
   le carte in eccesso vengono scartate a caso). Il backend controlla equilibrio e massimi per ruolo
-  (400 con spiegazione).
-- `settings`: da `GET /game/settings` (nome + descrizione), `timerMinutes` 1–30 o null (niente timer).
+  (400 con spiegazione). Ogni ruolo dell'API ha `maxNumber` e `minNumber`: un ruolo nel mazzo ha 0 carte oppure
+  tra `minNumber` e `maxNumber` (400 altrimenti). Per ora solo il massone ha `minNumber` 2 (0 o 2 carte).
+- `settings`: da `GET /game/settings` (nome + `description` con le lingue, vedi sezione 4), `timerMinutes` 1–30 o null (niente timer).
 - Un utente può avere **una sola partita aperta**, da master o da giocatore: altrimenti 409 "You are already in a game".
 
 ## 6. Come gira una partita
@@ -88,7 +103,10 @@ Ciclo di un round, `subphase`:
 1. `NIGHT`: i ruoli con un potere agiscono (lupi, veggente, cavaliere, ...).
 2. `VOTE`: votano tutti (anche i morti). Se c'è un pareggio → `BALLOT_1` (votano i vivi, tra i candidati) →
    eventuale `BALLOT_2` (in caso di nuovo pareggio, sorteggio).
-3. `EXTRA` (solo se serve): dopo il rogo, i poteri del votato (vendetta di Sam, carpentiere) e la peste.
+3. `EXTRA` (solo se serve): dopo il rogo, la vendetta di Sam (votato morto) e la peste di un unto vivo. `EXTRA`
+   compare solo se `GET /game/actions` offre qualcosa (`REVENGE` o `PLAGUE`). Altrimenti la risposta del rogo è
+   già la notte successiva (`round + 1`, `NIGHT`): non c'è nulla da chiudere. Se `EXTRA` è aperta, il master la
+   chiude con `{"actions": []}` (nessuna vendetta).
 4. Poi round successivo, di nuovo `NIGHT`. La partita finisce quando c'è un vincitore (`winner`,
   `endedAt`).
 
@@ -103,7 +121,8 @@ Ciclo di un round, `subphase`:
 Il frontend costruisce il form da qui, senza conoscere i ruoli.
 
 **`POST /game/actions/{id}`** manda la sottofase:
-- `NIGHT` / `EXTRA`: `{"actions": [{"actor": "anna", "type": "MAUL", "target": "bob"}, ...]}`
+- `NIGHT` / `EXTRA`: `{"actions": [{"actor": "anna", "type": "MAUL", "target": "bob"}, ...]}`. In `EXTRA` la
+  richiesta vuota `{"actions": []}` chiude il giorno (come sopra, solo se `EXTRA` è aperta).
 - `VOTE` / `BALLOT_*`: `{"votes": [{"voter": "anna", "target": "bob"}, ...]}`
 - **peste di giorno** (`VOTE`, `BALLOT_*`, `EXTRA`): una voce `PLAGUE` compare quando c'è un unto; si manda in
   una POST **a parte** con solo `actions` (votes e actions insieme = 400). Con il master: actor = l'untore,
@@ -187,7 +206,7 @@ partita passo per passo: le righe sono in ordine (round, poi ordine di gioco), r
 
 ## 12. Storico e statistiche
 
-- `GET /user/{username}/logs`: le partite **finite** giocate, `{publicId, startedAt, endedAt, rounds, role,
-  faction, winner, won}`.
+- `GET /user/{username}/logs`: le partite **finite** giocate, `{publicId, startedAt, endedAt, rounds, players,
+  role, faction, winner, won}` (`players` = posti al tavolo).
 - `GET /user/{username}/statistic`: `{mastered, roles: [{role, faction, played, wins}]}` (`mastered` = partite
   fatte da master).

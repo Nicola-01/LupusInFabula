@@ -6,6 +6,7 @@ import dev.busato.lupus.dto.PlayResponse;
 import dev.busato.lupus.dto.InsightResponse;
 import dev.busato.lupus.dto.VoteRequest;
 import dev.busato.lupus.engine.Action;
+import dev.busato.lupus.engine.ActionOptions;
 import dev.busato.lupus.engine.DayResolver;
 import dev.busato.lupus.engine.Insight;
 import dev.busato.lupus.engine.NightResolver;
@@ -22,6 +23,7 @@ import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
 import dev.busato.lupus.model.GamePhase;
 import dev.busato.lupus.model.GamePlayer;
+import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.GameSubPhase;
 import dev.busato.lupus.model.WinFaction;
 import dev.busato.lupus.repository.GameActionRepository;
@@ -218,6 +220,10 @@ class GameSteps {
     for (Vote v : votes) {
       save(b, GamePhase.DAY, step, ActionType.VOTE, v.voter(), v.target(), false);
     }
+    if (step == GameSubPhase.BALLOT_2 && game.getSettings().contains(GameSetting.TIE_WOLVES_WIN) && DayResolver.tied(outcome.counts())) {
+      finish(game, WinFaction.WOLVES); // setting TIE_WOLVES_WIN: the last tie ends the game
+      return respond(b, List.of(), null, List.of(), List.of(), List.of());
+    }
     if (outcome.eliminated() != null) {
       return stake(b, outcome.eliminated(), List.of());
     }
@@ -237,6 +243,11 @@ class GameSteps {
     kill(b, outcome.deaths(), GamePhase.DAY, GameSubPhase.EXTRA);
     Integer executed = outcome.executed() ? eliminated : null;
     VictoryChecker.check(b.table(), executed).ifPresent(w -> finish(game, w));
+    // nothing can happen after the stake: straight to the night (frontend-issues 15)
+    if (game.getEndedAt() == null
+        && ActionOptions.of(reload(b).table(), GameSubPhase.EXTRA, eliminated, List.of()).isEmpty()) {
+      endDay(game);
+    }
     List<Integer> deaths = new ArrayList<>(earlier);
     deaths.addAll(outcome.deaths());
     return respond(b, names(b, deaths), eliminated, List.of(), List.of(), List.of());

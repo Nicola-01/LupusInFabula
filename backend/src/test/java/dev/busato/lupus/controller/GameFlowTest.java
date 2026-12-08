@@ -76,7 +76,7 @@ class GameFlowTest {
     mockMvc
         .perform(get("/game/settings").session(session))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$", hasSize(5)));
+        .andExpect(jsonPath("$", hasSize(6)));
   }
 
   @Test
@@ -113,6 +113,25 @@ class GameFlowTest {
         .perform(get("/api/village/" + publicId).session(firstPlayer))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.isMaster").value(false));
+  }
+
+  @Test
+  void session_currentGameIsTheOpenGameOfMasterAndPlayers_nullForOthers() throws Exception {
+    String publicId = startGame();
+    MockHttpSession stranger = signup("stranger-user", "stranger@test.it");
+
+    mockMvc
+        .perform(get("/api/session").session(master))
+        .andExpect(jsonPath("$.gamemaster").value(publicId))
+        .andExpect(jsonPath("$.currentGame").value(publicId));
+    mockMvc
+        .perform(get("/api/session").session(firstPlayer))
+        .andExpect(jsonPath("$.gamemaster").value(nullValue()))
+        .andExpect(jsonPath("$.currentGame").value(publicId));
+    mockMvc
+        .perform(get("/api/session").session(stranger))
+        .andExpect(jsonPath("$.gamemaster").value(nullValue()))
+        .andExpect(jsonPath("$.currentGame").value(nullValue()));
   }
 
   @Test

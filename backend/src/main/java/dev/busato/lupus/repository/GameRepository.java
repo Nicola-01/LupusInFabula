@@ -24,6 +24,14 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
              OR EXISTS (SELECT gp FROM GamePlayer gp WHERE gp.game = g AND gp.player.id = :playerId))""")
   boolean existsOpenGameOf(UUID playerId);
 
+  /** Public ids of the unfinished games where the player is master or has a seat (at most one by the creation rules). */
+  @Query("""
+      SELECT g.publicId FROM Game g
+      WHERE g.endedAt IS NULL
+        AND (g.master.id = :playerId
+             OR EXISTS (SELECT gp FROM GamePlayer gp WHERE gp.game = g AND gp.player.id = :playerId))""")
+  List<String> findOpenGameIdsOf(UUID playerId);
+
   /** The most recent game of the player, as master or player. */
   @Query("""
       SELECT g FROM Game g

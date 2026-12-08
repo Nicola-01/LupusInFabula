@@ -1,6 +1,7 @@
 package dev.busato.lupus.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,7 @@ import dev.busato.lupus.exceptions.InGameException;
 import dev.busato.lupus.exceptions.InvalidGameException;
 import dev.busato.lupus.exceptions.InvalidPlayersException;
 import dev.busato.lupus.exceptions.InvalidPlayersException.PlayerProblem;
+import dev.busato.lupus.mappers.Descriptions;
 import dev.busato.lupus.mappers.GameMapper;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
@@ -41,6 +43,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.support.StaticMessageSource;
 
 @ExtendWith(MockitoExtension.class)
 class GameServiceTest {
@@ -48,7 +51,7 @@ class GameServiceTest {
   @Mock private GameRepository gameRepository;
   @Mock private GamePlayerRepository gamePlayerRepository;
   @Mock private PlayerRepository playerRepository;
-  @Spy private GameMapper gameMapper;
+  @Spy private GameMapper gameMapper = new GameMapper(new Descriptions(new StaticMessageSource()));
   @InjectMocks private GameService gameService;
 
   @Captor private ArgumentCaptor<Game> gameCaptor;
@@ -196,6 +199,25 @@ class GameServiceTest {
   }
 
   @Test
+  void masonWhenPresent_needsAtLeastTwo() {
+    InvalidGameException ex =
+        assertThrows(InvalidGameException.class, () -> GameService.cards(Map.of(Role.MASON, 1)));
+    assertTrue(ex.getBody().getDetail().contains("At least 2 MASON"));
+  }
+
+  @Test
+  void twoMasons_areAccepted() {
+    assertEquals(2, GameService.cards(Map.of(Role.MASON, 2)).size());
+  }
+
+  @Test
+  void belowMinimum_loneMasonOnly() {
+    assertTrue(GameService.belowMinimum(List.of(Role.MASON, Role.FARMER)));
+    assertFalse(GameService.belowMinimum(List.of(Role.MASON, Role.MASON, Role.FARMER)));
+    assertFalse(GameService.belowMinimum(List.of(Role.FARMER)));
+  }
+
+  @Test
   void unbalancedDeck_isInvalid() {
     CreateGameRequest body = request(null, Map.of(Role.FARMER, 5), "p-one", "p-two", "p-three", "p-four", "p-five");
 
@@ -227,7 +249,7 @@ class GameServiceTest {
 
   @Test
   void largerNumber_dealsFiveBalancedCardsOutOfEight() {
-    Map<Role, Integer> eightDeck = Map.of(Role.WOLF, 2, Role.FARMER, 3, Role.MASON, 1, Role.SEER, 1, Role.HAMSTER, 1);
+    Map<Role, Integer> eightDeck = Map.of(Role.WOLF, 2, Role.FARMER, 2, Role.MASON, 2, Role.SEER, 1, Role.HAMSTER, 1);
     CreateGameRequest body =
         request(Set.of(GameSetting.LARGER_ROLE_NUMBER), eightDeck, "p-one", "p-two", "p-three", "p-four", "p-five");
 

@@ -18,7 +18,9 @@ public enum GameSetting {
   DORKY_SEEN_AS_WOLF(
       "Dorky seen as wolf: the seer sees the dorky as a wolf even before he joins the pack"),
   WOLVES_KNOW_DORKY(
-      "Wolves know the dorky: the pack knows who the dorky is from the start; the dorky does not know the wolves until he joins");
+      "Wolves know the dorky: the pack knows who the dorky is from the start; the dorky does not know the wolves until he joins"),
+  TIE_WOLVES_WIN(
+      "Tie at the last ballot: if the second ballot ends in a tie the wolves win, instead of a random tied player going to the stake");
 
   private final String description;
 }

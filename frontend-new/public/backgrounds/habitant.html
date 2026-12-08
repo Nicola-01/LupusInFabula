@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>background</title>
+    <style>
+        /* Same palette family as village.html. Day is the default when the host sets no data-bs-theme. */
+        :root, [data-bs-theme="light"] {
+            --sky-top: #cddcd8;
+            --sky-bottom: #f3e4c3;
+            --sun: #f6cf6a;
+            --sun-halo: rgba(246, 207, 106, .35);
+            --sun-op: 1;
+            --moon-op: 0;
+            --star-op: 0;
+            --hill-far: #b3bf8e;
+            --hill-mid: #9db27c;
+            --ground: #8fa86f;
+            --tree: #3f7a4d;
+            --tree-dark: #2f5d3a;
+            --trunk: #6b4527;
+            --wood: #7a5232;
+            --wood-dark: #5a3d26;
+            --page: #f4ead2;
+            --page-shade: #e2d4b2;
+            --ink: #9a8a6c;
+            --leather: #8a3b2a;
+            --leather-dark: #63291d;
+            --book2: #3d5f74;
+            --book2-dark: #2c4555;
+            --book3: #8a6a32;
+            --book3-dark: #664d22;
+            --iron: #4a443b;
+            --plaster: #f4e9d1;
+            --timber: #5a3d26;
+            --thatch: #cfa64c;
+            --thatch-line: #a9822f;
+            --stone: #b9aa8f;
+            --stone-dark: #8d7d63;
+            --metal: #5f5a52;
+            --window: #7b8d8f;
+            --window-frame: #5a3d26;
+            --win-glow-op: 0;
+            --win-anim: none;
+            --candle-glow-op: .35;
+            --shadow: rgba(0, 0, 0, .25);
+        }
+        [data-bs-theme="dark"] {
+            --sky-top: #0c1119;
+            --sky-bottom: #2a2119;
+            --sun-op: 0;
+            --moon-op: 1;
+            --star-op: 1;
+            --hill-far: #1c241f;
+            --hill-mid: #1a221c;
+            --ground: #1f281e;
+            --tree: #1a2a1f;
+            --tree-dark: #132018;
+            --trunk: #2b1d12;
+            --wood: #46301d;
+            --wood-dark: #2b1d12;
+            --page: #b9ab88;
+            --page-shade: #988b6c;
+            --ink: #5e5240;
+            --leather: #4f2219;
+            --leather-dark: #331510;
+            --book2: #233640;
+            --book2-dark: #18262d;
+            --book3: #4d3c1c;
+            --book3-dark: #362a13;
+            --iron: #35302a;
+            --plaster: #5c5040;
+            --timber: #2b1d12;
+            --thatch: #5a4626;
+            --thatch-line: #443419;
+            --stone: #4a443b;
+            --stone-dark: #35302a;
+            --metal: #8a8274;
+            --window: #ffcf6b;
+            --window-frame: #2b1d12;
+            --win-glow-op: 1;
+            --win-anim: winflicker;
+            --candle-glow-op: 1;
+            --shadow: rgba(0, 0, 0, .35);
+        }
+
+        html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; }
+        body { background: linear-gradient(var(--sky-top), var(--sky-bottom) 75%); }
+
+        /* The page text is a centred column: the scene lives at the bottom and at the two edges. */
+        svg { position: absolute; overflow: visible; }
+        .sky { inset: 0; width: 100%; height: 100%; }
+        .land { left: 0; bottom: 0; width: 100%; height: 30vh; }
+        /* Side groups share the land's vertical scale: 1 viewBox unit = .1vh. */
+        .side { bottom: 0; height: 70vh; width: 40vh; }
+        .left { left: 0; }
+        .right { right: 0; }
+
+        .sun { fill: var(--sun); opacity: var(--sun-op); }
+        .sun-halo { fill: var(--sun-halo); opacity: var(--sun-op); }
+        .moon { opacity: var(--moon-op); }
+        .stars { opacity: var(--star-op); fill: #f3e6c8; }
+        .hill-far { fill: var(--hill-far); }
+        .hill-mid { fill: var(--hill-mid); }
+        .ground { fill: var(--ground); }
+        .tree { fill: var(--tree); }
+        .tree-dark { fill: var(--tree-dark); }
+        .trunk { fill: var(--trunk); }
+        .bush { fill: var(--tree-dark); }
+        .tuft { fill: var(--tree); }
+        .wood { fill: var(--wood); }
+        .wood-dark { fill: var(--wood-dark); }
+        .page { fill: var(--page); }
+        .page-shade { fill: var(--page-shade); }
+        .ink { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+        .shadow { fill: var(--shadow); }
+        .iron { fill: var(--iron); }
+        .plaster { fill: var(--plaster); }
+        .timber { fill: none; stroke: var(--timber); stroke-width: 4; stroke-linecap: square; }
+        .thatch { fill: var(--thatch); }
+        .thatch-line { fill: none; stroke: var(--thatch-line); stroke-width: 2; stroke-linecap: round; }
+        .stone { fill: var(--stone); }
+        .stone-dark { fill: var(--stone-dark); }
+        .door { fill: var(--wood); stroke: var(--wood-dark); stroke-width: 2; }
+        .plank { stroke: var(--wood-dark); stroke-width: 1; }
+        .metal-fill { fill: var(--metal); }
+        .win { fill: var(--window); stroke: var(--window-frame); stroke-width: 2.5; animation: var(--win-anim) 4s ease-in-out infinite alternate; }
+        .win-bar { stroke: var(--window-frame); stroke-width: 2; }
+        .win-glow { opacity: var(--win-glow-op); }
+        .w2 { animation-delay: -1.3s; animation-duration: 5s; }
+        @keyframes winflicker { 0%, 100% { opacity: 1; } 40% { opacity: .82; } 70% { opacity: .95; } }
+        .pin { fill: #a3322a; }
+
+        .twinkle { animation: twinkle 4s ease-in-out infinite alternate; }
+        .twinkle:nth-child(3n) { animation-delay: -1.5s; }
+        .twinkle:nth-child(3n+1) { animation-delay: -3s; }
+        @keyframes twinkle { from { opacity: 1; } to { opacity: .35; } }
+
+        .candle-glow { opacity: var(--candle-glow-op); animation: glow 2.6s ease-in-out infinite alternate; }
+        @keyframes glow { from { opacity: calc(var(--candle-glow-op) * .75); } to { opacity: var(--candle-glow-op); } }
+        .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flame 1.8s ease-in-out infinite alternate; }
+        @keyframes flame { from { transform: scale(1, 1) skewX(-4deg); } to { transform: scale(.9, 1.1) skewX(4deg); } }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; }
+        }
+    </style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true">
+    <defs>
+        <!-- pine tree, 40 x 90, same as village.html -->
+        <symbol id="pine" viewBox="0 0 40 90" overflow="visible">
+            <rect class="trunk" x="17" y="72" width="6" height="18"/>
+            <polygon class="tree" points="20,0 38,46 2,46"/>
+            <polygon class="tree" points="20,22 40,76 0,76"/>
+            <polygon class="tree-dark" points="20,22 40,76 20,76"/>
+            <polygon class="tree-dark" points="20,0 38,46 20,46"/>
+        </symbol>
+        <path id="bush" d="M-26 0 C-30 -8 -24 -16 -16 -15 C-14 -24 -2 -26 3 -19 C9 -27 22 -22 20 -13 C28 -12 31 -3 26 0 Z"/>
+        <path id="tuft" d="M-8 0 L-6 -9 L-4 0 L-2 -13 L0 0 L3 -10 L4 0 L7 -7 L8 0 Z"/>
+        <radialGradient id="moonHalo">
+            <stop offset=".35" stop-color="#efe2c4" stop-opacity=".25"/>
+            <stop offset="1" stop-color="#efe2c4" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="candleGlow">
+            <stop offset="0" stop-color="#ffcf6b" stop-opacity=".55"/>
+            <stop offset="1" stop-color="#ffcf6b" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="winGlow">
+            <stop offset="0" stop-color="#ffcf6b" stop-opacity=".45"/>
+            <stop offset="1" stop-color="#ffcf6b" stop-opacity="0"/>
+        </radialGradient>
+    </defs>
+</svg>
+
+<!-- stars only near the edges, the centre stays calm under the text -->
+<svg class="sky" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <g class="stars">
+        <circle class="twinkle" cx="40" cy="60" r="1.6"/>
+        <circle class="twinkle" cx="130" cy="150" r="1.2"/>
+        <circle class="twinkle" cx="220" cy="40" r="1.4"/>
+        <circle class="twinkle" cx="80" cy="260" r="1.1"/>
+        <circle class="twinkle" cx="260" cy="220" r="1.5"/>
+        <circle class="twinkle" cx="170" cy="330" r="1.2"/>
+        <circle class="twinkle" cx="310" cy="110" r="1.1"/>
+        <circle class="twinkle" cx="30" cy="400" r="1.3"/>
+        <circle class="twinkle" cx="1300" cy="70" r="1.3"/>
+        <circle class="twinkle" cx="1380" cy="190" r="1.6"/>
+        <circle class="twinkle" cx="1470" cy="50" r="1.2"/>
+        <circle class="twinkle" cx="1560" cy="140" r="1.4"/>
+        <circle class="twinkle" cx="1520" cy="300" r="1.1"/>
+        <circle class="twinkle" cx="1330" cy="330" r="1.2"/>
+        <circle class="twinkle" cx="1440" cy="410" r="1.5"/>
+        <circle class="twinkle" cx="1580" cy="430" r="1.1"/>
+    </g>
+</svg>
+
+<!-- land along the whole bottom -->
+<svg class="land" viewBox="0 0 1600 300" preserveAspectRatio="none" aria-hidden="true">
+    <path class="hill-far" d="M0 130 Q300 90 620 125 Q900 150 1180 115 Q1420 90 1600 120 V300 H0 Z"/>
+    <path class="hill-mid" d="M0 165 Q400 140 800 160 Q1200 175 1600 150 V300 H0 Z"/>
+    <path class="ground" d="M0 200 Q800 185 1600 200 V300 H0 Z"/>
+</svg>
+
+<!-- left edge: moon or sun, pines and the villager's cottage -->
+<svg class="side left" viewBox="0 0 400 700" preserveAspectRatio="xMinYMax meet" aria-hidden="true">
+    <circle class="sun-halo" cx="150" cy="120" r="56"/>
+    <circle class="sun" cx="150" cy="120" r="34"/>
+    <g class="moon">
+        <circle cx="150" cy="120" r="90" fill="url(#moonHalo)"/>
+        <circle cx="150" cy="120" r="32" fill="#efe2c4"/>
+        <circle cx="138" cy="111" r="6" fill="#d9caa6"/>
+        <circle cx="161" cy="131" r="7" fill="#d9caa6"/>
+        <circle cx="162" cy="106" r="3.5" fill="#d9caa6"/>
+    </g>
+
+    <use href="#pine" x="-40" y="320" width="120" height="280"/>
+    <use href="#pine" x="250" y="380" width="96" height="220"/>
+    <use href="#pine" x="320" y="440" width="70" height="165"/>
+
+    <!-- cottage: same drawing as the left cottage in village.html, scaled up -->
+    <g transform="translate(20 262) scale(1.6)">
+        <rect class="shadow" x="30" y="248" width="128" height="6" rx="3"/>
+        <rect class="plaster" x="38" y="180" width="112" height="70"/>
+        <path class="timber" d="M38 180 h112 v70 h-112 z M38 206 h112 M88 180 v70 M38 206 l24 -26 M150 206 l-24 -26"/>
+        <rect class="stone-dark" x="122" y="124" width="14" height="40"/>
+        <rect class="stone" x="119" y="120" width="20" height="7"/>
+        <path class="thatch" d="M24 188 Q26 180 36 172 L94 118 L152 172 Q162 180 164 188 Q94 196 24 188 Z"/>
+        <path class="thatch-line" d="M50 170 l10 14 M70 152 l8 20 M94 134 v26 M118 152 l-8 20 M138 170 l-10 14 M36 184 Q94 191 152 184"/>
+        <path class="door" d="M54 250 V227 A9 9 0 0 1 72 227 V250 Z"/>
+        <path class="plank" d="M60 219 V250 M66 219 V250"/>
+        <circle class="metal-fill" cx="68.5" cy="237" r="1.4"/>
+        <circle class="win-glow" cx="117" cy="227" r="30" fill="url(#winGlow)"/>
+        <rect class="win" x="98" y="216" width="18" height="18" rx="1"/>
+        <rect class="win w2" x="122" y="216" width="18" height="18" rx="1"/>
+        <path class="win-bar" d="M107 216 v18 M98 225 h18 M131 216 v18 M122 225 h18"/>
+    </g>
+
+    <g class="bush">
+        <use href="#bush" transform="translate(20 664) scale(2)"/>
+        <use href="#bush" transform="translate(330 660) scale(1.5)"/>
+    </g>
+    <g class="tuft">
+        <use href="#tuft" transform="translate(110 680) scale(1.5)"/>
+        <use href="#tuft" transform="translate(280 678) scale(1.3)"/>
+        <use href="#tuft" transform="translate(380 674) scale(1.5)"/>
+    </g>
+</svg>
+
+<!-- right edge: pines, the village notice board with pinned sheets, a lantern post -->
+<svg class="side right" viewBox="0 0 400 700" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+    <use href="#pine" x="300" y="300" width="130" height="300"/>
+    <use href="#pine" x="40" y="390" width="90" height="210"/>
+    <use href="#pine" x="370" y="440" width="70" height="170"/>
+    <g class="bush">
+        <use href="#bush" transform="translate(340 646) scale(2.2)"/>
+        <use href="#bush" transform="translate(50 650) scale(1.3)"/>
+    </g>
+
+    <!-- lantern light behind the board -->
+    <circle class="candle-glow" cx="330" cy="500" r="110" fill="url(#candleGlow)"/>
+
+    <!-- notice board: two posts, a small roof, the board (lit left half, shaded right half) -->
+    <ellipse class="shadow" cx="190" cy="672" rx="90" ry="6"/>
+    <rect class="wood" x="122" y="470" width="12" height="202"/>
+    <rect class="wood-dark" x="128" y="470" width="6" height="202"/>
+    <rect class="wood" x="246" y="470" width="12" height="202"/>
+    <rect class="wood-dark" x="252" y="470" width="6" height="202"/>
+    <rect class="wood" x="104" y="470" width="172" height="124" rx="2"/>
+    <rect class="wood-dark" x="190" y="470" width="86" height="124" rx="2"/>
+    <polygon class="wood-dark" points="94,474 190,440 286,474"/>
+    <!-- pinned sheets -->
+    <g transform="rotate(-4 145 520)">
+        <rect class="page" x="120" y="486" width="50" height="62"/>
+        <path class="ink" d="M127 498 h36 M127 506 h30 M127 514 h36 M127 522 h26 M127 530 h32"/>
+        <circle class="pin" cx="145" cy="490" r="2.5"/>
+    </g>
+    <g transform="rotate(3 208 512)">
+        <rect class="page-shade" x="186" y="484" width="44" height="54"/>
+        <path class="ink" d="M192 496 h32 M192 504 h26 M192 512 h32 M192 520 h20"/>
+        <circle class="pin" cx="208" cy="488" r="2.5"/>
+    </g>
+    <g transform="rotate(-2 255 520)">
+        <rect class="page" x="236" y="494" width="34" height="44"/>
+        <path class="ink" d="M241 504 h24 M241 512 h20 M241 520 h24"/>
+        <circle class="pin" cx="253" cy="498" r="2.5"/>
+    </g>
+    <g transform="rotate(2 200 566)">
+        <rect class="page-shade" x="150" y="552" width="70" height="30"/>
+        <path class="ink" d="M157 562 h56 M157 570 h44"/>
+        <circle class="pin" cx="185" cy="556" r="2.5"/>
+    </g>
+
+    <!-- lantern post -->
+    <ellipse class="shadow" cx="340" cy="672" rx="18" ry="4"/>
+    <ellipse class="iron" cx="340" cy="669" rx="12" ry="4"/>
+    <rect class="iron" x="337" y="470" width="6" height="200"/>
+    <rect class="iron" x="316" y="470" width="27" height="4"/>
+    <rect class="iron" x="321" y="474" width="2" height="8"/>
+    <polygon class="iron" points="312,482 332,482 328,476 316,476"/>
+    <rect x="314" y="482" width="16" height="20" fill="#ffcf6b"/>
+    <rect class="iron" x="312" y="502" width="20" height="4"/>
+    <path class="iron" d="M321 482 v20" stroke="var(--iron)" stroke-width="1.5"/>
+
+    <g class="tuft">
+        <use href="#tuft" transform="translate(90 678) scale(1.5)"/>
+        <use href="#tuft" transform="translate(290 680) scale(1.2)"/>
+        <use href="#tuft" transform="translate(380 674) scale(1.6)"/>
+    </g>
+</svg>
+</body>
+</html>

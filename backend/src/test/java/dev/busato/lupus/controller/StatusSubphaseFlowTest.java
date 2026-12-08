@@ -175,7 +175,8 @@ class StatusSubphaseFlowTest {
   }
 
   /** Night 1 (seer looks at the wolf, the wolf mauls seat 3), day vote, ballot 1 and ballot 2: ends in EXTRA. */
-  private void playToExtra(String game, List<String> s) throws Exception {
+  /** Night 1, the day to ballot 2 and the stake of seat 4 (a plain stake: round 2 night follows at once). */
+  private void playToTheStake(String game, List<String> s) throws Exception {
     String s1 = s.get(0);
     String s2 = s.get(1);
     String s3 = s.get(2);
@@ -220,19 +221,20 @@ class StatusSubphaseFlowTest {
         .andExpect(jsonPath("$.subphase").value("BALLOT_2"));
     anonymousStatus(game).andExpect(jsonPath("$.subphase").value("BALLOT_2"));
 
-    // ballot 2: seats 2, 5, 6 vote seat 4 -> burnt, the game goes on in EXTRA
+    // ballot 2: seats 2, 5, 6 vote seat 4 -> burnt; a plain stake, so the game goes straight to round 2 night
     step(game, votes(s2, s4, s5, s4, s6, s4))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"));
-    anonymousStatus(game).andExpect(jsonPath("$.subphase").value("EXTRA"));
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"));
+    anonymousStatus(game).andExpect(jsonPath("$.subphase").value("NIGHT"));
   }
 
   @Test
   void postStatusResponseHasTheSubphase() throws Exception {
     String game = setUpGame();
     List<String> s = table(game);
-    playToExtra(game, s);
-    anonymousStatus(game).andExpect(jsonPath("$.subphase").value("EXTRA"));
+    playToTheStake(game, s);
+    anonymousStatus(game).andExpect(jsonPath("$.subphase").value("NIGHT"));
 
     // the rewind answers the new subphase, and a visitor sees the same
     command(game, "PREVIOUS_SUBPHASE")

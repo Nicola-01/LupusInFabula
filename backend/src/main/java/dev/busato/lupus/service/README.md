@@ -131,7 +131,7 @@ String gamemaster = game.isPresent() ? game.get().getPublicId() : null;
 - **`saveAndFlush` in `FriendService.add`**: `since` è `@CreationTimestamp` e Hibernate lo valorizza
   quando scrive la riga. Con `save` l'`INSERT` è rimandato alla fine della transazione e il valore
   sarebbe ancora `null` nella risposta; `flush` lo forza subito.
-- **Ricerca**: almeno 2 caratteri (con 1 tornerebbe mezzo database), massimo 20 risultati, esclude
+- **Ricerca**: almeno 1 carattere (non vuota); i risultati sono comunque al massimo 20, esclude
   te stesso e i cancellati.
 - **Amicizia a senso unico** (D6): aggiungere B mette solo la riga A → B.
 
@@ -153,7 +153,7 @@ Ordine dei controlli:
    sbagliati insieme, non uno alla volta;
 5. in `MASTER_FREE` il master deve essere nella lista, al suo posto → 400;
 6. almeno 5 giocatori → 400;
-7. ogni ruolo al massimo `maxNumber` → 400;
+7. ogni ruolo al massimo `maxNumber` → 400, e un ruolo nel mazzo ha 0 carte oppure almeno `minNumber` (es. un solo massone → 400);
 8. numero di carte uguale al numero di giocatori (o maggiore con `LARGER_ROLE_NUMBER`) → 400;
 9. equilibrio delle fazioni → 400;
 10. distribuzione dei ruoli, `publicId`, salvataggio di `Game` e dei `GamePlayer`.
@@ -252,7 +252,7 @@ classi dello stesso package `service` e a nessun'altra. Lo usano sia la creazion
 i mazzi, così le due regole non possono divergere.
 
 Regole al salvataggio:
-1. ogni ruolo da 1 a `maxNumber` (nessun ruolo con 0 carte: per toglierlo basta non metterlo);
+1. ogni ruolo da `minNumber` a `maxNumber`, oppure 0 carte (per toglierlo basta non metterlo; il massone ha `minNumber` 2, gli altri 1);
 2. numero di carte ≥ `players`;
 3. se le carte sono **uguali** a `players`, l'equilibrio buoni/cattivi (`GameService.unbalanced`)
    si controlla subito, sul mazzo stesso;
@@ -489,9 +489,16 @@ Ogni morte del giorno è **istantanea**, e la vittoria si controlla subito dopo:
   un solo candidato (`dayPlague`). `stake` restituisce il rogo; il carpentiere si salva (`LAST_CHANCE`) o muore.
   Il rogo è salvato in sottofase `EXTRA`, e la vittoria si controlla con il votato se è davvero morto (giullare).
   Le morti di peste della stessa richiesta compaiono nella risposta insieme a quelle del rogo.
-- **EXTRA** aspetta la richiesta del master. Una richiesta **di sola peste** è istantanea: gli unti muoiono, la
-  vittoria si controlla, e la sottofase resta EXTRA. Una richiesta **con la vendetta di Sam, o vuota**, chiude il
-  giorno: la vendetta si applica, la vittoria si controlla, poi `endDay`. Peste e vendetta insieme sono un 400.
+- **Con il master, EXTRA si salta** se dopo il rogo non c'è nulla da fare (`GameSteps.stake`): se la partita non è
+  finita e `ActionOptions.of(..., EXTRA, ...)` è vuoto (il votato non è un Sam morto, nessun unto vivo da
+  segnalare), si chiama `endDay` e la risposta del rogo è già la notte successiva (`round + 1`, `NIGHT`). Il
+  tavolo è ricaricato (`reload`) per vedere le morti appena scritte. `closeDay` non cambia.
+- **EXTRA** (quando resta aperta) aspetta la richiesta del master. Una richiesta **di sola peste** è istantanea: gli
+  unti muoiono, la vittoria si controlla, e la sottofase resta EXTRA. Una richiesta **con la vendetta di Sam, o
+  vuota**, chiude il giorno: la vendetta si applica, la vittoria si controlla, poi `endDay`. Peste e vendetta
+  insieme sono un 400.
+- Con MASTER_FREE, `MasterFreeService.closeIfNoRevenge` non deve chiudere nulla se `stake` ha già chiuso il giorno:
+  controlla la sottofase (non più EXTRA) e restituisce la risposta invariata.
 
 La peste in EXTRA usa la sottofase EXTRA nel log, quindi `PREVIOUS_SUBPHASE` la annulla con il rogo.
 
@@ -620,7 +627,8 @@ le regole restano nel motore.
 - EXTRA: Sam (morto, votato) manda `REVENGE` o una richiesta vuota, e il giorno si chiude. Finché Sam aspetta,
   anche i vivi possono segnalare l'unto (vedi sotto): la sottofase resta EXTRA. Segnalazione e `REVENGE`
   nella stessa richiesta: 400.
-- Dopo il rogo, se il votato non è un Sam morto, il giorno si chiude subito nella stessa risposta.
+- Dopo il rogo, se il votato non è un Sam morto e nessun unto è vivo da segnalare, il giorno si chiude subito nella
+  stessa risposta (regola 51: EXTRA si salta).
 - Quando la sottofase cambia (o la partita finisce) le conferme in sospeso si cancellano.
 
 **Timer scaduto (`TIMEOUT`).** Il backend non ha un job che scade alle deadline: al `TIMEOUT` controlla

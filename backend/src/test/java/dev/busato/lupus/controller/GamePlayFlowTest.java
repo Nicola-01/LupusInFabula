@@ -300,10 +300,9 @@ class GamePlayFlowTest {
         .andExpect(jsonPath("$.eliminated", nullValue()))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(s1, s2)));
 
-    // ballot 2 is a tie: one of the two goes to the stake (rule 13)
+    // ballot 2 is a tie: one of the two goes to the stake (rule 13); a plain stake ends the day at once
     play("master", game, votes(s3, s2, s4, s1, s5, s2, s6, s1))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
         .andExpect(jsonPath("$.eliminated").value(anyOf(is(s1), is(s2))));
 
     List<GameAction> log = gameActionRepository.findLog(gameRepository.findByPublicId(game).orElseThrow());

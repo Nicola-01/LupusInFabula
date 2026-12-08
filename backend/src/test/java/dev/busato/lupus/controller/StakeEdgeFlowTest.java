@@ -449,10 +449,12 @@ class StakeEdgeFlowTest {
     assertThat(state(game).getEliminatedSeat()).isNull();
     assertThat(log(game)).noneMatch(a -> a.getType() == ActionType.VOTE && a.getSubphase() == GameSubPhase.BALLOT_1);
 
-    // the ballot again, this time F2 is burnt instead of the wolf: the game goes on (1 wolf against 2)
+    // the ballot again, this time F2 is burnt instead of the wolf: the game goes on (1 wolf against 2),
+    // and nothing can happen after a plain stake: round 2 night at once
     step(game, votes(seer, f2, f3, f2))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"))
         .andExpect(jsonPath("$.eliminated").value(f2))
         .andExpect(jsonPath("$.deaths", contains(f2)))
         .andExpect(jsonPath("$.winner", nullValue()));

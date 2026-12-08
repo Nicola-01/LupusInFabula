@@ -299,13 +299,13 @@ class GameLogFlowTest {
   // 4
   @Test
   void packMembersSeeEachOthersNightActions() throws Exception {
-    String game = create(6, "\"WOLF\": 1, \"BERSERKER\": 1, \"SEER\": 1, \"MASON\": 1, \"FARMER\": 2");
-    fixRoles(game, Role.WOLF, Role.BERSERKER, Role.SEER, Role.MASON, Role.FARMER, Role.FARMER);
+    String game = create(6, "\"WOLF\": 1, \"BERSERKER\": 1, \"SEER\": 1, \"FARMER\": 3");
+    fixRoles(game, Role.WOLF, Role.BERSERKER, Role.SEER, Role.FARMER, Role.FARMER, Role.FARMER);
     List<String> s = table(game);
     String wolf = s.get(0);
     String berserker = s.get(1);
     String seer = s.get(2);
-    String mason = s.get(3);
+    String otherFarmer = s.get(3);
     String farmer = s.get(4);
 
     step(game, actions(act(wolf, "MAUL", farmer), act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
@@ -314,7 +314,7 @@ class GameLogFlowTest {
     assertThat(ofType(rows(berserker, game), "MAUL")).singleElement()
         .satisfies(row -> assertThat(row.get("actor")).isEqualTo(wolf));
     // the seer and the mason do not
-    for (String user : List.of(seer, mason)) {
+    for (String user : List.of(seer, otherFarmer)) {
       assertThat(ofType(rows(user, game), "MAUL")).as(user).isEmpty();
     }
   }
@@ -322,8 +322,8 @@ class GameLogFlowTest {
   // 4 (giuda)
   @Test
   void giudaDoesNotSeeThePacksNightActions() throws Exception {
-    String game = create(6, "\"WOLF\": 1, \"GIUDA\": 1, \"SEER\": 1, \"MASON\": 1, \"FARMER\": 2");
-    fixRoles(game, Role.WOLF, Role.GIUDA, Role.SEER, Role.MASON, Role.FARMER, Role.FARMER);
+    String game = create(6, "\"WOLF\": 1, \"GIUDA\": 1, \"SEER\": 1, \"FARMER\": 3");
+    fixRoles(game, Role.WOLF, Role.GIUDA, Role.SEER, Role.FARMER, Role.FARMER, Role.FARMER);
     List<String> s = table(game);
     step(game, actions(act(s.get(0), "MAUL", s.get(4)), act(s.get(2), "INVESTIGATE", s.get(0))))
         .andExpect(status().isOk());
@@ -489,10 +489,11 @@ class GameLogFlowTest {
         .andExpect(status().isOk());
     // day 1: everybody votes seat 5, seat 5 votes seat 6 -> seats 5 and 6 go to ballot 1; the others vote seat 5
     step(game, voteAll(game, s.get(4), s.get(4), s.get(5))).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    // a plain stake: nothing can happen after it, round 2 night at once
     step(game, votes(wolf, s.get(4), dorky, s.get(4), seer, s.get(4), s.get(6), s.get(4), s.get(7), s.get(4)))
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"))
         .andExpect(jsonPath("$.eliminated").value(s.get(4)));
-    step(game, "{}").andExpect(jsonPath("$.round").value(2));
 
     // before joining, the dorky reads no pack night row
     assertThat(ofType(rows(dorky, game), "MAUL")).isEmpty();
@@ -521,8 +522,9 @@ class GameLogFlowTest {
     step(game, actions(act(berserker, "MAUL", s.get(3)), act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     // day 1: the berserker and the wolf go to ballot 1; the others vote the berserker -> he dies at the stake
     step(game, voteAll(game, berserker, berserker, wolf)).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    // a plain stake: round 2 night at once
     step(game, votes(seer, berserker, s.get(4), berserker, s.get(5), berserker))
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
+        .andExpect(jsonPath("$.subphase").value("NIGHT"))
         .andExpect(jsonPath("$.eliminated").value(berserker));
 
     List<Map<String, Object>> wolfView = rows(wolf, game);
@@ -545,9 +547,10 @@ class GameLogFlowTest {
     step(game, actions(act(wolf, "MAUL", s.get(3)), act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     // day 1: the wolf and the seer go to ballot 1; the other living seats vote the wolf -> he dies at the stake
     step(game, voteAll(game, wolf, wolf, seer)).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    // a plain stake: round 2 night at once
     step(game, votes(berserker, wolf, s.get(4), wolf, s.get(5), wolf))
-        .andExpect(jsonPath("$.eliminated").value(wolf));
-    step(game, "{}").andExpect(jsonPath("$.round").value(2));
+        .andExpect(jsonPath("$.eliminated").value(wolf))
+        .andExpect(jsonPath("$.round").value(2));
 
     // night 2: the berserker, the only pack member alive, mauls seat 5; the seer looks at nobody's wolf now
     step(game, actions(act(berserker, "MAUL", s.get(4)), act(seer, "INVESTIGATE", berserker)))

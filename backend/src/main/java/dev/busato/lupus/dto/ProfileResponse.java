@@ -9,5 +9,6 @@ import java.time.LocalDate;
  */
 public record ProfileResponse(
     String username,
+    @io.swagger.v3.oas.annotations.media.Schema(nullable = true) String color,
     @JsonInclude(JsonInclude.Include.NON_NULL) String email,
     LocalDate registeredOn) {}

@@ -1,0 +1,155 @@
+import { describe, expect, it } from "vitest";
+import type { Option, Options } from "./playState";
+import {
+  initialPicks,
+  initialVotes,
+  isReady,
+  nextPendingIndex,
+  pickArrows,
+  playBody,
+  plagueBody,
+  tapForEntry,
+  tapForVote,
+  voteArrows,
+  voteBody,
+  voteCounts,
+  votesReady,
+} from "./playState";
+
+const maul: Option = { type: "MAUL", actors: ["anna", "bob"], targets: ["carl", "dina"], required: true };
+const look: Option = { type: "LOOK", actors: ["eva"], targets: ["carl"], required: false };
+const sleep: Option = { type: "SLEEP", actors: ["fra"], targets: [], required: true };
+const plague: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl"], required: false };
+const voteOpt: Option = { type: "VOTE", actors: ["anna", "eva"], targets: ["carl", "dina"], required: true };
+
+const night = (actions: Option[]): Options => ({
+  round: 1,
+  phase: "NIGHT",
+  subphase: "NIGHT",
+  actions,
+  pending: [],
+  plagueReports: [],
+});
+const vote = (actions: Option[]): Options => ({ ...night(actions), phase: "DAY", subphase: "VOTE" });
+
+describe("initialPicks / initialVotes", () => {
+  it("keys action entries by index, auto-selects single actors, skips VOTE and PLAGUE", () => {
+    const o = night([maul, look, sleep, plague]);
+    expect(initialPicks(o)).toEqual({
+      0: { actor: null, target: null, skip: false },
+      1: { actor: "eva", target: null, skip: false },
+      2: { actor: "fra", target: null, skip: false },
+    });
+  });
+
+  it("starts every voter at null", () => {
+    expect(initialVotes(vote([voteOpt]))).toEqual({ anna: null, eva: null });
+    expect(initialVotes(vote([]))).toEqual({});
+  });
+});
+
+describe("tapForEntry", () => {
+  it("sets the target, a second tap clears it, invalid names are ignored", () => {
+    const o = night([maul]);
+    const p1 = tapForEntry(o, initialPicks(o), 0, "carl");
+    expect(p1[0].target).toBe("carl");
+    expect(tapForEntry(o, p1, 0, "carl")[0].target).toBeNull();
+    expect(tapForEntry(o, p1, 0, "anna")).toBe(p1);
+  });
+
+  it("tapping a target un-skips the entry", () => {
+    const o = night([look]);
+    const picks = { 0: { actor: "eva", target: null, skip: true } };
+    expect(tapForEntry(o, picks, 0, "carl")[0]).toEqual({ actor: "eva", target: "carl", skip: false });
+  });
+});
+
+describe("tapForVote", () => {
+  const votes = { anna: null, eva: null };
+  const entry = voteOpt;
+
+  it("selects a voter, then a target casts the vote and deselects", () => {
+    const sel = tapForVote(votes, null, "anna", entry);
+    expect(sel).toEqual({ votes, voter: "anna" });
+    const cast = tapForVote(sel.votes, sel.voter, "carl", entry);
+    expect(cast).toEqual({ votes: { anna: "carl", eva: null }, voter: null });
+  });
+
+  it("tapping the same vote again clears it", () => {
+    const r = tapForVote({ anna: "carl", eva: null }, "anna", "carl", entry);
+    expect(r.votes.anna).toBeNull();
+  });
+
+  it("tapping the selected voter deselects; a non-voter is not selected", () => {
+    expect(tapForVote(votes, "anna", "anna", entry).voter).toBeNull();
+    expect(tapForVote(votes, null, "carl", entry).voter).toBeNull();
+  });
+
+  it("an invalid target just deselects", () => {
+    const r = tapForVote(votes, "anna", "eva", entry);
+    expect(r).toEqual({ votes, voter: null });
+  });
+});
+
+describe("bodies", () => {
+  it("playBody omits skipped and incomplete optional entries, no target when none exists", () => {
+    const o = night([maul, look, sleep]);
+    const picks = {
+      0: { actor: "bob", target: "carl", skip: false },
+      1: { actor: "eva", target: null, skip: true },
+      2: { actor: "fra", target: null, skip: false },
+    };
+    expect(playBody(o, picks)).toEqual({
+      actions: [
+        { actor: "bob", type: "MAUL", target: "carl" },
+        { actor: "fra", type: "SLEEP" },
+      ],
+    });
+  });
+
+  it("voteBody lists the cast votes", () => {
+    expect(voteBody({ anna: "carl", eva: null })).toEqual({ votes: [{ voter: "anna", target: "carl" }] });
+  });
+
+  it("plagueBody sends one action", () => {
+    expect(plagueBody(plague, "gio", "carl")).toEqual({
+      actions: [{ actor: "gio", type: "PLAGUE", target: "carl" }],
+    });
+  });
+});
+
+describe("readiness and navigation", () => {
+  it("isReady needs every required entry, not the optional ones", () => {
+    const o = night([maul, look]);
+    expect(isReady(o, initialPicks(o))).toBe(false);
+    const picks = tapForEntry(o, { ...initialPicks(o), 0: { actor: "anna", target: null, skip: false } }, 0, "carl");
+    expect(isReady(o, picks)).toBe(true);
+  });
+
+  it("nextPendingIndex skips done, skipped and non-action entries and wraps", () => {
+    const o = night([maul, look, plague, sleep]);
+    expect(nextPendingIndex(o, initialPicks(o), 0)).toBe(0);
+    const picks = { ...initialPicks(o), 0: { actor: "anna", target: "carl", skip: false } };
+    expect(nextPendingIndex(o, picks, 0)).toBe(1);
+    const skipped = { ...picks, 1: { actor: "eva", target: null, skip: true } };
+    expect(nextPendingIndex(o, skipped, 1)).toBeNull();
+  });
+
+  it("votesReady needs at least one voter, all cast", () => {
+    expect(votesReady({})).toBe(false);
+    expect(votesReady({ anna: "carl", eva: null })).toBe(false);
+    expect(votesReady({ anna: "carl", eva: "dina" })).toBe(true);
+  });
+});
+
+describe("arrows and counts", () => {
+  it("draws votes and picks, counts votes per target", () => {
+    expect(voteArrows({ anna: "carl", eva: null })).toEqual([{ from: "anna", to: "carl", tone: "ink" }]);
+    expect(voteCounts({ anna: "carl", eva: "carl", fra: null })).toEqual({ carl: 2 });
+    const o = night([maul]);
+    const picks = tapForEntry(o, initialPicks(o), 0, "dina");
+    expect(pickArrows(o, picks)).toEqual([]);
+    const withActor = { 0: { actor: "anna", target: "dina", skip: false } };
+    expect(pickArrows(o, withActor)).toEqual([{ from: "anna", to: "dina", tone: "evil" }]);
+  });
+});

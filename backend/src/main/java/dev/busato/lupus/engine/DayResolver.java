@@ -247,6 +247,11 @@ public final class DayResolver {
     return List.copyOf(candidates);
   }
 
+  /** True if more than one seat has the most votes. */
+  public static boolean tied(Map<Integer, Integer> counts) {
+    return !counts.isEmpty() && topTied(counts).size() > 1;
+  }
+
   /** The seats with the most votes, by seat. */
   private static List<Integer> topTied(Map<Integer, Integer> counts) {
     int max = Collections.max(counts.values());

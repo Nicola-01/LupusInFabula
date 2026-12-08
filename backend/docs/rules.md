@@ -194,6 +194,7 @@ Convenzioni:
 
 - Tipo GOOD, FARMERS, maxNumber 2 (`NRole:45-50`; `SEED:8`).
 - Nessuna azione (`GRA:45` azione null).
+- Nel mazzo: 0 oppure 2 massoni (`minNumber` 2); con `LARGER_ROLE_NUMBER` la mano distribuita non contiene mai un massone solo.
 - Non e' nella tabella dei ruoli del PDF (`PDF p. 4`). Il codice lo ha senza effetti: se esiste nel nuovo gioco, decisione in sezione 12.
 
 ### 4.7 Medium (`medium`)
@@ -610,6 +611,7 @@ Regole:
 - **11. Medium:** puo' guardare qualunque morto, morto in qualunque fase (notte o giorno). Non agisce la prima notte (`GAPRR:1106`, `1368`).
 - **12. Giullare:** vince solo se votato e giustiziato; non vince per la peste (bug B5, M7).
 - **13. Pareggio al secondo ballottaggio:** niente stallo e niente vittoria dei lupi (`GAPRR:291-292`): muore uno a caso tra i pari. Il sorteggio lo fa il backend; il frontend avvisa prima della conferma.
+  Con l'impostazione `TIE_WOLVES_WIN` invece la partita finisce e vincono i lupi (la regola del vecchio codice). Il sorteggio c'è solo in `BALLOT_2`: in `VOTE` e `BALLOT_1` il pareggio porta al ballottaggio successivo.
 - **14. Vittoria dei lupi:** il **branco** e' lupo, berserker, esploratore, piu' cucciolo e dorky quando sono diventati lupi. Gli **altri** sono i vivi fuori dal branco, esclusi giuda, illusionista e dorky non ancora nel branco (non contano per nessuna parte). Vincono i lupi se branco > altri, oppure branco = altri e nessuno degli altri puo' piu' uccidere un lupo (sceriffo, kamikaze, Sam, untore vivi e con il potere ancora disponibile).
 - **15. Vittoria dei villici:** quando muore l'ultimo lupo, anche di notte (il vecchio codice lo fa gia': `GAPRR:192`).
 - **16. Giuda:** non conta nel conteggio della vittoria. Conosce un lupo del branco iniziale, scelto con `hash(id della partita) mod numero di lupi` sui lupi ordinati per posto, e ne vede il ruolo esatto. Se quel lupo muore non ne scopre un altro.
@@ -649,7 +651,7 @@ Regole:
 - **48. Candidato morto di peste dopo il voto:** esce dai candidati senza ricalcolo (A 3, B 2, C 1, D 1: candidati A e B; se B muore, A va al rogo da solo).
 - **49. Medium obbligato:** se c'e' almeno un morto (e non e' la prima notte) il medium guarda per forza.
 - **50. Visibilita' dei morti:** un giocatore morto vede solo quello che vedrebbe da vivo.
-- **51. Morte per peste istantanea:** la morte per unzione avviene subito, in qualunque sottofase del giorno (VOTE, BALLOT_1, BALLOT_2, EXTRA), e la vittoria si controlla subito dopo: se scatta, la partita finisce li'. Es.: un solo lupo, unto, siamo in VOTE: dice si', muore, vincono i villici, senza finire il voto. Allo stesso modo il rogo controlla la vittoria appena avviene: il giullare giustiziato vince subito, e una peste successiva non c'e' piu'. Il rogo avviene nella richiesta che decide il votato; in EXTRA la sola PLAGUE e' istantanea, la richiesta con la vendetta (o vuota) chiude il giorno.
+- **51. Morte per peste istantanea:** la morte per unzione avviene subito, in qualunque sottofase del giorno (VOTE, BALLOT_1, BALLOT_2, EXTRA), e la vittoria si controlla subito dopo: se scatta, la partita finisce li'. Es.: un solo lupo, unto, siamo in VOTE: dice si', muore, vincono i villici, senza finire il voto. Allo stesso modo il rogo controlla la vittoria appena avviene: il giullare giustiziato vince subito, e una peste successiva non c'e' piu'. Il rogo avviene nella richiesta che decide il votato; in EXTRA la sola PLAGUE e' istantanea, la richiesta con la vendetta (o vuota) chiude il giorno. Con il master, se dopo il rogo non è possibile nessuna azione (il votato non è Sam, nessun unto vivo da segnalare) `EXTRA` si salta: si passa subito alla notte successiva.
 - **52. Master fuori dal tavolo:** senza MASTER_FREE il master non e' un giocatore (e' solo il master della partita): se compare nella lista dei giocatori la creazione e' rifiutata.
 - **53. Bloccato senza azione:** chi e' bloccato dall'illusionista viene avvisato al mattino anche se non aveva azioni (senza `ILLUSIONIST_BLOCK`).
 - **54. Vendetta di Sam facoltativa:** per non vendicarsi non si manda l'azione; un `REVENGE` senza bersaglio e' un errore.

@@ -18,7 +18,7 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
 
   /** Friends of a player that still have an account, with the number of games played together. */
   @Query("""
-      SELECT new dev.busato.lupus.dto.FriendResponse(f.friend.username,
+      SELECT new dev.busato.lupus.dto.FriendResponse(f.friend.username, f.friend.color,
         (SELECT count(gp1) FROM GamePlayer gp1, GamePlayer gp2
           WHERE gp1.game = gp2.game AND gp1.player = f.player AND gp2.player = f.friend),
         f.since)

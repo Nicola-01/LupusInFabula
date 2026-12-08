@@ -53,6 +53,10 @@ public class Player {
   /** Soft delete: {@code null} = active account. A deleted account keeps its games but cannot log in. */
   private Instant deletedAt;
 
+  /** Display color chosen by the player, "#rrggbb" lower case; null = not chosen (the frontend uses a default). */
+  @Column(length = 7)
+  private String color;
+
   /** Emails are case-insensitive: stored in lower case so lookups are exact and use the UNIQUE index. */
   @PrePersist
   @PreUpdate

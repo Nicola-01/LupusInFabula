@@ -444,7 +444,7 @@ Enum:
   potere: in MASTER_FREE è la conferma di chi non ha poteri di notte. Esiste solo in `pending_action`, mai nel
   motore né in `game_action`. Il `CHECK` sul tipo, creato da Hibernate con i valori vecchi, va aggiornato a mano
   (`ddl-auto=update` non lo cambia).
-- `GameSetting` — `MASTER_FREE`, `ILLUSIONIST_BLOCK`, `LARGER_ROLE_NUMBER`, `DORKY_SEEN_AS_WOLF` (il veggente vede il dorky da lupo anche fuori dal branco), `WOLVES_KNOW_DORKY` (i lupi vedono il dorky anche fuori dal branco; il dorky non vede i lupi, in un verso solo) (alla creazione: `LARGER_ROLE_NUMBER` e `MASTER_FREE` sono applicate da `GameService`; il loro effetto sul gioco e `ILLUSIONIST_BLOCK` arrivano con lo step 5).
+- `GameSetting` — `MASTER_FREE`, `ILLUSIONIST_BLOCK`, `LARGER_ROLE_NUMBER`, `DORKY_SEEN_AS_WOLF` (il veggente vede il dorky da lupo anche fuori dal branco), `WOLVES_KNOW_DORKY` (i lupi vedono il dorky anche fuori dal branco; il dorky non vede i lupi, in un verso solo), `TIE_WOLVES_WIN` (pareggio al secondo ballottaggio: vincono i lupi invece del sorteggio al rogo; la controlla `GameSteps.vote`) (alla creazione: `LARGER_ROLE_NUMBER` e `MASTER_FREE` sono applicate da `GameService`; il loro effetto sul gioco e `ILLUSIONIST_BLOCK` arrivano con lo step 5).
 
 ## Email `null` solo per gli account cancellati
 

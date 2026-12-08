@@ -31,7 +31,7 @@ public interface PlayerRepository extends JpaRepository<Player, UUID> {
 
   /** Active players whose username contains the text (already LIKE-escaped with '\'), except one. */
   @Query("""
-      SELECT new dev.busato.lupus.dto.PlayerSearchResponse(p.username,
+      SELECT new dev.busato.lupus.dto.PlayerSearchResponse(p.username, p.color,
         (SELECT max(g.publicId) FROM GamePlayer gp JOIN gp.game g WHERE gp.player = p AND g.endedAt IS NULL))
       FROM Player p
       WHERE lower(p.username) LIKE lower(concat('%', :text, '%')) ESCAPE '\\'

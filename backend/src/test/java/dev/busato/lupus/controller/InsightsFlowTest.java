@@ -329,8 +329,9 @@ class InsightsFlowTest {
     // the ballot: the alive non-candidates vote, the farmer goes to the stake
     play("master", game, votes(medium, voted, farmers.get(2), voted, farmers.get(3), voted))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.eliminated").value(voted));
-    play("master", game, "{}").andExpect(jsonPath("$.round").value(2));
+        .andExpect(jsonPath("$.eliminated").value(voted))
+        // a plain stake: nothing can happen after it, round 2 starts at once
+        .andExpect(jsonPath("$.round").value(2));
 
     play("master", game, actions(act(medium, "LOOK", dead), act(wolf, "MAUL", farmers.get(2)))).andExpect(status().isOk());
 

@@ -1,0 +1,359 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { CalendarDays, Moon, Sun, Users } from "lucide-react";
+import type { S } from "@/api/types";
+import { useSession } from "@/session";
+import { useGet } from "@/lib/useGet";
+import { useLabels } from "@/lib/labels";
+import { cn } from "@/lib/utils";
+import { plural, useI18n } from "@/i18n";
+import { Ornament, Panel, UserToken } from "@/components/lupus";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+
+type Game = S["GameSummaryResponse"];
+type Live = S["LiveGameResponse"];
+type Round = Pick<Game, "phase" | "round" | "subphase">;
+type Get<T> = ReturnType<typeof useGet<T>>;
+
+const H1 = "font-lf-title text-3xl font-bold sm:text-4xl";
+const ROW_TITLE = "font-lf-heading font-bold text-lf-ink";
+const META = "flex items-center gap-1.5 text-sm font-semibold text-lf-ink";
+// 3 rows (h-20 each) + 2 gaps (gap-2) + 0.5rem, so the fourth row peeks in.
+const BOARD_LIST = "flex max-h-[16.5rem] snap-y snap-mandatory flex-col gap-2 overflow-y-auto pr-1";
+// Rows the board shows without scrolling; fewer live villages leave room for the user's finished ones.
+const BOARD_ROWS = 3;
+
+// Winner → faction look (colour token + Font Awesome icon); presentation only.
+const WINNER_LOOK: Record<NonNullable<Game["winner"]>, { color: string; ink: string; icon: string }> = {
+  FARMERS: { color: "var(--lf-faction-good)", ink: "var(--lf-faction-good-ink)", icon: "fa-shield-alt" },
+  WOLVES: { color: "var(--lf-faction-evil)", ink: "var(--lf-faction-evil-ink)", icon: "fa-paw" },
+  HAMSTER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-user-secret" },
+  JESTER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-theater-masks" },
+  DRAW: { color: "var(--lf-faction-neutral)", ink: "var(--lf-faction-neutral-ink)", icon: "fa-balance-scale" },
+};
+
+function ErrorBox({ message }: { message: string }) {
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  );
+}
+
+// Empty-state panel: one line of text plus an action.
+function EmptyState({ children, action }: { children: ReactNode; action: ReactNode }) {
+  return (
+    <Panel className="flex flex-col items-center gap-4 p-6 text-center">
+      <p className="text-lf-ink2">{children}</p>
+      {action}
+    </Panel>
+  );
+}
+
+// Logged in: create a village. Logged out: go to the login form.
+function StartButton() {
+  const { session } = useSession();
+  const { t } = useI18n();
+  if (session === undefined) return null; // session still loading
+  if (!session) {
+    return (
+      <Button asChild size="lg">
+        <Link to="/login">{t("home.start.login")}</Link>
+      </Button>
+    );
+  }
+  return (
+    <Button asChild size="lg">
+      <Link to="/village/new">{t("home.start.create")}</Link>
+    </Button>
+  );
+}
+
+// Centered block under the welcome title: ornament, content, action below.
+function CurrentPanel({ action, children }: { action: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex w-full flex-col items-center gap-3">
+      <Ornament className="w-full" />
+      {children}
+      <div className="pt-1">{action}</div>
+    </div>
+  );
+}
+
+// "Round 3 · Day · Vote" (the subphase is left out at night: it has no meaningful value there).
+function useRoundText() {
+  const { t } = useI18n();
+  const { phaseLabel, subphaseLabel } = useLabels();
+  return ({ phase, round, subphase }: Round) => {
+    const text = t("home.live.round", { round, phase: phaseLabel[phase] });
+    return subphase === "NIGHT" ? text : `${text} · ${subphaseLabel[subphase]}`;
+  };
+}
+
+const META_CHIP =
+  "inline-flex items-center gap-1.5 rounded-full border border-lf-brass px-3 py-1 text-sm font-bold font-lf-heading text-lf-ink";
+
+// Round, phase and subphase in a felt pill; `small` for the recent-games aside.
+function PhaseChip({ phase, round, subphase, small }: Round & { small?: boolean }) {
+  const roundText = useRoundText();
+  const PhaseIcon = phase === "NIGHT" ? Moon : Sun;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full bg-lf-felt font-bold font-lf-heading text-lf-on-felt",
+        small ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm",
+      )}
+    >
+      <PhaseIcon className="size-3.5" aria-hidden />
+      {roundText({ phase, round, subphase })}
+    </span>
+  );
+}
+
+function CurrentCard({ game }: { game: Game }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex w-full flex-col items-center gap-3">
+      <Ornament className="w-full" />
+      <Link
+        to={`/village/${game.publicId}`}
+        className="group w-full flex flex-col items-center gap-3 rounded-lg border border-transparent px-6 py-3 transition-colors hover:border-lf-brass hover:bg-lf-hl focus-visible:border-lf-brass focus-visible:bg-lf-hl focus-visible:outline-none"
+      >
+        <span className="text-xs font-bold uppercase tracking-widest text-lf-ink2">{t("home.current.title")}</span>
+        <span className="font-lf-heading text-2xl font-bold text-lf-ink underline-offset-4 group-hover:underline">
+          {game.publicId}
+        </span>
+        <span className="flex flex-wrap justify-center gap-2">
+          <span className={META_CHIP}>{game.master ? t("home.mine.master") : t("home.mine.player")}</span>
+          <span className={META_CHIP}>
+            <Users className="size-3.5" aria-hidden />
+            {plural(t, "home.live.players", game.players)}
+          </span>
+          <PhaseChip phase={game.phase} round={game.round} subphase={game.subphase} />
+        </span>
+      </Link>
+    </div>
+  );
+}
+
+function MyVillage({ games }: { games: Get<Game[]> }) {
+  const { t } = useI18n();
+  if (games.error) return <ErrorBox message={games.error} />;
+  if (!games.data) return <Skeleton className="h-20 w-full" />;
+  const current = games.data.find((g) => g.endedAt === null);
+  if (current) return <CurrentCard game={current} />;
+  return (
+    <CurrentPanel action={<StartButton />}>
+      <p className="max-w-md font-lf-heading text-lf-ink2">{t("home.current.none")}</p>
+    </CurrentPanel>
+  );
+}
+
+function LoggedInWelcome({ username, games }: { username: string; games: Get<Game[]> }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <h1 className={H1}>
+        {t("home.welcome")} <span className="text-lf-rubric">{username}</span>
+      </h1>
+      <MyVillage games={games} />
+    </>
+  );
+}
+
+function GuestWelcome() {
+  const { t } = useI18n();
+  return (
+    <>
+      <h1 className={H1}>Lupus in Fabula</h1>
+      <p className="max-w-md text-lf-ink2">{t("home.hero.intro")}</p>
+      <StartButton />
+    </>
+  );
+}
+
+// Block 1. While the session loads, only the title is shown.
+function WelcomePanel({ games }: { games: Get<Game[]> }) {
+  const { session } = useSession();
+  return (
+    <Panel className="flex flex-col items-center gap-5 p-6 text-center">
+      {session === undefined && <h1 className={H1}>Lupus in Fabula</h1>}
+      {session && <LoggedInWelcome username={session.user.username} games={games} />}
+      {session === null && <GuestWelcome />}
+    </Panel>
+  );
+}
+
+function BoardPanel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Panel className="flex flex-col gap-3 p-5">
+      <h2 className="font-lf-heading text-xl font-bold text-lf-rubric">{title}</h2>
+      <Ornament />
+      {children}
+    </Panel>
+  );
+}
+
+// Winner chip: faction colour, icon and the winner's label.
+function WinnerChip({ winner }: { winner: NonNullable<Game["winner"]> }) {
+  const { winnerLabel } = useLabels();
+  const look = WINNER_LOOK[winner];
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold font-lf-heading"
+      style={{ backgroundColor: look.color, color: look.ink }}
+    >
+      <i className={cn("fas", look.icon)} aria-hidden="true" />
+      {winnerLabel[winner]}
+    </span>
+  );
+}
+
+// One tile per row: the whole tile is the link to the village; `accent` colours its left edge.
+function BoardRow({ publicId, accent, aside, children }: { publicId: string; accent: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <li className="h-20 shrink-0 snap-start">
+      <Link
+        to={`/village/${publicId}`}
+        className="flex h-full items-center gap-3 rounded-sm border border-lf-brass/40 border-l-4 bg-lf-page-stripe/70 px-3 transition-colors hover:bg-lf-hl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        style={{ borderLeftColor: accent }}
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
+        {aside && <div className="flex shrink-0 flex-col items-end gap-1">{aside}</div>}
+      </Link>
+    </li>
+  );
+}
+
+function LiveRow({ game }: { game: Live }) {
+  const { t } = useI18n();
+  const chip = <PhaseChip phase={game.phase} round={game.round} subphase={game.subphase} />;
+  return (
+    <BoardRow publicId={game.publicId} accent="var(--lf-felt)" aside={chip}>
+      <div className="flex min-w-0 items-center gap-2">
+        <span className={cn(ROW_TITLE, "truncate")}>{game.publicId}</span>
+        {game.settings.includes("MASTER_FREE") && (
+          <Badge variant="outline" className="shrink-0">
+            {t("home.live.noMaster")}
+          </Badge>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-lf-ink2">
+        {game.master && (
+          <span className="flex items-center gap-2">
+            <UserToken username={game.master} color={game.masterColor} size="sm" />
+            {game.master}
+          </span>
+        )}
+        <span className="flex items-center gap-1.5">
+          <Users className="size-3.5" aria-hidden />
+          {plural(t, "home.live.players", game.players)}
+        </span>
+      </div>
+    </BoardRow>
+  );
+}
+
+function RecentRow({ game }: { game: Game }) {
+  const { t } = useI18n();
+  const { formatDate } = useLabels();
+  const accent = game.winner ? WINNER_LOOK[game.winner].color : "var(--lf-brass)";
+  const aside = (
+    <>
+      {game.winner && <WinnerChip winner={game.winner} />}
+      <PhaseChip small phase={game.phase} round={game.round} subphase={game.subphase} />
+    </>
+  );
+  return (
+    <BoardRow publicId={game.publicId} accent={accent} aside={aside}>
+      <span className={cn(ROW_TITLE, "truncate")}>{game.publicId}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {game.endedAt && (
+          <time dateTime={game.endedAt} className={META}>
+            <CalendarDays className="size-3.5" aria-hidden />
+            {formatDate(game.endedAt)}
+          </time>
+        )}
+        <span className={META}>
+          <Users className="size-3.5" aria-hidden />
+          {plural(t, "home.live.players", game.players)}
+        </span>
+      </div>
+    </BoardRow>
+  );
+}
+
+function NoGamesBoard() {
+  const { t } = useI18n();
+  return (
+    <BoardPanel title={t("home.section.live")}>
+      <EmptyState action={<StartButton />}>{t("home.live.empty")}</EmptyState>
+    </BoardPanel>
+  );
+}
+
+// Logged in, no village in play: the user's finished games, or the empty state.
+function RecentBoard({ games }: { games: Get<Game[]> }) {
+  const { t } = useI18n();
+  if (games.error) return <ErrorBox message={games.error} />;
+  if (!games.data) return <Skeleton className="h-60 w-full" />;
+  const finished = games.data.filter((g) => g.endedAt !== null);
+  if (finished.length === 0) return <NoGamesBoard />;
+  return (
+    <BoardPanel title={t("home.board.recent")}>
+      <ul className={BOARD_LIST}>
+        {finished.map((g) => (
+          <RecentRow key={g.publicId} game={g} />
+        ))}
+      </ul>
+    </BoardPanel>
+  );
+}
+
+// Block 2: villages in play; without them, the user's recent games.
+function GamesBoard({ live, games }: { live: Get<Live[]>; games: Get<Game[]> }) {
+  const { session } = useSession();
+  const { t } = useI18n();
+  if (live.error) return <ErrorBox message={live.error} />;
+  if (!live.data || session === undefined) return <Skeleton className="h-60 w-full" />;
+  if (live.data.length > 0) {
+    const room = BOARD_ROWS - live.data.length;
+    const finished = room > 0 ? (games.data ?? []).filter((g) => g.endedAt !== null).slice(0, room) : [];
+    return (
+      <BoardPanel title={t("home.section.live")}>
+        <ul className={BOARD_LIST}>
+          {live.data.map((g) => (
+            <LiveRow key={g.publicId} game={g} />
+          ))}
+        </ul>
+        {finished.length > 0 && (
+          <>
+            <h3 className="mt-2 font-lf-heading text-base font-bold text-lf-ink2">{t("home.board.recent")}</h3>
+            <ul className={BOARD_LIST}>
+              {finished.map((g) => (
+                <RecentRow key={g.publicId} game={g} />
+              ))}
+            </ul>
+          </>
+        )}
+      </BoardPanel>
+    );
+  }
+  return session ? <RecentBoard games={games} /> : <NoGamesBoard />;
+}
+
+export function Home() {
+  const { session } = useSession();
+  // one GET each, shared by the welcome block and the board; the list is only for logged-in users
+  const live = useGet<Live[]>("/game/live", true);
+  const games = useGet<Game[]>("/game/list", Boolean(session));
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 md:pt-6">
+      <WelcomePanel games={games} />
+      <GamesBoard live={live} games={games} />
+    </div>
+  );
+}

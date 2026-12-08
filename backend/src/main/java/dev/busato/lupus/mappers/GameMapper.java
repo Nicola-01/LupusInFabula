@@ -18,15 +18,28 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Maps use the settings and the master: call them inside the transaction that loaded the game. */
 @Component
+@RequiredArgsConstructor
 public class GameMapper {
+
+  private final Descriptions descriptions;
 
   public GameSummaryResponse mapToSummary(Game game, UUID callerId) {
     return new GameSummaryResponse(
-        game.getPublicId(), game.getStartedAt(), game.getEndedAt(), game.getWinner(), isMaster(game, callerId));
+        game.getPublicId(),
+        game.getStartedAt(),
+        game.getEndedAt(),
+        game.getWinner(),
+        isMaster(game, callerId),
+        game.getMaster().getColor(),
+        game.getPlayers().size(),
+        game.getRound(),
+        game.getPhase(),
+        game.getSubphase());
   }
 
   public VillageResponse mapToVillage(Game game, UUID callerId) {
@@ -55,6 +68,7 @@ public class GameMapper {
   public GamePlayerResponse mapToPlayer(GamePlayer seat, boolean showRole) {
     return new GamePlayerResponse(
         seat.getPlayer().getUsername(),
+        seat.getPlayer().getColor(),
         seat.getSeat(),
         showRole ? seat.getRole() : null,
         seat.getDeathRound() != null,
@@ -87,15 +101,19 @@ public class GameMapper {
     return new LiveGameResponse(
         game.getPublicId(),
         game.getMaster().getUsername(),
+        game.getMaster().getColor(),
         game.getStartedAt(),
         game.getRound(),
         game.getPhase(),
+        game.getSubphase(),
         game.getPlayers().size(),
         copySettings(game));
   }
 
   public SettingResponse mapToResponse(GameSetting setting) {
-    return new SettingResponse(setting, setting.getDescription());
+    return new SettingResponse(
+        setting,
+        descriptions.of("setting." + setting.name() + ".description", setting.getDescription()));
   }
 
   /** A new EnumSet, also when the game has no settings. */

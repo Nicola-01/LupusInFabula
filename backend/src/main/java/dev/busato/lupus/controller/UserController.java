@@ -1,5 +1,6 @@
 package dev.busato.lupus.controller;
 
+import dev.busato.lupus.dto.ColorRequest;
 import dev.busato.lupus.dto.DeleteAccountRequest;
 import dev.busato.lupus.dto.FriendRequest;
 import dev.busato.lupus.dto.FriendResponse;
@@ -58,6 +59,14 @@ public class UserController {
     if (body.username() != null || body.password() != null)
       sessionAuthenticator.refresh(profile.username(), request, response);
     return ResponseEntity.ok(profile);
+  }
+
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "Color saved (null = default)")
+  @PutMapping("/me/color")
+  public ResponseEntity<Void> color(
+      @AuthenticationPrincipal PlayerPrincipal me, @Valid @RequestBody ColorRequest body) {
+    userService.setColor(me.id(), body.color());
+    return ResponseEntity.noContent().build();
   }
 
   @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "Account deleted; the session is ended")

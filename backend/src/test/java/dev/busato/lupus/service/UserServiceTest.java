@@ -128,8 +128,8 @@ class UserServiceTest {
   }
 
   @Test
-  void search_withOneCharacter_isTooShort() {
-    assertThrows(SearchTooShortException.class, () -> userService.search(id, " a "));
+  void search_blankText_isTooShort() {
+    assertThrows(SearchTooShortException.class, () -> userService.search(id, "   "));
   }
 
   @Test

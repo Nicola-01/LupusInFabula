@@ -73,6 +73,13 @@ public class UserService {
     return playerMapper.mapToOwnProfile(player);
   }
 
+  @Transactional
+  public void setColor(UUID id, String color) {
+    Player player = active(id);
+    player.setColor(color == null ? null : color.toLowerCase(Locale.ROOT));
+    log.info("Color changed: {}", player.getUsername());
+  }
+
   /** Soft delete: the row stays (games keep their players), the email is freed, the username stays taken. */
   @Transactional
   public void delete(UUID id, String currentPassword) {
@@ -90,7 +97,7 @@ public class UserService {
   @Transactional(readOnly = true)
   public List<PlayerSearchResponse> search(UUID id, String text) {
     String stripped = text.strip();
-    if (stripped.length() < 2) throw new SearchTooShortException();
+    if (stripped.isEmpty()) throw new SearchTooShortException();
     // escape the LIKE wildcards so that "_" and "%" are searched as plain characters
     String escaped = stripped.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     return playerRepository.search(escaped, id, Limit.of(MAX_RESULTS));

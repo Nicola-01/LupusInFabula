@@ -472,6 +472,26 @@ paths:
           description: Error (RFC 9457 ProblemDetail)
       tags:
       - user-controller
+  /user/me/color:
+    put:
+      operationId: color
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ColorRequest"
+        required: true
+      responses:
+        "204":
+          description: Color saved (null = default)
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - user-controller
   /user/me/deck:
     get:
       operationId: mine
@@ -870,6 +890,12 @@ components:
       required:
       - player
       - round
+    ColorRequest:
+      type: object
+      properties:
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
     ConfigurationResponse:
       type: object
       properties:
@@ -904,6 +930,7 @@ components:
             - LARGER_ROLE_NUMBER
             - DORKY_SEEN_AS_WOLF
             - WOLVES_KNOW_DORKY
+            - TIE_WOLVES_WIN
           uniqueItems: true
         timerMinutes:
           type: integer
@@ -980,6 +1007,10 @@ components:
     FriendResponse:
       type: object
       properties:
+        color:
+          type:
+          - string
+          - "null"
         commonGames:
           type: integer
           format: int64
@@ -989,6 +1020,7 @@ components:
         username:
           type: string
       required:
+      - color
       - commonGames
       - since
       - username
@@ -1015,6 +1047,10 @@ components:
     GamePlayerResponse:
       type: object
       properties:
+        color:
+          type:
+          - string
+          - "null"
         dead:
           type: boolean
         deathPhase:
@@ -1070,6 +1106,7 @@ components:
         username:
           type: string
       required:
+      - color
       - dead
       - deathPhase
       - deathRound
@@ -1112,6 +1149,7 @@ components:
             - LARGER_ROLE_NUMBER
             - DORKY_SEEN_AS_WOLF
             - WOLVES_KNOW_DORKY
+            - TIE_WOLVES_WIN
           uniqueItems: true
         startedAt:
           type: string
@@ -1161,11 +1199,34 @@ components:
           format: date-time
         master:
           type: boolean
+        masterColor:
+          type:
+          - string
+          - "null"
+        phase:
+          type: string
+          enum:
+          - NIGHT
+          - DAY
+        players:
+          type: integer
+          format: int32
         publicId:
           type: string
+        round:
+          type: integer
+          format: int32
         startedAt:
           type: string
           format: date-time
+        subphase:
+          type: string
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
         winner:
           type:
           - string
@@ -1179,8 +1240,13 @@ components:
       required:
       - endedAt
       - master
+      - masterColor
+      - phase
+      - players
       - publicId
+      - round
       - startedAt
+      - subphase
       - winner
     InsightResponse:
       type: object
@@ -1214,6 +1280,10 @@ components:
       properties:
         master:
           type: string
+        masterColor:
+          type:
+          - string
+          - "null"
         phase:
           type: string
           enum:
@@ -1237,18 +1307,29 @@ components:
             - LARGER_ROLE_NUMBER
             - DORKY_SEEN_AS_WOLF
             - WOLVES_KNOW_DORKY
+            - TIE_WOLVES_WIN
           uniqueItems: true
         startedAt:
           type: string
           format: date-time
+        subphase:
+          type: string
+          enum:
+          - NIGHT
+          - VOTE
+          - BALLOT_1
+          - BALLOT_2
+          - EXTRA
       required:
       - master
+      - masterColor
       - phase
       - players
       - publicId
       - round
       - settings
       - startedAt
+      - subphase
     LogEntryResponse:
       type: object
       properties:
@@ -1447,16 +1528,25 @@ components:
     PlayerResponse:
       type: object
       properties:
+        color:
+          type:
+          - string
+          - "null"
         email:
           type: string
         username:
           type: string
       required:
+      - color
       - email
       - username
     PlayerSearchResponse:
       type: object
       properties:
+        color:
+          type:
+          - string
+          - "null"
         currentGame:
           type:
           - string
@@ -1464,6 +1554,7 @@ components:
         username:
           type: string
       required:
+      - color
       - currentGame
       - username
     PrivateInsightResponse:
@@ -1535,6 +1626,10 @@ components:
     ProfileResponse:
       type: object
       properties:
+        color:
+          type:
+          - string
+          - "null"
         email:
           type: string
         registeredOn:
@@ -1543,14 +1638,20 @@ components:
         username:
           type: string
       required:
+      - color
       - registeredOn
       - username
     RoleResponse:
       type: object
       properties:
         description:
-          type: string
+          type: object
+          additionalProperties:
+            type: string
         maxNumber:
+          type: integer
+          format: int32
+        minNumber:
           type: integer
           format: int32
         name:
@@ -1594,6 +1695,7 @@ components:
       required:
       - description
       - maxNumber
+      - minNumber
       - name
       - type
       - withWhoWins
@@ -1656,6 +1758,10 @@ components:
     SessionResponse:
       type: object
       properties:
+        currentGame:
+          type:
+          - string
+          - "null"
         gamemaster:
           type:
           - string
@@ -1663,13 +1769,16 @@ components:
         user:
           $ref: "#/components/schemas/PlayerResponse"
       required:
+      - currentGame
       - gamemaster
       - user
     SettingResponse:
       type: object
       properties:
         description:
-          type: string
+          type: object
+          additionalProperties:
+            type: string
         name:
           type: string
           enum:
@@ -1678,6 +1787,7 @@ components:
           - LARGER_ROLE_NUMBER
           - DORKY_SEEN_AS_WOLF
           - WOLVES_KNOW_DORKY
+          - TIE_WOLVES_WIN
       required:
       - description
       - name
@@ -1747,6 +1857,9 @@ components:
           - HAMSTER
           - JESTER
           - DRAW
+        players:
+          type: integer
+          format: int32
         publicId:
           type: string
         role:
@@ -1791,6 +1904,7 @@ components:
       required:
       - endedAt
       - faction
+      - players
       - publicId
       - role
       - rounds
@@ -1814,6 +1928,7 @@ components:
             - LARGER_ROLE_NUMBER
             - DORKY_SEEN_AS_WOLF
             - WOLVES_KNOW_DORKY
+            - TIE_WOLVES_WIN
           uniqueItems: true
         winner:
           type:

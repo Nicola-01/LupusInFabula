@@ -336,3 +336,50 @@ Le partite di altri utenti non compaiono.
 - `/signup` e `/game/create` dichiarano 201, `/login` 204, `/logout` è presente;
 - ogni operazione ha una risposta `default` con `$ref` a `ProblemDetail`;
 - `components.schemas.GamePlayerResponse.required` contiene tutti i campi e `role` ammette `null`.
+
+## 12. Fase e giocatori nelle liste delle partite — `da testare`
+- `GET /game/list`: ogni elemento ha anche `players` (numero di posti al tavolo; in MASTER_FREE il master è
+  contato, con il master no), `round`, `phase`, `subphase` della partita. Partita appena creata: `round` 1,
+  `phase` `NIGHT`, `subphase` `NIGHT`. Partita finita: i valori in cui è finita (non cambiano dopo la fine).
+- `GET /game/live`: ogni elemento ha anche `subphase`, coerente con `GET /game/status/{id}`.
+- OpenAPI: `GameSummaryResponse.required` contiene `players`, `round`, `phase`, `subphase`;
+  `LiveGameResponse.required` contiene `subphase`.
+
+
+## 13. Descrizioni in tutte le lingue — `da testare` (base in `RoleDescriptionLocaleTest`)
+- `GET /api/rules/roles` e `GET /game/settings`: `description` è un oggetto con le chiavi `en` e `it`, per ogni ruolo
+  e impostazione; `en` è il testo dell'enum, `it` quello di `messages_it.properties`. Nessuna dipendenza da
+  `Accept-Language` (stessa risposta con qualsiasi header).
+
+## 14. Minimo di carte per ruolo (massone) — `da testare` (base in `GameServiceTest`)
+- `GET /api/rules/roles`: ogni ruolo ha `minNumber`; `MASON` 2, tutti gli altri 1.
+- `POST /game/create` (e il salvataggio di un mazzo): `"MASON": 1` → 400 `"At least 2 MASON when present, got 1"`;
+  `"MASON": 2` va bene; 0 massoni va bene.
+- Con `LARGER_ROLE_NUMBER` e 2 massoni nel mazzo, la mano distribuita ha 0 o 2 massoni, mai 1 (ripetere la creazione
+  più volte e contare i `MASON` tra i giocatori).
+
+## 15. Colore del giocatore — `da testare` (base in `PlayerColorFlowTest`)
+- `PUT /user/me/color` `{"color":"#E11D48"}` → 204; salvato minuscolo (`#e11d48`). `{"color":null}` → 204, torna `null`.
+  Formato diverso da `#rrggbb` (`"red"`, `"#fff"`, `"#12345g"`) → 400. Senza login → 401. Non chiede la password.
+- `color` (nullable) compare in: `GET /user/me`, `GET /user/{username}`, `GET /game/players/{id}` (per ogni posto),
+  `GET /user/me/friend`, `GET /user/search/{text}`.
+- Anche `GET /api/session` (`user.color`), e `masterColor` (colore del master) in `GET /game/list` e `GET /game/live`.
+- `GET /user/{username}/logs`: ogni partita ha `players` = numero di posti al tavolo (dopo `rounds`).
+
+## 16. Ricerca da 1 carattere — `da testare` (base in `UserFlowTest`)
+- `GET /user/search/a` → 200; `GET /user/search/%20` → 400 `"Search text must not be blank"`; al massimo 20 risultati.
+
+## 17. Pareggio all'ultimo ballottaggio: `TIE_WOLVES_WIN` — `da testare` (base in `TieWolvesWinFlowTest`)
+- `GET /game/settings` contiene `TIE_WOLVES_WIN` (description en/it).
+- Con il setting: pareggio in `BALLOT_2` → partita finita, `winner` `WOLVES`, `endedAt` valorizzato, nessun morto in quel passo,
+  i voti salvati nel log. Senza: uno dei pari va al rogo (come prima). Pareggi in `VOTE`/`BALLOT_1`: invariati. Anche MASTER_FREE.
+
+## 18. `currentGame` nella sessione — `da testare` (base in `GameFlowTest`)
+- `GET /api/session`: `currentGame` = publicId della partita non finita in cui l'utente è master o seduto, altrimenti `null`.
+  Master: `gamemaster` e `currentGame` uguali; giocatore: `gamemaster` null, `currentGame` valorizzato; a partita finita: null.
+
+## 19. `EXTRA` saltata se vuota (con il master) — `da testare` (base in `SkipExtraFlowTest`)
+- Rogo di un giocatore che non è Sam, nessun unto vivo: la risposta del voto e `GET /game/status` sono già al round
+  successivo, `NIGHT`/`NIGHT`; `eliminated` e `deaths` del rogo nella risposta.
+- Votato Sam (morto): `DAY`/`EXTRA`, `REVENGE` offerta; `{"actions":[]}` → notte. Unto vivo: `EXTRA` con `PLAGUE`.
+- Vittoria al rogo: partita finita come prima. MASTER_FREE invariato.

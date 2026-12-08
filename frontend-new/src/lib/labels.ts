@@ -1,0 +1,74 @@
+import { useMemo } from "react";
+import { formatDate as formatDateFor, useI18n, type MessageKey } from "@/i18n";
+import type { S } from "@/api/types";
+type Role = S["RoleResponse"]["name"];
+type Winner = NonNullable<S["GameStatusResponse"]["winner"]>;
+type Phase = S["GameStatusResponse"]["phase"];
+type Subphase = S["GameStatusResponse"]["subphase"];
+type ActionType = S["LogEntryResponse"]["type"];
+type Faction = "GOOD" | "EVIL" | "VICTORY_STEALER" | "NEUTRAL";
+type Setting = "MASTER_FREE" | "ILLUSIONIST_BLOCK" | "LARGER_ROLE_NUMBER" | "DORKY_SEEN_AS_WOLF" | "WOLVES_KNOW_DORKY" | "TIE_WOLVES_WIN";
+
+/** Enum labels in the current language. Use it in components: `const { roleLabel } = useLabels();` */
+export function useLabels() {
+  const { t, lang } = useI18n();
+  return useMemo(
+    () => ({
+      phaseLabel: { NIGHT: t("phase.NIGHT"), DAY: t("phase.DAY") } satisfies Record<Phase, string>,
+      subphaseLabel: {
+        NIGHT: t("subphase.NIGHT"),
+        VOTE: t("subphase.VOTE"),
+        BALLOT_1: t("subphase.BALLOT_1"),
+        BALLOT_2: t("subphase.BALLOT_2"),
+        EXTRA: t("subphase.EXTRA"),
+      } satisfies Record<Subphase, string>,
+      winnerLabel: {
+        FARMERS: t("winner.FARMERS"),
+        WOLVES: t("winner.WOLVES"),
+        HAMSTER: t("winner.HAMSTER"),
+        JESTER: t("winner.JESTER"),
+        DRAW: t("winner.DRAW"),
+      } satisfies Record<Winner, string>,
+      actionLabel: {
+        VOTE: t("action.VOTE"),
+        MAUL: t("action.MAUL"),
+        INVESTIGATE: t("action.INVESTIGATE"),
+        PROTECT: t("action.PROTECT"),
+        SHOT: t("action.SHOT"),
+        RAGE: t("action.RAGE"),
+        POINT: t("action.POINT"),
+        EXPLORE: t("action.EXPLORE"),
+        BLOCK: t("action.BLOCK"),
+        PLAGUE: t("action.PLAGUE"),
+        LOOK: t("action.LOOK"),
+        REVENGE: t("action.REVENGE"),
+        LAST_CHANCE: t("action.LAST_CHANCE"),
+        BLOWUP: t("action.BLOWUP"),
+        SLEEP: t("action.SLEEP"),
+      } satisfies Record<ActionType, string>,
+      factionLabel: {
+        GOOD: t("faction.GOOD"),
+        EVIL: t("faction.EVIL"),
+        VICTORY_STEALER: t("faction.VICTORY_STEALER"),
+        NEUTRAL: t("faction.NEUTRAL"),
+      } satisfies Record<Faction, string>,
+      settingLabel: {
+        MASTER_FREE: t("setting.MASTER_FREE"),
+        ILLUSIONIST_BLOCK: t("setting.ILLUSIONIST_BLOCK"),
+        LARGER_ROLE_NUMBER: t("setting.LARGER_ROLE_NUMBER"),
+        DORKY_SEEN_AS_WOLF: t("setting.DORKY_SEEN_AS_WOLF"),
+        WOLVES_KNOW_DORKY: t("setting.WOLVES_KNOW_DORKY"),
+        TIE_WOLVES_WIN: t("setting.TIE_WOLVES_WIN"),
+      } satisfies Record<Setting, string>,
+      /** "Night 2" or "Day 2 – Ballot 1" (or the Italian name) */
+      stepTitle: (subphase: Subphase, round: number) =>
+        subphase === "NIGHT"
+          ? t("game.title.night", { round })
+          : t("game.title.day", { round, subphase: t(`subphase.${subphase}` as MessageKey) }),
+      /** "PLAGUE_SPREADER" -> "Plague spreader" (or the Italian name) */
+      roleLabel: (r: Role | string) => t(`role.${r}` as MessageKey),
+      formatDate: (iso: string | null | undefined) => formatDateFor(iso, lang),
+    }),
+    [t, lang],
+  );
+}

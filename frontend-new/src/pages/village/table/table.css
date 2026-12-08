@@ -1,0 +1,257 @@
+/* Round table (variant F2: "the table is the interface"). Scoped to the tbl- prefix; colours from the lf-* tokens. */
+
+/* Registered so the night/day colours (gradient stops included) transition instead of snapping, in both directions and
+   across theme flips; GameTable carries the same list over when the table remounts. */
+@property --tbl-bg-0 { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --tbl-bg-1 { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --tbl-bg-2 { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --tbl-evil { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --tbl-good { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --tbl-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --tbl-target { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --tbl-flame { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+.tbl-stage {
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 9999px;
+  border: 3px double var(--lf-brass);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35), 0 6px 14px rgba(60, 40, 20, 0.2);
+  background: radial-gradient(circle at 50% 50%, var(--tbl-bg-0) 0%, var(--tbl-bg-1) 64%, var(--tbl-bg-2) 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tbl-stage {
+    transition: color 800ms ease-in-out, --tbl-bg-0 800ms ease-in-out, --tbl-bg-1 800ms ease-in-out,
+      --tbl-bg-2 800ms ease-in-out, --tbl-evil 800ms ease-in-out, --tbl-good 800ms ease-in-out,
+      --tbl-ink 800ms ease-in-out, --tbl-target 800ms ease-in-out, --tbl-flame 800ms ease-in-out;
+  }
+}
+
+/* Night: firelight in the dark (same in both themes). */
+.tbl-night {
+  --tbl-bg-0: #3b2a18;
+  --tbl-bg-1: #140f0a;
+  --tbl-bg-2: #060403;
+  color: #f3e6c8;
+  --tbl-shadow: 0 1px 2px #000;
+  --tbl-evil: #ff8c7a;
+  --tbl-good: #a6e6a0;
+  --tbl-ink: #f3e6c8;
+  --tbl-target: #ffd27a;
+  --tbl-flame: #f0b25a;
+}
+
+/* Day: the table in the sun (light); the dark variant of the day is the same table at dusk. */
+.tbl-day {
+  --tbl-bg-0: #fbe9c0;
+  --tbl-bg-1: #ecd29c;
+  --tbl-bg-2: #d9b775;
+  color: var(--lf-ink);
+  --tbl-shadow: 0 0 3px var(--lf-paper);
+  --tbl-evil: var(--lf-rubric);
+  --tbl-good: var(--lf-felt);
+  --tbl-ink: var(--lf-ink);
+  --tbl-target: var(--lf-felt);
+  --tbl-flame: #9a4a16;
+}
+.dark .tbl-day {
+  --tbl-bg-0: #4a3a24;
+  --tbl-bg-1: #2f261c;
+  --tbl-bg-2: #231c14;
+  color: var(--lf-ink);
+  --tbl-shadow: 0 0 3px #2f261c;
+  --tbl-evil: var(--lf-rubric);
+  --tbl-good: #8fcf9c;
+  --tbl-target: #6fa36f;
+  --tbl-flame: #d9894a;
+}
+
+.tbl-fire {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 150, 60, 0.5) 0%, rgba(255, 150, 60, 0) 70%);
+}
+
+.tbl-centre {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+.tbl-centre-title {
+  font-family: var(--font-lf-title);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+.tbl-centre-flame {
+  color: var(--tbl-flame);
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.tbl-text-shadow {
+  text-shadow: var(--tbl-shadow);
+}
+
+/* Seat: the token (lf-token) sized and stated here. */
+.tbl-seat {
+  position: relative;
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 0.875rem;
+  box-shadow: var(--lf-shadow-token);
+  cursor: pointer;
+}
+.tbl-seat:disabled {
+  cursor: default;
+}
+.tbl-seat-disabled {
+  opacity: 0.5;
+}
+.tbl-target {
+  outline: 2px dashed var(--tbl-target);
+  outline-offset: 4px;
+}
+.tbl-selected {
+  box-shadow: 0 0 0 3px var(--lf-paper), 0 0 0 6px var(--lf-rubric);
+}
+.tbl-mine {
+  outline: 3px solid var(--lf-brass);
+  outline-offset: 3px;
+}
+.tbl-glow {
+  box-shadow: 0 0 0 3px #ffd27a, 0 0 12px 4px rgba(255, 190, 90, 0.7);
+}
+
+.tbl-badge {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 2px solid var(--lf-paper);
+  font-size: 0.6875rem;
+}
+.tbl-badge-votes {
+  left: -0.5rem;
+  top: -0.5rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.25rem;
+  background: var(--lf-wax);
+  color: var(--lf-wax-text);
+  font-weight: 700;
+  font-size: 0.75rem;
+}
+
+/* Arrows: the stroke colour comes from the marker's tone class (see Arrows.tsx). */
+/* The path is in CSS (`d`) so a re-pointed arrow moves its end; browsers without CSS `d` use the attribute. */
+.tbl-arrow {
+  d: var(--tbl-d);
+  fill: none;
+  stroke-width: 0.7;
+  stroke-linecap: round;
+  stroke-dasharray: 2 1.2;
+}
+.tbl-arrow-evil {
+  stroke: var(--tbl-evil);
+}
+.tbl-arrow-good {
+  stroke: var(--tbl-good);
+}
+.tbl-arrow-ink {
+  stroke: var(--tbl-ink);
+}
+.tbl-head-evil {
+  fill: var(--tbl-evil);
+}
+.tbl-head-good {
+  fill: var(--tbl-good);
+}
+.tbl-head-ink {
+  fill: var(--tbl-ink);
+}
+
+/* Flip card: the back shows first, the face sits on the back side of the 3D box. */
+.tbl-flip {
+  position: relative;
+  display: block;
+  perspective: 600px;
+}
+.tbl-flip-inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+}
+.tbl-flip-up .tbl-flip-inner {
+  transform: rotateY(180deg);
+}
+.tbl-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.tbl-face-role {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tbl-glow {
+    animation: tbl-pulse 1.6s ease-in-out infinite;
+  }
+  .tbl-arrow {
+    animation: tbl-march 1.2s linear infinite;
+    transition: d 500ms ease-in-out, opacity 300ms;
+  }
+  /* A new arrow grows out of its source seat. */
+  @starting-style {
+    .tbl-arrow {
+      d: var(--tbl-d0);
+      opacity: 0;
+    }
+    .tbl-badge-votes {
+      transform: scale(0);
+    }
+  }
+  .tbl-badge-votes {
+    transition: transform 200ms ease-out;
+  }
+  .tbl-flip-inner {
+    transition: transform 500ms ease;
+  }
+  .tbl-seat {
+    transition: filter 150ms, background-color 500ms, color 500ms, opacity 300ms, box-shadow 300ms;
+  }
+}
+
+@keyframes tbl-march {
+  to {
+    stroke-dashoffset: -6.4;
+  }
+}
+@keyframes tbl-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px #ffd27a, 0 0 8px 2px rgba(255, 190, 90, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 5px #ffd27a, 0 0 20px 8px rgba(255, 190, 90, 0.8);
+  }
+}

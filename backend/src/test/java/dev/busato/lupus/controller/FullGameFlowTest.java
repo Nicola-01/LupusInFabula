@@ -278,18 +278,12 @@ class FullGameFlowTest {
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(f3, seer)));
 
-    // ballot 1: the wolf and the knight vote F3 -> F3 dies at the stake; the wolf still stands against two
+    // ballot 1: the wolf and the knight vote F3 -> F3 dies at the stake; the wolf still stands against two,
+    // and nothing can happen after a plain stake: round 2 night at once
     step(game, votes(wolf, f3, knight, f3))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
         .andExpect(jsonPath("$.eliminated").value(f3))
         .andExpect(jsonPath("$.deaths", contains(f3)))
-        .andExpect(jsonPath("$.winner", nullValue()));
-
-    // extra: nothing more to add, the day ends
-    step(game, "{}")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.deaths", empty()))
         .andExpect(jsonPath("$.winner", nullValue()))
         .andExpect(jsonPath("$.round").value(2))
         .andExpect(jsonPath("$.phase").value("NIGHT"))
@@ -395,15 +389,11 @@ class FullGameFlowTest {
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(carpenter, wolf)));
 
-    // ballot 1: the carpenter goes to the stake, but saves himself with the wood
+    // ballot 1: the carpenter goes to the stake, but saves himself with the wood: nobody dies and,
+    // nothing can happen after a plain stake, the second round starts at once
     step(game, votes(seer, carpenter, f2, carpenter, f3, carpenter))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
-        .andExpect(jsonPath("$.eliminated").value(carpenter));
-
-    // extra: nobody dies, the day ends and the second round starts
-    step(game, "{}")
-        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.eliminated").value(carpenter))
         .andExpect(jsonPath("$.deaths", empty()))
         .andExpect(jsonPath("$.winner", nullValue()))
         .andExpect(jsonPath("$.round").value(2))
@@ -421,18 +411,12 @@ class FullGameFlowTest {
         .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
         .andExpect(jsonPath("$.candidates", containsInAnyOrder(carpenter, wolf)));
 
-    // ballot 1: the carpenter has no last chance left: he dies at the stake; the wolf, the seer and F3 are left
+    // ballot 1: the carpenter has no last chance left: he dies at the stake; the wolf, the seer and F3 are left.
+    // Nothing can happen after a plain stake, so 1 against 2 goes on at once in the night
     step(game, votes(seer, carpenter, f3, carpenter))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.subphase").value("EXTRA"))
         .andExpect(jsonPath("$.eliminated").value(carpenter))
         .andExpect(jsonPath("$.deaths", contains(carpenter)))
-        .andExpect(jsonPath("$.winner", nullValue()));
-
-    // extra: nothing more to add, 1 against 2, the game goes on
-    step(game, "{}")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.deaths", empty()))
         .andExpect(jsonPath("$.winner", nullValue()))
         .andExpect(jsonPath("$.phase").value("NIGHT"));
 

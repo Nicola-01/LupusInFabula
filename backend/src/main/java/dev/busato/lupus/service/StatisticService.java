@@ -64,6 +64,7 @@ public class StatisticService {
         game.getStartedAt(),
         game.getEndedAt(),
         game.getRound(),
+        game.getPlayers().size(),
         role,
         role.getWithWhoWins(),
         game.getWinner(),

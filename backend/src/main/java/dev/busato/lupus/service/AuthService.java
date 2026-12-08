@@ -55,6 +55,8 @@ public class AuthService {
             .findFirstByMasterIdAndEndedAtIsNull(playerId)
             .map(Game::getPublicId)
             .orElse(null);
-    return new SessionResponse(playerMapper.mapToResponse(player), gamemaster);
+    String currentGame =
+        gameRepository.findOpenGameIdsOf(playerId).stream().findFirst().orElse(null);
+    return new SessionResponse(playerMapper.mapToResponse(player), gamemaster, currentGame);
   }
 }

@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Limit;
@@ -246,7 +247,7 @@ public class GameService {
     for (int i = 0; i < MAX_DEALS; i++) {
       Collections.shuffle(deck);
       List<Role> candidate = new ArrayList<>(deck.subList(0, seated));
-      if (unbalanced(candidate) == null) return candidate;
+      if (unbalanced(candidate) == null && !belowMinimum(candidate)) return candidate;
     }
     throw new InvalidGameException("Cannot deal a balanced set of roles from this deck");
   }
@@ -260,9 +261,21 @@ public class GameService {
       if (count > role.getMaxNumber())
         throw new InvalidGameException(
             "At most " + role.getMaxNumber() + " " + role.name() + ", got " + count);
+      if (count > 0 && count < role.getMinNumber())
+        throw new InvalidGameException(
+            "At least " + role.getMinNumber() + " " + role.name() + " when present, got " + count);
       for (int i = 0; i < count; i++) cards.add(role);
     }
     return cards;
+  }
+
+  /** True if a role in the hand has fewer cards than its minNumber (e.g. a lone mason). */
+  static boolean belowMinimum(List<Role> hand) {
+    return hand.stream()
+        .collect(Collectors.groupingBy(r -> r, Collectors.counting()))
+        .entrySet()
+        .stream()
+        .anyMatch(e -> e.getValue() < e.getKey().getMinNumber());
   }
 
   /** Null if the cards are balanced, else the message(s) telling what is wrong. */

@@ -15,6 +15,7 @@ import dev.busato.lupus.model.Role;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -419,5 +420,12 @@ class DayResolverTest {
 
     assertThrows(InvalidActionException.class,
         () -> DayResolver.revenge(t, 2, List.of(new Action(1, ActionType.MAUL, 3))));
+  }
+
+  @Test
+  void tiedIsTrueOnlyWhenMoreThanOneSeatHasTheMostVotes() {
+    assertTrue(DayResolver.tied(Map.of(1, 2, 2, 2)));
+    assertFalse(DayResolver.tied(Map.of(1, 2, 2, 1)));
+    assertFalse(DayResolver.tied(Map.of()));
   }
 }

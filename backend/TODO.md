@@ -33,7 +33,7 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 
 - [x] `GET /user/me`, `PUT /user/me` (username, email, password), `DELETE /user/me` (soft delete, D4: username bloccato, email liberata)
 - [x] `GET /user/{username}` (sostituisce `GET /api/habitant/{username}`, rimosso)
-- [x] `GET /user/search/{text}` (min 2 caratteri, max 20, esclude cancellati e se stessi)
+- [x] `GET /user/search/{text}` (min 1 carattere non vuoto, max 20, esclude cancellati e se stessi)
 - [x] `GET/POST/DELETE /user/me/friend` (amicizia a senso unico, D6; DELETE con body)
 
 ## 3. Creazione partita (`/game/create`, `/game/settings`, `/game/list`)
@@ -76,7 +76,6 @@ di sessione viaggia da solo. Dettagli in `security/README.md`.
 - [ ] Molti test unitari: è la parte con più regole
 - [x] Pubblicare un evento a ogni cambio di stato (azione, fase, fine partita), così lo step 6 (WebSocket) lo ascolta senza toccare la logica
 
-Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove impostazioni serve un `ALTER TABLE` a mano sul DB di sviluppo (o reset).
 
 ## 6. Tempo reale
 
@@ -90,6 +89,7 @@ Nota: `ddl-auto=update` non aggiorna il CHECK di `game_setting`: con le nuove im
 
 ## 8. Integrazione
 
+- [x] Schema da Hibernate (ddl-auto=update, test con create-drop su lupus_test); partite storiche in src/main/database/03_ourGames.sql, da lanciare a mano una volta
 - [ ] Versione dell'app nel bundle alla build (build-arg `APP_VERSION` dal branch `release/vX.Y.Z` → Vite `define`), niente `GET /config.js`: la versione mostrata è sempre quella della UI caricata. (FinanceWebApp usa `config.js` a runtime perché una sola immagine serve demo e prod; qui c'è una sola installazione.)
 - [ ] Aggiornamento automatico: la build scrive anche `version.json` (servito `no-cache`); il frontend lo rilegge quando la scheda torna visibile e a ogni cambio pagina; se la versione è diversa, il prossimo cambio pagina è un caricamento completo (UI nuova). Mai ricaricare in mezzo a un form o durante la partita senza un cambio pagina. Niente service worker.
 - [ ] `index.html` con `Cache-Control: no-cache`, asset di Vite (nomi con hash) con cache lunga `immutable`: senza, un browser può tenere la UI vecchia dopo una release
