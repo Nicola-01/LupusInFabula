@@ -6,6 +6,7 @@ import { useRoles } from "@/lib/useRoles";
 import { cn } from "@/lib/utils";
 import { factionOf } from "./Faction";
 import { RoleIcon } from "./RoleIcon";
+import { useFitText } from "./useFitText";
 
 // Drawn role card (variant A3 "Parchment, illuminated window" for lg/md, variant A for sm).
 // Colours and depth helpers are copied from the mock (src/mocks/cards/fx.ts): the mocks are not imported.
@@ -38,7 +39,6 @@ const ROWS: Record<"lg" | "md", string> = {
   lg: "grid-rows-[auto_minmax(0,9fr)_minmax(0,6fr)_auto]",
   md: "grid-rows-[auto_minmax(0,1fr)_auto]",
 };
-const NAME_FONT: Record<"lg" | "md", number> = { lg: 13, md: 11 };
 const STARS = "radial-gradient(rgba(255,255,255,.35) 1px, transparent 1.5px)";
 const SHADOW = "shadow-[0_2px_6px_rgba(0,0,0,.35)]";
 const CORNERS = ["left-1 top-1", "right-1 top-1", "bottom-1 left-1", "bottom-1 right-1"];
@@ -82,6 +82,9 @@ export function RoleCard({
     "aria-label": decorative ? undefined : name,
     "aria-hidden": decorative ? ("true" as const) : undefined,
   };
+  // Hooks before the sm early return. Unused on sm (no element gets the refs).
+  const nameRef = useFitText<HTMLSpanElement>(9, size === "lg" ? 18 : 14, name);
+  const descRef = useFitText<HTMLParagraphElement>(8, 15, description);
 
   if (size === "sm") {
     return (
@@ -113,11 +116,11 @@ export function RoleCard({
     >
       <div className={cn("relative grid h-full overflow-hidden rounded-[8px] bg-lf-paper text-lf-ink", ROWS[size])} style={PAPER}>
         <div className="flex min-w-0 items-center justify-center gap-1.5 px-3 pt-2">
-          <i className={cn("fas text-[10px]", f.icon)} aria-hidden="true" style={{ color: f.color }} />
-          <span className="min-w-0 truncate font-lf-heading font-bold" style={{ fontSize: NAME_FONT[size] }}>
+          <i className={cn("fas text-[11px]", f.icon)} aria-hidden="true" style={{ color: f.color }} />
+          <span ref={nameRef} className="min-w-0 truncate font-lf-heading font-bold">
             {name}
           </span>
-          <i className={cn("fas text-[10px]", f.icon)} aria-hidden="true" style={{ color: f.color }} />
+          <i className={cn("fas text-[11px]", f.icon)} aria-hidden="true" style={{ color: f.color }} />
         </div>
         <div className="flex min-h-0 justify-center py-2">
           <div className="h-full w-[85%] rounded-t-full rounded-b-md p-[2px]" style={{ background: BRASS }}>
@@ -140,11 +143,11 @@ export function RoleCard({
         {size === "lg" && (
           <div className="flex min-h-0 flex-col gap-1 overflow-hidden px-3 pt-1">
             <Divider />
-            <p className="line-clamp-6 overflow-hidden font-lf-body text-[10px] leading-snug text-lf-ink2">{description}</p>
+            <p ref={descRef} className="min-h-0 flex-1 overflow-hidden font-lf-body leading-snug text-lf-ink2">{description}</p>
           </div>
         )}
         <div
-          className="flex items-center justify-center gap-1.5 whitespace-nowrap pb-2 pt-1 text-[10px] font-bold"
+          className="flex items-center justify-center gap-1.5 whitespace-nowrap pb-2 pt-1 text-[11px] font-bold"
           style={{ color: f.color }}
         >
           <span className="h-px w-4" style={{ backgroundColor: f.color }} />

@@ -6,7 +6,7 @@ import { useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import type { ReplayStep } from "@/pages/replay/buildReplay";
 
-/** "phase" (night, day vote start): a diamond. "sub" (later subphases): a small dot. "now" (last stop): a triangle, the "you are here" mark. Filled when shown. Fixed h-4 box, so the line runs through every marker. */
+/** "phase" (night, day vote start): a diamond. "sub" (later subphases): a small dot. "now" (last stop, game running): a triangle, the "you are here" mark; at the end the last stop is a diamond. Filled when shown. Fixed h-4 box, so the line runs through every marker. */
 function Marker({ kind, active }: { kind: "phase" | "sub" | "now"; active: boolean }) {
   return (
     <span className="flex h-4 items-center justify-center" aria-hidden="true">
@@ -48,6 +48,7 @@ export function Storyline({
   }, [at]);
   const last = steps.length - 1;
   const current = at ?? steps.length; // "now" is one past the last step
+  const ended = nowLabel !== undefined; // the caller passes nowLabel only when the game is over
   // connector after stop i: filled up to the shown stop, faint after it
   const track = (filled: boolean) =>
     cn(
@@ -82,9 +83,9 @@ export function Storyline({
             </button>
           </li>
         ))}
-        <li className={cn("relative isolate flex min-w-[4.5rem] max-w-32 flex-1 basis-0 flex-col items-center after:-right-6", track(false))}>
+        <li className={cn("relative isolate flex min-w-[4.5rem] max-w-32 flex-1 basis-0 flex-col items-center", !ended && cn("after:-right-6", track(false)))}>
           <button type="button" aria-label={`${nowLabel ?? t("game.story.now")}, ${nowText}`} aria-current={at === null ? "step" : undefined} onClick={() => onSelect(null)} className={stop(at === null)}>
-            <Marker kind="now" active={at === null} />
+            <Marker kind={ended ? "phase" : "now"} active={at === null} />
             {nowLabel && <span>{nowLabel}</span>}
             <span>{nowText}</span>
           </button>

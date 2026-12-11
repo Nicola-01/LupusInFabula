@@ -187,31 +187,6 @@
   fill: var(--tbl-ink);
 }
 
-/* Flip card: the back shows first, the face sits on the back side of the 3D box. */
-.tbl-flip {
-  position: relative;
-  display: block;
-  perspective: 600px;
-}
-.tbl-flip-inner {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  transform: rotateY(0deg);
-}
-.tbl-flip-up .tbl-flip-inner {
-  transform: rotateY(180deg);
-}
-.tbl-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.tbl-face-role {
-  transform: rotateY(180deg);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .tbl-glow {
     animation: tbl-pulse 1.6s ease-in-out infinite;
@@ -232,9 +207,6 @@
   }
   .tbl-badge-votes {
     transition: transform 200ms ease-out;
-  }
-  .tbl-flip-inner {
-    transition: transform 500ms ease;
   }
   .tbl-seat {
     transition: filter 150ms, background-color 500ms, color 500ms, opacity 300ms, box-shadow 300ms;

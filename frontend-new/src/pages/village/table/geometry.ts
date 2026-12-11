@@ -11,12 +11,6 @@ export function seatPos(i: number, n: number): Point {
   return { x: 50 + SEAT_RADIUS * Math.cos(a), y: 50 + SEAT_RADIUS * Math.sin(a) };
 }
 
-/** The point `distance` further from the centre than `p`, on the same ray (used to put the revealed cards outside the seats). */
-export function outwardFrom(p: Point, distance: number): Point {
-  const dx = p.x - 50, dy = p.y - 50, d = Math.hypot(dx, dy) || 1;
-  return { x: p.x + (dx / d) * distance, y: p.y + (dy / d) * distance };
-}
-
 /** Average of the points: where a group of seats "points" from. */
 export function centroid(points: Point[]): Point {
   const n = points.length;

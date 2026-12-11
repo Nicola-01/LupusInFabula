@@ -33,20 +33,18 @@ type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "selected" | "ar
 
 /**
  * The round table fed from the game state. `play` carries the tapping state of the play form
- * (or the live votes); without it the table is read only. `revealed` shows every role (game over).
+ * (or the live votes); without it the table is read only.
  */
 export function Board({
   status,
   players,
   me,
   play = {},
-  revealed = false,
 }: {
   status: Status;
   players: Player[];
   me?: string;
   play?: Play;
-  revealed?: boolean;
 }) {
   const { t } = useI18n();
   const { subphaseLabel } = useLabels();
@@ -63,7 +61,6 @@ export function Board({
       subtitle={`${subphaseLabel[status.subphase]} · ${plural(t, "game.alive", alive)}`}
       centre={!status.winner && status.deadline ? <Countdown deadline={status.deadline} /> : undefined}
       me={me}
-      revealed={revealed}
       {...play}
     />
   );

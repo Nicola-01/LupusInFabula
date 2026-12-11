@@ -191,3 +191,35 @@ Risposta: fatto. Oggi (prima della modifica) con il master si entrava **sempre**
 (un unto di oggi è vivo). Altrimenti la risposta del rogo (`POST /game/actions` del voto) ha già `round`+1, `NIGHT`,
 `NIGHT`, con `eliminated` e `deaths` del rogo. Il carpentiere non c'entra: il suo potere si applica nel rogo stesso.
 MASTER_FREE invariato (lì `EXTRA` resta solo per la vendetta di Sam). Nessun cambio di schema.
+
+## 16. Descrizioni dei ruoli troppo lunghe per la carta — risolto
+La carta del ruolo (frontend) mostra la descrizione nello spazio sotto l'illustrazione e adatta il carattere allo
+spazio: con testi oltre ~200 caratteri il carattere scende a 8–9px. Proposta di testi più corti (stesso significato,
+da verificare con `rules.md`), da mettere in `model/Role` (en) e `messages_it.properties` (it). I ruoli non elencati
+restano come sono. Dubbi segnati con (?).
+
+| Ruolo | en | it |
+|---|---|---|
+| BERSERKER | Once per game, at night, he attacks two players and dies that same night. The knight cannot stop him. | Una sola volta per partita, di notte, attacca due giocatori e muore quella stessa notte. Il cavaliere non lo ferma. |
+| PUPPY | A wolf of the pack, but the seer sees him as Not Wolf. If he is the last wolf, he cannot be mauled on his first night alone. | Lupo del branco, ma il veggente lo vede Non lupo. Se resta l'ultimo lupo, la prima notte da solo non può essere sbranato. |
+| PLAGUE_SPREADER | At night he anoints a player. The next day the anointed cannot say yes or no, or dies; the anointing spreads to both neighbours. | Di notte unge un giocatore. Il giorno dopo l'unto non può dire sì o no, o muore; l'unzione passa ai due vicini. |
+| DORKY | A wolf who does not know the pack. Each night he points at a player: if it is a wolf, he joins the pack. If he is the last wolf, he becomes the pack. | Lupo che non conosce il branco. Ogni notte indica un giocatore: se è un lupo, entra nel branco. Se resta l'ultimo lupo, diventa lui il branco. |
+| EXPLORER (?) | A wolf who may act once per game: that night he alone mauls the pack's victim. | Lupo che può agire una sola volta per partita: quella notte sbrana lui, e solo lui, la vittima del branco. |
+| SHERIFF | At night he may kill a player. A pack member or a victory stealer dies; a villager makes the sheriff die instead. | Di notte può uccidere un giocatore. Se è del branco o un ladro di vittoria muore lui; se è un contadino muore lo sceriffo. |
+| KNIGHT | At night he protects a player from the wolves (not from the anointing). Never himself, never the same player two nights in a row. | Di notte protegge un giocatore dai lupi (non dall'unzione). Non se stesso, né la stessa persona due notti di fila. |
+| SEER | At night he asks the master whether a player is a wolf. If he probes the hamster, it dies and he is not told. | Di notte chiede al master se un giocatore è un lupo. Se sonda il criceto mannaro, il criceto muore e lui non lo sa. |
+| CARPENTER | Once per game, if he is voted to the stake, he refuses the wood: no stake that day. | Una volta per partita, se viene votato al rogo, si rifiuta di dare la legna: quel giorno niente rogo. |
+| KAMIKAZE (?) | If the wolves attack him at night, he dies together with the wolf who mauls him. | Se di notte i lupi lo attaccano, muore insieme al lupo che lo sbrana. |
+| SAM | If he dies by day, for any reason, he points at a player, who dies at once. | Se muore di giorno, per qualunque motivo, indica un giocatore, che muore subito. |
+| WOLF | The wolves know each other and each night agree on whom to maul. | I lupi si conoscono e ogni notte scelgono insieme chi sbranare. |
+| HAMSTER | Wolves cannot kill him. He dies if the seer probes him or the knight protects him. Wins if he survives with the villagers. | I lupi non possono ucciderlo. Muore se il veggente lo sonda o il cavaliere lo protegge. Vince se sopravvive con i contadini. |
+| MEDIUM (?) | Each night the master tells him whether the player burnt at the stake was Wolf or Not Wolf. | Ogni notte il master gli dice se il giocatore morto al rogo era Lupo o Non lupo. |
+
+(?) EXPLORER: il testo originale ("the wolves' first action will be to maul... only the explorer can maul") non è
+chiaro, correggi secondo il motore. KAMIKAZE: tolti il ricattatore e il bombardiere, che non sono ruoli del gioco.
+MEDIUM: tolto "dalla seconda notte (prima notte della partita)", che si contraddice; rimettilo se serve.
+PUPPY: tolto "può essere proposto per lo spretamento" (non è una regola di questo gioco).
+
+Risposta: applicato (su richiesta dell'utente) in `model/Role` e `messages_it.properties`, con le correzioni secondo
+`rules.md` 12: Sam solo se votato (regola 9), kamikaze esplode sui visitatori (3, 29), cucciolo sbrana solo da ultimo
+lupo (18, 31), esploratore supera il cavaliere, medium dalla seconda notte (11), dorky entra anche senza lupi (19).

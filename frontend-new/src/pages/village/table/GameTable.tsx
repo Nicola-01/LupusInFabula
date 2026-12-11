@@ -1,11 +1,10 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Flame } from "lucide-react";
 import type { RoleName } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { plural, useI18n } from "@/i18n";
 import { ArrowLayer } from "./Arrows";
-import { FlipCard } from "./FlipCard";
-import { outwardFrom, seatPos, type Point } from "./geometry";
+import { seatPos } from "./geometry";
 import { Seat } from "./Seat";
 import "./table.css";
 
@@ -24,13 +23,8 @@ export type GameTableProps = {
   selected?: string | null;
   counts?: Record<string, number>; // vote counts
   arrows?: Arrow[]; // from a username (or several: their centroid) to a username
-  revealed?: boolean; // show the role cards face up next to the seats (game over)
   onTap?: (username: string) => void; // undefined = read only
 };
-
-type PlacedSeat = { seat: SeatInfo; point: Point };
-
-const place = (p: Point): CSSProperties => ({ left: `${p.x}%`, top: `${p.y}%`, transform: "translate(-50%, -50%)" });
 
 /** Without `onTap`, none. Seats the server lists as actors or targets are tappable (dead voters included); with no `targets`, the living. */
 export function isTappable(seat: SeatInfo, onTap: GameTableProps["onTap"], actors: string[], targets: string[] | undefined) {
@@ -48,17 +42,6 @@ function Centre({ title, subtitle, centre }: Pick<GameTableProps, "title" | "sub
       {subtitle && <span className="text-[11px] font-bold">{subtitle}</span>}
       {centre}
     </div>
-  );
-}
-
-/** Role cards face up, just outside each seat that has a role. */
-function RevealedCards({ placed }: { placed: PlacedSeat[] }) {
-  return placed.map(({ seat, point }, i) =>
-    seat.role ? (
-      <div key={seat.username} className="absolute" style={place(outwardFrom(point, 15))}>
-        <FlipCard role={seat.role} up delay={i * 80} className="h-12 w-8" />
-      </div>
-    ) : null,
   );
 }
 
@@ -93,7 +76,7 @@ function useCarriedLook() {
 
 /** The round table: seats on a circle, arrows across it, the centre in the middle. Read only unless `onTap` is given. */
 export function GameTable(props: GameTableProps) {
-  const { seats, phase, title, subtitle, centre, me, actors = [], targets, selected = null, counts = {}, arrows = [], revealed = false, onTap } = props;
+  const { seats, phase, title, subtitle, centre, me, actors = [], targets, selected = null, counts = {}, arrows = [], onTap } = props;
   const { t } = useI18n();
   const placed = seats.map((seat, i) => ({ seat, point: seatPos(i, seats.length) }));
   const positions = new Map(placed.map(({ seat, point }) => [seat.username, point]));
@@ -111,7 +94,7 @@ export function GameTable(props: GameTableProps) {
           username={seat.username}
           position={point}
           dead={seat.dead}
-          role={revealed ? null : seat.role}
+          role={seat.role}
           votes={counts[seat.username] ?? 0}
           mine={seat.username === me}
           glow={actors.includes(seat.username)}
@@ -121,7 +104,6 @@ export function GameTable(props: GameTableProps) {
           onTap={() => onTap?.(seat.username)}
         />
       ))}
-      {revealed && <RevealedCards placed={placed} />}
     </div>
   );
 }

@@ -15,9 +15,7 @@ public enum Role {
       WinFaction.FARMERS,
       1,
       1,
-      "He is the villager who provides wood for the bonfire. If he is voted out, he will refuse to"
-          + " provide the wood, and there will be no bonfire for that day. The power can only be used"
-          + " once."),
+      "Once per game, if he is voted to the stake, he refuses the wood: no stake that day."),
   FARMER(
       RoleType.GOOD,
       WinFaction.FARMERS,
@@ -36,17 +34,14 @@ public enum Role {
       WinFaction.FARMERS,
       1,
       1,
-      "He is a farmer by day and a kamikaze by night. If he is attacked, he will also kill the"
-          + " designated wolf. The blackmailer cannot block this, but the wolf bombarder can defuse"
-          + " it."),
+      "If he dies at night, he explodes and kills everyone who visited him that night."),
   KNIGHT(
       RoleType.GOOD,
       WinFaction.FARMERS,
       1,
       1,
-      "He is a farmer during the day, but at night he has the ability to protect a player from"
-          + " being mauled by wolves. This power does not protect against anointing. He cannot"
-          + " protect the same player twice in a row or himself."),
+      "At night he protects a player from the wolves (not from the anointing). Never himself,"
+          + " never the same player two nights in a row."),
   MASON(
       RoleType.GOOD,
       WinFaction.FARMERS,
@@ -59,59 +54,48 @@ public enum Role {
       WinFaction.FARMERS,
       1,
       1,
-      "At the beginning of each night he will be informed by the mayor whether the character who died"
-          + " at the stake was seen Wolf or Not Wolf. It is activated from the second night by default"
-          + " (first night of the game)."),
+      "From the second night, each night he learns whether a dead player was Wolf or Not Wolf."),
   SAM(
       RoleType.GOOD,
       WinFaction.FARMERS,
       1,
       1,
-      "If Sam should die during the day (for any reason, including because of a vote), he has the"
-          + " right to utter the last words: \"DIE\" while pointing at a player. That player will be"
-          + " killed immediately."),
+      "If he is voted to the stake, before dying he points at a player, who dies at once."),
   SEER(
       RoleType.GOOD,
       WinFaction.FARMERS,
       1,
       1,
-      "He is a peasant during the day, like any other. At night, he can ask the mayor if a player is"
-          + " a wolf. If he probes the hamster, it dies, but the seer remains uninformed of their role"
-          + " and death."),
+      "At night he asks whether a player is a wolf. If he probes the hamster, it dies and he is"
+          + " not told."),
   SHERIFF(
       RoleType.GOOD,
       WinFaction.FARMERS,
       1,
       1,
-      "During the night, the sheriff may decide to select a person and kill them. If the designated"
-          + " person is a wolf pack, or a victory stealer, he will die, but if the designated person is"
-          + " a villager, the sheriff himself will die."),
+      "At night he may shoot a player. A pack member or a victory stealer dies; a villager makes"
+          + " the sheriff die instead."),
   BERSERKER(
       RoleType.EVIL,
       WinFaction.WOLVES,
       1,
       1,
-      "The Berserker can only unleash his rage one during the game. This occurs on the night he is"
-          + " activated, where he has the ability to attack two players in a single turn. However, this"
-          + " action results in his death that same night. He can bypass the knight by making his"
-          + " protection ineffective."),
+      "Once per game, at night, he attacks two players, passing the knight's protection, and dies"
+          + " that same night."),
   DORKY(
       RoleType.EVIL,
       WinFaction.WOLVES,
       1,
       1,
-      "He is a wolf, but does not know the identities of the other members of the pack. Each night he"
-          + " indicate another player: if the chosen player is a wolf, he will join the pack as a wolf."
-          + " If he is the last wolf in the game without having succeeded in joining the pack, he will"
-          + " become the wolf pack himself."),
+      "A wolf who does not know the pack. Each night he points at a player: if it is a wolf, he"
+          + " joins the pack. If no wolves are left, he joins it anyway."),
   EXPLORER(
       RoleType.EVIL,
       WinFaction.WOLVES,
       1,
       1,
-      "A cunning and fast wolf is sent out to facilitate the movement of the pack. Only once during the"
-          + " game can he decide to act, in which case the wolves' first action will be to maul their"
-          + " victim. Of course, only the explorer can maul."),
+      "A wolf of the pack. Once per game he can explore: his attack passes the knight's"
+          + " protection."),
   GIUDA(
       RoleType.EVIL,
       WinFaction.WOLVES,
@@ -124,24 +108,21 @@ public enum Role {
       WinFaction.WOLVES,
       1,
       1,
-      "The youngest member of the wolf pack usually joins in the wolf chat. However, due to his"
-          + " mischievous behaviour, the seer sees him as a Non-Wolf and he can be nominated for"
-          + " defrocking. If he is the last wolf remaining in the game, he cannot be mauled on the first"
-          + " night he is alone."),
+      "Always in the pack, but he mauls only when he is the last wolf, and not on his first night"
+          + " alone."),
   WOLF(
       RoleType.EVIL,
       WinFaction.WOLVES,
       5,
       1,
-      "Those who sow terror in the small village of Tabula. The wolves know each other and at night"
-          + " they agree to kill a character by deciding who among them will go and maul him."),
+      "The wolves know each other and each night agree on whom to maul."),
   HAMSTER(
       RoleType.VICTORY_STEALER,
       WinFaction.HAMSTER,
       1,
       1,
-      "He is a farmer during the day, but at night he is invulnerable to wolves. If the seer probes him"
-          + " or the guard protects him, he dies. The hamster wins if he survives with the villagers."),
+      "Wolves cannot kill him. He dies if the seer probes him or the knight protects him. Wins if"
+          + " he survives with the villagers."),
   JESTER(
       RoleType.VICTORY_STEALER,
       WinFaction.JESTER,
@@ -159,10 +140,8 @@ public enum Role {
       WinFaction.FARMERS,
       1,
       1,
-      "He is a peasant during the day, but at night he may select a player to be anointed as the mayor."
-          + " The anointed player cannot answer yes or no for the entire following day, or he will die on"
-          + " the spot. This will propagate the anointing to the two players next to them (left and"
-          + " right).");
+      "At night he anoints a player. The next day, if the anointed says yes or no, he dies and the"
+          + " anointing passes to his two neighbours.");
 
   private final RoleType type;
   private final WinFaction withWhoWins;

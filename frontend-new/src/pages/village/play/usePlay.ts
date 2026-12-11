@@ -29,6 +29,12 @@ import {
 
 type Play = S["PlayResponse"];
 
+/** The only voter (MASTER_FREE: you), kept selected so one tap votes. */
+const soleVoter = (options: Options) => {
+  const actors = options.actions.find((o) => o.type === "VOTE")?.actors ?? [];
+  return actors.length === 1 ? actors[0] : null;
+};
+
 export type UsePlayParams = {
   publicId: string;
   options: Options;
@@ -60,7 +66,7 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
   const [active, setActive] = useState<number | null>(() =>
     nextPendingIndex(options, initialPicks(options), 0),
   );
-  const [voter, setVoter] = useState<string | null>(null);
+  const [voter, setVoter] = useState<string | null>(() => soleVoter(options));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,7 +105,7 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
     if (isVote) {
       const next = tapForVote(votes, voter, username, voteEntry);
       setVotes(next.votes);
-      setVoter(next.voter);
+      setVoter(soleVoter(options) ?? next.voter);
       return;
     }
     if (active === null) return;

@@ -5,6 +5,7 @@ import {
   initialVotes,
   isReady,
   nextPendingIndex,
+  onlyMyVote,
   pickArrows,
   playBody,
   plagueBody,
@@ -45,6 +46,18 @@ describe("initialPicks / initialVotes", () => {
   it("starts every voter at null", () => {
     expect(initialVotes(vote([voteOpt]))).toEqual({ anna: null, eva: null });
     expect(initialVotes(vote([]))).toEqual({});
+  });
+});
+
+describe("onlyMyVote", () => {
+  it("keeps only my own voter in the VOTE entry and leaves the other entries alone", () => {
+    const o = night([
+      { type: "VOTE", actors: ["a", "b", "c"], targets: ["x"], required: true },
+      { type: "MAUL", actors: ["a", "b"], targets: ["x"], required: true },
+    ]);
+    const r = onlyMyVote(o, "b");
+    expect(r.actions[0].actors).toEqual(["b"]);
+    expect(r.actions[1].actors).toEqual(["a", "b"]);
   });
 });
 

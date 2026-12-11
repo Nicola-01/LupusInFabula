@@ -16,7 +16,7 @@ import { MasterCommands } from "./MasterCommands";
 import { MyCard } from "./MyCard";
 import { PlayOutcome } from "./PlayOutcome";
 import { ActionBar, SubmitButton } from "./play/ActionBar";
-import { isVoteSubphase, voteArrows, voteCounts, type Votes } from "./play/playState";
+import { isVoteSubphase, onlyMyVote, voteArrows, voteCounts, type Votes } from "./play/playState";
 import { usePlay, type PlayApi } from "./play/usePlay";
 import { PastStep } from "./PastStep";
 import { Secondary } from "./Secondary";
@@ -214,7 +214,7 @@ export function Village() {
   const isVoteSub = isVoteSubphase(status.subphase);
   const liveVotes = isVoteSub ? (votes ?? {}) : {};
   const myRole = players.find((p) => p.username === me)?.role ?? null;
-  const playing = actions && !winner ? actions : null;
+  const playing = actions && !winner ? (masterFree ? onlyMyVote(actions, me) : actions) : null;
 
   // only the master's own draft is shared live, and only when the master votes
   const onDraftVotes =
@@ -260,7 +260,7 @@ export function Village() {
 
   const extras = (
     <>
-      {!winner && myRole && !isMaster && <MyCard role={myRole} />}
+      {!winner && myRole && <MyCard role={myRole} />}
     </>
   );
 
@@ -310,7 +310,7 @@ export function Village() {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               />
-              <Board status={status} players={players} me={me} revealed />
+              <Board status={status} players={players} me={me} />
             </>
           ) : playing ? (
             <PlayBoard

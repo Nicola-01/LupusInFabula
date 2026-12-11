@@ -42,6 +42,12 @@ export function initialVotes(options: Options): Votes {
   return Object.fromEntries((voteEntry?.actors ?? []).map((a) => [a, null]));
 }
 
+/** MASTER_FREE: the server lists every voter in the VOTE entry, but you may only send your own vote. */
+export const onlyMyVote = (options: Options, me: string | undefined): Options => ({
+  ...options,
+  actions: options.actions.map((o) => (o.type === "VOTE" ? { ...o, actors: o.actors.filter((a) => a === me) } : o)),
+});
+
 /** Has an actor, and a target when the entry has targets. */
 const entryDone = (o: Option, p: Pick) =>
   p.actor !== null && (o.targets.length === 0 || p.target !== null);
