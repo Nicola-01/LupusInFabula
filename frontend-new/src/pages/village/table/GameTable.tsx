@@ -8,7 +8,7 @@ import { seatPos } from "./geometry";
 import { Seat } from "./Seat";
 import "./table.css";
 
-export type Arrow = { from: string | string[]; to: string; tone: "evil" | "good" | "ink" };
+export type Arrow = { from: string | string[]; to: string; tone: "evil" | "good" | "ink"; faint?: boolean }; // faint: someone else's choice
 export type SeatInfo = { username: string; dead: boolean; role: RoleName | null };
 
 export type GameTableProps = {

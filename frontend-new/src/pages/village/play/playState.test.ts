@@ -6,6 +6,8 @@ import {
   isReady,
   nextPendingIndex,
   onlyMyVote,
+  alreadyConfirmed,
+  pendingArrows,
   pickArrows,
   playBody,
   plagueBody,
@@ -164,5 +166,28 @@ describe("arrows and counts", () => {
     expect(pickArrows(o, picks)).toEqual([]);
     const withActor = { 0: { actor: "anna", target: "dina", skip: false } };
     expect(pickArrows(o, withActor)).toEqual([{ from: "anna", to: "dina", tone: "evil" }]);
+  });
+
+  it("pendingArrows shows the others' confirmations that have a target, not mine, not SLEEP", () => {
+    const o: Options = {
+      ...night([maul]),
+      pending: [
+        { sender: "a", actor: "a", type: "MAUL", target: "x" },
+        { sender: "me", actor: "a", type: "MAUL", target: "y" },
+        { sender: "b", actor: "b", type: "SLEEP", target: null },
+      ],
+    };
+    expect(pendingArrows(o, "me")).toEqual([{ from: "a", to: "x", tone: "evil", faint: true }]);
+  });
+
+  it("alreadyConfirmed: your vote is in the live votes, or your night action is not the pack's attack", () => {
+    const v = vote([voteOpt]);
+    expect(alreadyConfirmed(v, { me: "x" }, "me")).toBe(true);
+    expect(alreadyConfirmed(v, {}, "me")).toBe(false);
+    const n: Options = { ...night([sleep]), pending: [{ sender: "me", actor: "me", type: "SLEEP", target: null }] };
+    expect(alreadyConfirmed(n, {}, "me")).toBe(true);
+    const m: Options = { ...night([maul]), pending: [{ sender: "me", actor: "me", type: "MAUL", target: "x" }] };
+    expect(alreadyConfirmed(m, {}, "me")).toBe(false);
+    expect(alreadyConfirmed(v, { me: "x" }, undefined)).toBe(false);
   });
 });

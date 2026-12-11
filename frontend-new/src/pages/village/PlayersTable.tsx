@@ -7,48 +7,41 @@ import { useLabels } from "@/lib/labels";
 
 type Player = S["GamePlayerResponse"];
 
-/** One seat: token, name, role with its faction colour, and alive/dead state. */
+/** One seat as a compact line: token, name (and death line), role on its faction colour. */
 function PlayerRow({ player, me, factionColor }: { player: Player; me?: string; factionColor?: string }) {
   const { t } = useI18n();
-  const { roleLabel, subphaseLabel } = useLabels();
+  const { roleLabel } = useLabels();
   return (
-    <li
-      className={cn(
-        "flex flex-wrap items-center gap-3 rounded-sm border border-lf-brass border-l-[6px] bg-lf-paper p-2 text-lf-ink",
-        player.dead && "opacity-60",
-      )}
-      style={factionColor ? { borderLeftColor: factionColor } : undefined}
-    >
-      <span className="w-6 text-center font-lf-heading text-sm text-lf-ink2">{player.seat}</span>
+    <li className={cn("flex items-center gap-2 py-1.5 text-lf-ink", player.dead && "opacity-[.55]")}>
+      <span className="w-5 shrink-0 text-center font-lf-heading text-sm text-lf-ink2">{player.seat}</span>
       <UserToken username={player.username} size="sm" />
-      <span className="min-w-0 flex-1 truncate font-bold">
-        {player.username}
-        {player.username === me && <span className="font-normal text-lf-ink2"> ({t("game.you")})</span>}
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="truncate font-bold">
+          {player.username}
+          {player.username === me && <span className="font-normal text-lf-ink2"> ({t("game.you")})</span>}
+        </span>
+        {player.dead && (
+          <span className="shrink-0 text-xs text-lf-ink2">
+            <i className="fas fa-skull me-1" aria-hidden="true" />
+            <span className="sr-only">{t("game.players.dead")} </span>
+            {player.deathRound !== null && player.deathRound !== undefined &&
+              (player.deathSubphase === "NIGHT"
+                ? t("game.title.night", { round: player.deathRound })
+                : t("game.story.day", { round: player.deathRound }))}
+          </span>
+        )}
       </span>
-      <span className="flex items-center gap-1.5 text-sm">
+      <span
+        className="flex shrink-0 items-center gap-1.5 text-sm"
+        style={factionColor ? { color: factionColor } : undefined}
+      >
         {player.role ? (
           <>
             <RoleIcon role={player.role} />
             {roleLabel(player.role)}
           </>
         ) : (
-          <span className="text-lf-ink2">{t("game.hidden")}</span>
-        )}
-      </span>
-      <span className={cn("text-sm", player.dead && "basis-full")}>
-        {player.dead ? (
-          <>
-            <i className="fas fa-skull me-1" aria-hidden="true" />
-            {t("game.players.dead")}
-            {player.deathSubphase && (
-              <span className="text-lf-ink2">
-                {" "}
-                · {t("game.players.death", { round: player.deathRound ?? "", subphase: subphaseLabel[player.deathSubphase] })}
-              </span>
-            )}
-          </>
-        ) : (
-          t("game.players.alive")
+          <span className="italic text-lf-ink2">{t("game.hidden")}</span>
         )}
       </span>
     </li>
@@ -59,7 +52,7 @@ export function PlayersTable({ players, me }: { players: Player[]; me?: string }
   const roles = useRoles();
 
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col divide-y divide-lf-brass/30">
       {players.map((p) => {
         const type = p.role ? roles?.get(p.role)?.type : undefined;
         return (

@@ -1,6 +1,6 @@
 import NumberFlow from "@number-flow/react";
 import type { RoleName } from "@/api/types";
-import { RoleCard, useUserColor } from "@/components/lupus";
+import { RoleCard, CardBack, useUserColor } from "@/components/lupus";
 import { cn } from "@/lib/utils";
 import { plural, useI18n, type TranslateFn } from "@/i18n";
 import type { Point } from "./geometry";
@@ -43,8 +43,11 @@ function VoteBadge({ votes }: { votes: number }) {
   );
 }
 
-/** Role as a small card, tucked at the bottom-right of the token. */
-function RoleBadge({ role }: { role: RoleName }) {
+/** Role as a small card, tucked at the bottom-right of the token; face down when the viewer may not see it (or has covered their own card). */
+function RoleBadge({ role }: { role: RoleName | null }) {
+  if (role === null) {
+    return <CardBack size="sm" className="pointer-events-none absolute -right-4 -bottom-3 w-7 rotate-6 rounded-md border p-0.5" />;
+  }
   return (
     <RoleCard
       role={role}
@@ -78,7 +81,7 @@ export function Seat(props: SeatProps) {
         style={{ backgroundColor: dead ? "#6b6259" : bg, color: dead ? undefined : ink }}
       >
         <TokenFace username={username} dead={dead} />
-        {role && <RoleBadge role={role} />}
+        <RoleBadge role={role} />
         <VoteBadge votes={votes} />
       </button>
       <span className="tbl-text-shadow pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-xs leading-tight font-bold" aria-hidden="true">

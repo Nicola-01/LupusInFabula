@@ -125,6 +125,7 @@ function PlagueBlock({ play, option, index, masterFree }: { play: PlayApi; optio
 }
 
 function submitLabel(t: TranslateFn, play: PlayApi, subphase: Options["subphase"]): string {
+  if (play.masterFree) return t("game.bar.confirm"); // MASTER_FREE: you confirm your own choice, the backend resolves when everyone has
   if (play.isVote) return t("game.bar.sendVotes");
   if (play.canContinue) return t("game.bar.continue");
   return subphase === "NIGHT" ? t("game.bar.resolveNight") : t("game.bar.confirm");
@@ -141,26 +142,35 @@ function summaryLines(t: TranslateFn, play: PlayApi, options: Options): string[]
 }
 
 /** The submit button and its confirm dialog. No wrapper: the page puts it in its sticky bottom bar. */
-export function SubmitButton({ play, options }: { play: PlayApi; options: Options }) {
+export function SubmitButton({ play, options, confirmed = false }: { play: PlayApi; options: Options; confirmed?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const label = submitLabel(t, play, options.subphase);
+  const myVote = play.masterFree && play.isVote ? (Object.values(play.votes)[0] ?? null) : null; // MASTER_FREE: the only voter is you
   return (
     <>
-      <Button className="w-full" disabled={!play.ready || play.sending} onClick={() => setOpen(true)}>
-        {label}
+      <Button className="min-h-11 w-full" disabled={confirmed || !play.ready || play.sending} onClick={() => setOpen(true)}>
+        {confirmed ? t("game.bar.confirmed") : label}
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("game.bar.askSubmit", { label })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("game.bar.checkChoices")}</AlertDialogDescription>
+            <AlertDialogDescription className={play.masterFree ? "sr-only" : undefined}>{t("game.bar.checkChoices")}</AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {summaryLines(t, play, options).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+          {play.masterFree ? (
+            myVote && (
+              <p className="text-sm">
+                {t("game.bar.youVote")} <strong>{myVote}</strong>
+              </p>
+            )
+          ) : (
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {summaryLines(t, play, options).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.back")}</AlertDialogCancel>
             <AlertDialogAction

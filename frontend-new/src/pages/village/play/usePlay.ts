@@ -155,6 +155,7 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
     error,
     isVote,
     canContinue,
+    masterFree,
     ready,
     /** Options of the chosen entry (or of the vote), for the table to highlight. */
     actors: owner?.actors ?? [],

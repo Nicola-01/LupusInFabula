@@ -39,7 +39,7 @@ export function ArrowLayer({ arrows, positions }: { arrows: Arrow[]; positions: 
     const source = [a.from].flat().join(",");
     const n = seen.get(source) ?? 0;
     seen.set(source, n + 1);
-    return [{ key: `${source}#${n}`, tone: a.tone, ...path }];
+    return [{ key: `${source}#${n}`, tone: a.tone, faint: a.faint, ...path }];
   });
   if (drawn.length === 0) return null;
   return (
@@ -47,12 +47,12 @@ export function ArrowLayer({ arrows, positions }: { arrows: Arrow[]; positions: 
       <defs>
         {TONES.map((tone) => <Head key={tone} id={`${id}-${tone}`} tone={tone} />)}
       </defs>
-      {drawn.map(({ key, tone, d, d0 }) => (
+      {drawn.map(({ key, tone, faint, d, d0 }) => (
         <path
           key={key}
           d={d}
           style={{ "--tbl-d": `path("${d}")`, "--tbl-d0": `path("${d0}")` } as CSSProperties}
-          className={cn("tbl-arrow", `tbl-arrow-${tone}`)}
+          className={cn("tbl-arrow", `tbl-arrow-${tone}`, faint && "tbl-arrow-faint")}
           markerEnd={`url(#${id}-${tone})`}
         />
       ))}

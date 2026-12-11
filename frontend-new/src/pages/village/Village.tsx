@@ -1,4 +1,5 @@
 import { Activity, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import type { S } from "@/api/types";
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { useGamePhaseTheme } from "@/lib/theme";
 import { buildReplay, playersAt, tablePhase } from "@/pages/replay/buildReplay";
 import { useSession } from "@/session";
@@ -16,7 +18,7 @@ import { MasterCommands } from "./MasterCommands";
 import { MyCard } from "./MyCard";
 import { PlayOutcome } from "./PlayOutcome";
 import { ActionBar, SubmitButton } from "./play/ActionBar";
-import { isVoteSubphase, onlyMyVote, voteArrows, voteCounts, type Votes } from "./play/playState";
+import { alreadyConfirmed, isVoteSubphase, onlyMyVote, pendingArrows, voteArrows, voteCounts, type Votes } from "./play/playState";
 import { usePlay, type PlayApi } from "./play/usePlay";
 import { PastStep } from "./PastStep";
 import { Secondary } from "./Secondary";
@@ -28,7 +30,6 @@ import { useWide } from "./useWide";
 type Options = S["ActionsResponse"];
 type Play = S["PlayResponse"];
 type Data = {
-  village: S["VillageResponse"];
   status: S["GameStatusResponse"];
   players: S["GamePlayerResponse"][];
   configuration: S["ConfigurationResponse"];
@@ -59,10 +60,10 @@ function Skeletons() {
   );
 }
 
-/** The bottom bar of the page, always last in the column: it sticks to the bottom of the screen. */
-function ActionDock({ children }: { children: ReactNode }) {
+/** The action strip: the submit button (and the details button on phones). On phones it floats above the bottom of the screen (bottom-6 = main's py-6, so it does not jump at the end of the page); on desktop it sits under the side panel. On phones it is one row: the submit button wide, the details button narrow on its right. */
+function ActionDock({ floating = false, children }: { floating?: boolean; children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-30 -mx-4 flex flex-col gap-2 border-t-[3px] border-double border-lf-brass bg-lf-paper px-4 py-3">
+    <div className={cn("lf-paper flex gap-2", floating ? "sticky bottom-6 z-30 items-center p-2 shadow-lg" : "flex-col p-3")}>
       {children}
     </div>
   );
@@ -76,9 +77,11 @@ function PlayBoard({
   me,
   options,
   masterFree,
+  live,
   onDraftVotes,
   onPlayed,
   footer,
+  covered,
 }: {
   publicId: string;
   status: S["GameStatusResponse"];
@@ -86,11 +89,22 @@ function PlayBoard({
   me?: string;
   options: Options;
   masterFree: boolean;
+  live: Votes;
   onDraftVotes?: (votes: Votes) => void;
   onPlayed: (result: Play) => void;
-  footer: (play: PlayApi) => ReactNode;
+  footer: (play: PlayApi, confirmed: boolean) => ReactNode;
+  covered: boolean;
 }) {
   const play = usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed });
+  // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft, and the pack mates' confirmations at night
+  // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft (a null draft does not hide your confirmed vote; theirs are faint), and the pack mates' confirmations at night
+  const drafted = Object.fromEntries(Object.entries(play.votes).filter(([, t]) => t !== null));
+  const all = masterFree && play.isVote ? { ...live, ...drafted } : null;
+  const arrows = all
+    ? voteArrows(all).map((a) => (a.from === me ? a : { ...a, faint: true }))
+    : masterFree ? [...pendingArrows(options, me), ...play.arrows] : play.arrows;
+  const counts = all ? voteCounts(all) : play.counts;
+  const confirmed = masterFree && alreadyConfirmed(options, live, me);
   return (
     <>
       <RoundHeader status={status} />
@@ -98,17 +112,18 @@ function PlayBoard({
         status={status}
         players={players}
         me={me}
+        covered={covered}
         play={{
           actors: play.actors,
           targets: play.targets,
           selected: play.selected.actor,
-          arrows: play.arrows,
-          counts: play.counts,
-          onTap: play.tap,
+          arrows,
+          counts,
+          onTap: confirmed ? undefined : play.tap,
         }}
       />
       <ActionBar play={play} options={options} masterFree={masterFree} />
-      {footer(play)}
+      {footer(play, confirmed)}
     </>
   );
 }
@@ -126,8 +141,12 @@ export function Village() {
   const [draft, setDraft] = useState<{ key: string; votes: Votes } | null>(null);
   const [lastResult, setLastResult] = useState<Play | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // the desktop slot under the side panel where the action strip goes (see bottom)
+  const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null);
   // index of the past step shown on the table, null = now
   const [at, setAt] = useState<number | null>(null);
+  // the player's own role card, face up or down (see MyCard)
+  const [cardUp, setCardUp] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -145,8 +164,7 @@ export function Village() {
 
   const load = useCallback(async () => {
     try {
-      const [village, status, players, configuration, logs, insights, actions] = await Promise.all([
-        api.get<S["VillageResponse"]>(`/api/village/${publicId}`),
+      const [status, players, configuration, logs, insights, actions] = await Promise.all([
         api.get<S["GameStatusResponse"]>(`/game/status/${publicId}`),
         api.get<S["GamePlayerResponse"][]>(`/game/players/${publicId}`),
         api.get<S["ConfigurationResponse"]>(`/game/configuration/${publicId}`),
@@ -159,7 +177,7 @@ export function Village() {
           : null,
       ]);
       if (!mounted.current) return;
-      setData({ village, status, players, configuration, logs, insights, actions });
+      setData({ status, players, configuration, logs, insights, actions });
       setLoadError(null);
     } catch (e) {
       if (!mounted.current) return;
@@ -206,8 +224,9 @@ export function Village() {
     );
   }
 
-  const { village, status, players, configuration, insights, actions } = data;
-  const isMaster = village.isMaster;
+  const { status, players, configuration, insights, actions } = data;
+  // anonymous: me is undefined, so never the master
+  const isMaster = status.master === me;
   const masterFree = status.settings.includes("MASTER_FREE");
   const canPlay = actions !== null;
   const winner = status.winner;
@@ -215,6 +234,8 @@ export function Village() {
   const liveVotes = isVoteSub ? (votes ?? {}) : {};
   const myRole = players.find((p) => p.username === me)?.role ?? null;
   const playing = actions && !winner ? (masterFree ? onlyMyVote(actions, me) : actions) : null;
+  // your card face down = every card on the table face down (someone may be looking at your screen)
+  const covered = !winner && myRole !== null && !cardUp;
 
   // only the master's own draft is shared live, and only when the master votes
   const onDraftVotes =
@@ -225,10 +246,10 @@ export function Village() {
         }
       : undefined;
 
-  const commands: ReactNode =
-    (isMaster || (masterFree && canPlay)) ? (
-      <MasterCommands publicId={publicId} status={status} isMaster={isMaster} canPlay={canPlay} onDone={load} />
-    ) : undefined;
+  // the Master tab is for the master only; in MASTER_FREE the seated players get just the TIMEOUT button, under the card
+  const commands: ReactNode = isMaster ? (
+    <MasterCommands publicId={publicId} status={status} isMaster canPlay={canPlay} onDone={load} />
+  ) : undefined;
 
   const details = (
     <Secondary
@@ -238,14 +259,16 @@ export function Village() {
       me={me}
       isMaster={isMaster}
       commands={commands}
+      accordion={!wide}
     />
   );
 
   const sheet = wide ? null : (
     <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
       <SheetTrigger asChild>
-        <Button variant="outline" className="min-h-11 w-full">
-          {t("game.details")}
+        <Button variant="outline" className="min-h-11 shrink-0 gap-2 px-3 ms-auto" aria-label={t("game.details")}>
+          <i className="fas fa-users" aria-hidden="true" />
+          <span>{t("game.details")}</span>
         </Button>
       </SheetTrigger>
       <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
@@ -260,22 +283,29 @@ export function Village() {
 
   const extras = (
     <>
-      {!winner && myRole && <MyCard role={myRole} />}
-    </>
-  );
-
-  // the page's one sticky bar: the submit button (when you can play) and the details sheet (phones)
-  const bottom = (submit?: ReactNode) => (
-    <>
-      {extras}
-      {(submit || sheet) && (
-        <ActionDock>
-          {submit}
-          {sheet}
-        </ActionDock>
+      {!winner && myRole && <MyCard role={myRole} up={cardUp} onToggle={() => setCardUp((v) => !v)} />}
+      {!isMaster && masterFree && canPlay && (
+        <MasterCommands publicId={publicId} status={status} isMaster={false} canPlay onDone={load} />
       )}
     </>
   );
+
+  // the action strip: the submit button (when you can play) and the details sheet (phones)
+  // on desktop it goes under the side panel, through a portal
+  const bottom = (submit?: ReactNode) => {
+    const dock = (submit || sheet) && (
+      <ActionDock floating={!wide}>
+        {submit}
+        {sheet}
+      </ActionDock>
+    );
+    return (
+      <>
+        {extras}
+        {wide && dockSlot ? dock && createPortal(dock, dockSlot) : dock}
+      </>
+    );
+  };
 
   // colours of the players, for the tokens on the table
   const colorMap = Object.fromEntries(players.map((p) => [p.username, p.color]));
@@ -321,12 +351,16 @@ export function Village() {
               me={me}
               options={playing}
               masterFree={masterFree}
+              covered={covered}
+              live={liveVotes}
               onDraftVotes={onDraftVotes}
               onPlayed={(result) => {
-                setLastResult(result);
+                // MASTER_FREE: a confirmation that does not close the step returns the same state, nothing to report
+                const moved = result.round !== playing.round || result.subphase !== playing.subphase;
+                if (!masterFree || moved || result.deaths.length > 0 || result.winner) setLastResult(result);
                 load();
               }}
-              footer={(play) => bottom(<SubmitButton play={play} options={playing} />)}
+              footer={(play, confirmed) => bottom(<SubmitButton play={play} options={playing} confirmed={confirmed} />)}
             />
           ) : (
             <>
@@ -335,7 +369,8 @@ export function Village() {
                 status={status}
                 players={players}
                 me={me}
-                play={isVoteSub ? { arrows: voteArrows(liveVotes), counts: voteCounts(liveVotes) } : {}}
+                covered={covered}
+                play={isVoteSub ?{ arrows: voteArrows(liveVotes), counts: voteCounts(liveVotes) } : {}}
               />
             </>
           )}
@@ -346,12 +381,13 @@ export function Village() {
         </div>
 
         {wide && (
-          <aside
-            className="lf-paper sticky top-24 flex h-[calc(100vh-7rem)] flex-col p-4"
-            aria-label={t("game.detailsLabel")}
-          >
-            {details}
-          </aside>
+          <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-4">
+            <aside className="lf-paper flex min-h-0 flex-col p-4" aria-label={t("game.detailsLabel")}>
+              {details}
+            </aside>
+            {/* the action strip lands here on desktop (see bottom) */}
+            <div ref={setDockSlot} className="shrink-0 empty:hidden" />
+          </div>
         )}
       </div>
     </div>

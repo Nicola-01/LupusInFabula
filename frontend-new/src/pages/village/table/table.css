@@ -177,6 +177,10 @@
 .tbl-arrow-ink {
   stroke: var(--tbl-ink);
 }
+/* Someone else's choice: lighter than yours (opacity also fades the arrowhead marker). */
+.tbl-arrow-faint {
+  opacity: 0.4;
+}
 .tbl-head-evil {
   fill: var(--tbl-evil);
 }

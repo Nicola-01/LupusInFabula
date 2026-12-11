@@ -34,23 +34,26 @@ type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "selected" | "ar
 /**
  * The round table fed from the game state. `play` carries the tapping state of the play form
  * (or the live votes); without it the table is read only.
+ * `covered` turns every card on the table face down (the viewer's own card is face down).
  */
 export function Board({
   status,
   players,
   me,
   play = {},
+  covered,
 }: {
   status: Status;
   players: Player[];
   me?: string;
   play?: Play;
+  covered?: boolean;
 }) {
   const { t } = useI18n();
   const { subphaseLabel } = useLabels();
   const seats = [...players]
     .sort((a, b) => a.seat - b.seat)
-    .map((p) => ({ username: p.username, dead: p.dead, role: p.role }));
+    .map((p) => ({ username: p.username, dead: p.dead, role: covered ? null : p.role }));
   const alive = seats.filter((s) => !s.dead).length;
 
   return (

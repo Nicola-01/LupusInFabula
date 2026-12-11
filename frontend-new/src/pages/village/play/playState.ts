@@ -162,3 +162,19 @@ export function pickArrows(options: Options, picks: Picks): Arrow[] {
   });
   return arrows;
 }
+
+/** MASTER_FREE: what the others confirmed that you may see (the pack's attack at night), as arrows; SLEEP and actions without a target are not drawn. */
+export const pendingArrows = (options: Options, me: string | undefined): Arrow[] =>
+  options.pending.flatMap((p) =>
+    p.sender === me || p.target === null || p.type === "SLEEP" ? [] : [{ from: p.actor, to: p.target, tone: "evil" as const, faint: true }],
+  );
+
+const PACK_ATTACKS: string[] = ["MAUL", "EXPLORE", "RAGE"];
+
+/** MASTER_FREE: you already sent your choice and cannot change it: your vote is among the confirmed ones, or you sent a night action that is not the pack's attack (the pack may change its mind). */
+export function alreadyConfirmed(options: Options, live: Votes, me: string | undefined): boolean {
+  if (me === undefined) return false;
+  if (isVoteSubphase(options.subphase)) return (live[me] ?? null) !== null;
+  const mine = options.pending.filter((p) => p.sender === me);
+  return mine.length > 0 && !mine.some((p) => PACK_ATTACKS.includes(p.type));
+}

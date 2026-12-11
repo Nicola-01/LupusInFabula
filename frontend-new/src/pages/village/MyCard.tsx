@@ -1,12 +1,10 @@
-import { useState } from "react";
 import type { RoleName } from "@/api/types";
 import { RoleCard, CardBack } from "@/components/lupus";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
-/** The player's own role card: face down until tapped, tap again to hide it. */
-export function MyCard({ role }: { role: RoleName }) {
-  const [up, setUp] = useState(false);
+/** The player's own role card: face down until tapped, tap again to hide it. The parent keeps the state: the table's cards follow it. */
+export function MyCard({ role, up, onToggle }: { role: RoleName; up: boolean; onToggle: () => void }) {
   const { t } = useI18n();
 
   return (
@@ -15,7 +13,7 @@ export function MyCard({ role }: { role: RoleName }) {
         type="button"
         aria-label={t("game.card.label")}
         aria-pressed={up}
-        onClick={() => setUp((v) => !v)}
+        onClick={onToggle}
         className="relative aspect-[5/7] w-52 rounded-sm outline-none [perspective:900px] focus-visible:ring-2 focus-visible:ring-lf-focus"
       >
         <span
