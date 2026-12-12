@@ -233,6 +233,21 @@ sessione nelle richieste cross-site fatte da form o script (solo nelle navigazio
 livello, come il click su un link). Non basta da sola: i browser vecchi non la supportano bene e
 la navigazione GET resta possibile; per questo teniamo anche il token.
 
+## `X-Frame-Options: SAMEORIGIN`
+
+Spring Security aggiunge da solo alcuni header di sicurezza a ogni risposta; uno è `X-Frame-Options: DENY`:
+il browser non mostra la pagina dentro un `<iframe>`, nemmeno se l'iframe è sullo stesso sito. Serve contro il
+*clickjacking* (un sito malevolo carica la nostra app in un iframe invisibile e ti fa cliccare sopra).
+
+Il frontend però usa iframe suoi: gli sfondi animati (`/backgrounds/*.html`). In dev non si vedeva il problema perché
+le pagine le serve Vite (5173), che non mette l'header; in produzione il frontend sta nel jar e passa dai filtri di
+Spring, quindi Firefox mostrava la sua pagina d'errore al posto dello sfondo.
+
+`.headers(h -> h.frameOptions(f -> f.sameOrigin()))` → `X-Frame-Options: SAMEORIGIN`: iframe permessi solo se la
+pagina che li contiene è dello stesso sito. La protezione dal clickjacking resta. Alternativa equivalente e più
+moderna: `Content-Security-Policy: frame-ancestors 'self'` (`h.contentSecurityPolicy(...)`), ma una CSP va scritta
+per intero e qui basta un header.
+
 ## Password: BCrypt
 
 `BCryptPasswordEncoder` (bean in `SecurityConfig`):
