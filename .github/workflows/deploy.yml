@@ -25,17 +25,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # release/vX.Y.Z -> value=vX.Y.Z (shown in the frontend), num=X.Y.Z (image tag pulled by the deploy)
+      - id: version
+        run: |
+          echo "value=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
+          echo "num=${GITHUB_REF_NAME#release/v}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          # type=match works only on git tag events, not on branch pushes: X.Y.Z as a raw value instead
           tags: |
             type=sha
             type=ref,event=branch
             type=raw,value=prod,enable=${{ startsWith(github.ref, 'refs/heads/release/') }}
-            type=match,pattern=release/v?(.*),group=1
-      - id: version
-        run: echo "value=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
+            type=raw,value=${{ steps.version.outputs.num }},enable=${{ startsWith(github.ref, 'refs/heads/release/') }}
       # the Docker build (npm build with tsc + mvn package) is the check; backend tests need PostgreSQL and run locally
       - uses: docker/build-push-action@v6
         with:
