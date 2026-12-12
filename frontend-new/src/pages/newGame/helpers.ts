@@ -34,11 +34,31 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
+/** Swaps item i with its neighbour on a ring (dir -1 / 1, wrapping): a one-seat move round the table. */
+export function swapAround<T>(list: T[], i: number, dir: -1 | 1): T[] {
+  const j = (i + dir + list.length) % list.length;
+  const next = [...list];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
 /** Seat under a point, given as an offset from the table centre. Seat 0 is at the top, seats run clockwise. */
 export function seatIndexAt(dx: number, dy: number, count: number): number {
   const theta = Math.atan2(dx, -dy);
   const angle = theta < 0 ? theta + TAU : theta;
   return Math.round(angle / (TAU / count)) % count;
+}
+
+/**
+ * Screen offset (px, from the seat centre) of a move arrow: pulled towards the table centre, then shifted
+ * along the ring (dir -1 = anticlockwise, 1 = clockwise). Inside the ring, so it is never clipped at the sides.
+ */
+export function arrowOffset(deg: number, dir: -1 | 1, inward = 70, along = 26): { left: number; top: number } {
+  const a = (deg * Math.PI) / 180;
+  return {
+    left: Math.round(-Math.sin(a) * inward + dir * Math.cos(a) * along),
+    top: Math.round(Math.cos(a) * inward + dir * Math.sin(a) * along),
+  };
 }
 
 /** Keeps the timer in the 1-30 range; a non-number (empty field) becomes the minimum. */
@@ -109,4 +129,35 @@ export function buildCreateBody(
     settings,
     ...(timer.on ? { timerMinutes: clampMinutes(timer.minutes) } : {}),
   };
+}
+
+export const MIN_PLAYERS = 5;
+export type StepBlock = { key: string; params?: Record<string, string | number> };
+
+/** Why the wizard can't leave this step (null = ok). The summary step reports the first problem of any step. */
+export function stepProblem(step: StepKey, s: { players: string[]; me: string; counts: Counts; settings: SettingName[] }): StepBlock | null {
+  const n = s.players.length;
+  const cards = totalOf(s.counts);
+  if (step === "players") return n < MIN_PLAYERS ? { key: "newGame.block.minPlayers", params: { n: MIN_PLAYERS } } : null;
+  if (step === "roles") return cards < n ? { key: "newGame.block.fewCards", params: { cards, players: n } } : null;
+  if (step === "options") {
+    const free = s.settings.includes("MASTER_FREE");
+    const seated = s.players.includes(s.me);
+    if (free && !seated) return { key: "newGame.block.masterFreeSeat" };
+    if (!free && seated) return { key: "newGame.block.masterSeated" };
+    return null;
+  }
+  return stepProblem("players", s) ?? stepProblem("roles", s) ?? stepProblem("options", s);
+}
+
+/**
+ * Settings the wizard forces on: LARGER_ROLE_NUMBER when the deck has more cards than players,
+ * MASTER_FREE when the creator (`me`) is seated (they play too, so there is no master).
+ * Returns the same array when nothing is added.
+ */
+export function withForced(settings: SettingName[], counts: Counts, players: string[], me: string): SettingName[] {
+  const forced = [...settings];
+  if (totalOf(counts) > players.length && !forced.includes("LARGER_ROLE_NUMBER")) forced.push("LARGER_ROLE_NUMBER");
+  if (players.includes(me) && !forced.includes("MASTER_FREE")) forced.push("MASTER_FREE");
+  return forced.length === settings.length ? settings : forced;
 }

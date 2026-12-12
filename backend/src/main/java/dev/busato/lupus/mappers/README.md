@@ -29,7 +29,7 @@ mano come in FinanceWebApp, finché sono pochi e semplici.
   (per `/user/me`) ha l'email, il secondo (per il profilo di un altro) la lascia `null`: l'email è
   privata. Due metodi con il nome che dice chi li vede, invece di un `boolean` da ricordare.
 - `RoleMapper` — `Role` (enum) → `RoleResponse`. Non richiede una transazione: l'enum è già in memoria.
-  La `description` è una mappa per lingua, costruita da `Descriptions` (vedi sotto).
+  `shortDescription` e `description` sono mappe per lingua, costruite da `Descriptions` (vedi sotto).
 - `GameMapper` — `Game` → `GameSummaryResponse` (`mapToSummary`) e `VillageResponse` (`mapToVillage`),
   e `GameSetting` → `SettingResponse` (`mapToResponse`). I metodi per la partita ricevono anche
   l'id di chi chiama, per calcolare `master` / `isMaster` (il master è `game.getMaster()`).
@@ -46,10 +46,12 @@ mano come in FinanceWebApp, finché sono pochi e semplici.
 ## Descrizioni in più lingue: `Descriptions`
 
 La `description` di ruoli e impostazioni è scritta in inglese nelle enum (`model/Role`, `model/GameSetting`).
+I ruoli hanno due testi: `shortDescription` (la carta, circa 120 caratteri) e `description` (le regole complete).
 Le traduzioni stanno in `src/main/resources/messages_it.properties`, una chiave per costante:
-`role.WOLF.description=...`, `setting.MASTER_FREE.description=...`.
+`role.WOLF.shortDescription=...`, `role.WOLF.description=...`, `setting.MASTER_FREE.description=...`.
 
-- **Tutte le lingue in ogni risposta.** `RoleResponse.description` e `SettingResponse.description` sono una
+- **Tutte le lingue in ogni risposta.** `RoleResponse.shortDescription`, `RoleResponse.description` e
+  `SettingResponse.description` sono una
   mappa `{"en": "...", "it": "..."}`. Il frontend sceglie la chiave della lingua dell'utente e cambia lingua
   senza nuove richieste. Nessun `Accept-Language`: la lingua non dipende dalla richiesta.
 - **`Descriptions`** (`@Component`) è l'unico posto che conosce le lingue: `LANGUAGES = [en, it]`. Il metodo

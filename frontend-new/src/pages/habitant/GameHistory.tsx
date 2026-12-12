@@ -33,8 +33,12 @@ export function GameHistory({ logs }: { logs: S["UserGameResponse"][] }) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {logs.map((g) => (
-          <TableRow key={g.publicId} className="border-lf-brass/40">
+        {logs.map((g, i) => (
+          <TableRow
+            key={g.publicId}
+            className="border-lf-brass/40 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-2 duration-300 fill-mode-both"
+            style={{ animationDelay: `${Math.min(i, 15) * 40}ms` }}
+          >
             <TableCell>
               <Link to={`/village/${g.publicId}`} className="font-mono text-[13px] underline decoration-lf-brass underline-offset-4">
                 {g.publicId}
@@ -51,7 +55,7 @@ export function GameHistory({ logs }: { logs: S["UserGameResponse"][] }) {
             <TableCell>{duration(g.startedAt, g.endedAt)}</TableCell>
             <TableCell className="tabular-nums">{g.rounds}</TableCell>
             <TableCell>
-              <Outcome won={g.won} />
+              <Outcome won={g.won} delay={Math.min(i, 15) * 40 + 150} />
             </TableCell>
           </TableRow>
         ))}
@@ -61,17 +65,24 @@ export function GameHistory({ logs }: { logs: S["UserGameResponse"][] }) {
 }
 
 // Victory: green ribbon. Defeat: small wax seal.
-function Outcome({ won }: { won: boolean }) {
+function Outcome({ won, delay }: { won: boolean; delay: number }) {
   const { t } = useI18n();
+  const motion = "motion-safe:animate-in motion-safe:zoom-in-75 duration-300 fill-mode-both";
   if (won) {
     return (
-      <span className="inline-flex w-24 items-center justify-center gap-1 bg-lf-seal-ok px-4 py-0.5 text-sm font-bold text-lf-seal-ok-text [clip-path:polygon(0_0,100%_0,calc(100%-8px)_50%,100%_100%,0_100%,8px_50%)]">
+      <span
+        className={`inline-flex w-24 items-center justify-center gap-1 bg-lf-seal-ok px-4 py-0.5 text-sm font-bold text-lf-seal-ok-text [clip-path:polygon(0_0,100%_0,calc(100%-8px)_50%,100%_100%,0_100%,8px_50%)] ${motion}`}
+        style={{ animationDelay: `${delay}ms` }}
+      >
         {t("habitant.history.victory")}
       </span>
     );
   }
   return (
-    <span className="inline-flex w-24 items-center justify-center rounded-[48%_52%_50%_50%] bg-lf-wax px-2.5 py-0.5 text-sm font-bold text-lf-wax-text shadow-[inset_0_0_0_1.5px_rgba(212,178,90,.4)]">
+    <span
+      className={`inline-flex w-24 items-center justify-center rounded-[48%_52%_50%_50%] bg-lf-wax px-2.5 py-0.5 text-sm font-bold text-lf-wax-text shadow-[inset_0_0_0_1.5px_rgba(212,178,90,.4)] ${motion}`}
+      style={{ animationDelay: `${delay}ms` }}
+    >
       {t("habitant.history.defeat")}
     </span>
   );

@@ -11,23 +11,22 @@ type Props = {
   roles: Role[];
   counts: Counts;
   submitting: boolean;
+  /** Why the wizard can't go on (null = ok). */
+  block: string | null;
   onBack: () => void;
   onNext: () => void;
   onCreate: () => void;
 };
 
 /** Sticky bottom bar (thumb zone): status, the deck tray on the roles step, then Back / Next or Create. */
-export function BottomBar({ stepIndex, lastIndex, players, roles, counts, submitting, onBack, onNext, onCreate }: Props) {
+export function BottomBar({ stepIndex, lastIndex, players, roles, counts, submitting, block, onBack, onNext, onCreate }: Props) {
   const { t } = useI18n();
   const inDeck = roles.filter((r) => (counts[r.name] ?? 0) > 0);
   const isRoles = stepIndex === 1;
 
   return (
-    <div className="sticky bottom-0 z-30 -mx-4 mt-2 border-t-[3px] border-double border-lf-brass bg-lf-paper px-4 pt-3 pb-4 shadow-[0_-4px_12px_rgba(60,40,20,.18)]">
-      <div className="mx-auto flex max-w-[760px] flex-col gap-3">
-        <p aria-live="polite" className="text-center text-sm font-bold">
-          {t("newGame.counts", { players: plural(t, "newGame.player", players), cards: plural(t, "newGame.card", totalOf(counts)) })}
-        </p>
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t-[3px] border-double border-lf-brass bg-lf-paper px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(60,40,20,.18)]">
+      <div className="mx-auto flex max-w-[760px] flex-col gap-2">
         {isRoles && (
           <ul aria-label={t("newGame.deck.label")} className="flex items-center overflow-x-auto px-1 py-1">
             {inDeck.length === 0 && <li className="text-sm text-lf-ink2">{t("newGame.deck.empty")}</li>}
@@ -41,16 +40,26 @@ export function BottomBar({ stepIndex, lastIndex, players, roles, counts, submit
             ))}
           </ul>
         )}
-        <div className="flex gap-3">
-          <Button type="button" variant="outline" className="h-11 flex-1 gap-2" onClick={onBack} disabled={stepIndex === 0}>
+        <div className="flex h-9 items-center gap-3">
+          <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 px-3" onClick={onBack} disabled={stepIndex === 0}>
             <ArrowLeft aria-hidden="true" /> {t("newGame.back")}
           </Button>
+          <p aria-live="polite" className="min-w-0 flex-1 text-center text-sm font-bold" title={block ?? undefined}>
+            {block ? (
+              <span className="inline-flex items-center gap-1.5 text-lf-rubric">
+                <i className="fas fa-exclamation-circle shrink-0" aria-hidden="true" />
+                <span className="line-clamp-2 text-xs leading-tight sm:text-sm">{block}</span>
+              </span>
+            ) : (
+              t("newGame.counts", { players: plural(t, "newGame.player", players), cards: plural(t, "newGame.card", totalOf(counts)) })
+            )}
+          </p>
           {stepIndex < lastIndex ? (
-            <Button type="button" className="h-11 flex-[2] gap-2" onClick={onNext}>
+            <Button type="button" size="sm" className="h-9 gap-1.5 px-4" onClick={onNext} disabled={!!block}>
               {t("newGame.next")} <ArrowRight aria-hidden="true" />
             </Button>
           ) : (
-            <Button type="button" className="h-11 flex-[2]" onClick={onCreate} disabled={submitting}>
+            <Button type="button" size="sm" className="h-9 px-4" onClick={onCreate} disabled={submitting || !!block}>
               {t("newGame.create")}
             </Button>
           )}

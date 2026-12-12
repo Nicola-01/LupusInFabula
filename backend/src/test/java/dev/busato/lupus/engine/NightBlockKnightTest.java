@@ -325,6 +325,51 @@ class NightBlockKnightTest {
     assertTrue(r.deaths().isEmpty());
   }
 
+  // rule 7: the knight may protect himself
+  @Test
+  void knightCanProtectHimself() {
+    Table t =
+        table(
+            2,
+            List.of(),
+            alive(1, Role.WOLF),
+            alive(2, Role.KNIGHT),
+            alive(3, Role.FARMER),
+            alive(4, Role.FARMER));
+
+    ActionOption protectOption =
+        ActionOptions.of(t, GameSubPhase.NIGHT, null, List.of()).stream()
+            .filter(o -> o.type() == ActionType.PROTECT)
+            .findFirst()
+            .orElseThrow();
+
+    assertEquals(List.of(1, 2, 3, 4), protectOption.targets());
+  }
+
+  // rule 39: after protecting himself, the knight may not protect himself the next night
+  @Test
+  void knightCannotProtectHimselfTwoNightsInARow() {
+    Table t =
+        table(
+            2,
+            List.of(protect(1, 2, 2, false)),
+            alive(1, Role.WOLF),
+            alive(2, Role.KNIGHT),
+            alive(3, Role.FARMER),
+            alive(4, Role.FARMER));
+
+    ActionOption protectOption =
+        ActionOptions.of(t, GameSubPhase.NIGHT, null, List.of()).stream()
+            .filter(o -> o.type() == ActionType.PROTECT)
+            .findFirst()
+            .orElseThrow();
+
+    assertEquals(List.of(1, 3, 4), protectOption.targets());
+    assertThrows(
+        InvalidActionException.class,
+        () -> NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 2), act(1, ActionType.MAUL, 3))));
+  }
+
   // rule 39: the blocked target of last night is not offered to the knight
   @Test
   void knightOptionsExcludeLastNightsBlockedTarget() {
@@ -537,6 +582,6 @@ class NightBlockKnightTest {
             List.of(act(2, ActionType.PROTECT, 4), act(3, ActionType.INVESTIGATE, 4), act(1, ActionType.MAUL, 5)));
 
     assertEquals(Set.of(4, 5), r.deaths());
-    assertTrue(r.insights().isEmpty());
+    assertEquals(List.of(new Insight(3, 4, false)), r.insights());
   }
 }

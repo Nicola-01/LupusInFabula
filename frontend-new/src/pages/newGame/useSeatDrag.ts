@@ -45,7 +45,10 @@ export function useSeatDrag(
     const end = (ev: PointerEvent, cancelled: boolean) => {
       stop();
       if (!active) return; // a plain tap: the click does the selection
+      // the trailing click (if any) comes in this same task; often there is none (touch, or released on
+      // another element), and a flag left set would swallow the next real tap
       dragged.current = true;
+      setTimeout(() => (dragged.current = false));
       setDrag(null);
       if (!cancelled) onDrop(name, seatAt(ev.clientX, ev.clientY));
     };

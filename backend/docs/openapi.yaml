@@ -1677,6 +1677,10 @@ components:
           - JESTER
           - ILLUSIONIST
           - PLAGUE_SPREADER
+        shortDescription:
+          type: object
+          additionalProperties:
+            type: string
         type:
           type: string
           enum:
@@ -1697,6 +1701,7 @@ components:
       - maxNumber
       - minNumber
       - name
+      - shortDescription
       - type
       - withWhoWins
     RoleStatResponse:

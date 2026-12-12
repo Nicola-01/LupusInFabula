@@ -10,12 +10,15 @@ export type SeatProps = {
   position: Point;
   dead: boolean;
   role: RoleName | null; // only the roles the viewer may see
-  votes: number;
+  covered: boolean; // face down even if the role is known
+  votes?: number; // undefined = no badge; 0 is shown (a votable player with no votes yet)
   mine: boolean;
   glow: boolean; // can act now
   target: boolean; // valid target
   selected: boolean;
   tappable: boolean;
+  interactive: boolean; // the table takes taps: only then are the other seats dimmed
+  faded: boolean; // not in the step's focus (e.g. not taken to the ballot)
   onTap: () => void;
 };
 
@@ -23,7 +26,7 @@ const initials = (name: string) => (name.match(/[A-Za-z0-9]/g) ?? ["?"]).slice(0
 
 /** Accessible name: the username plus the states, e.g. "Kevin, you, 2 votes, valid target". */
 function seatLabel(t: TranslateFn, { username, dead, mine, votes, target, selected }: Pick<SeatProps, "username" | "dead" | "mine" | "votes" | "target" | "selected">) {
-  return [username, dead && t("game.seat.dead"), mine && t("game.you"), votes > 0 && plural(t, "game.seat.votes", votes), target && t("game.seat.target"), selected && t("game.seat.selected")]
+  return [username, dead && t("game.seat.dead"), mine && t("game.you"), votes !== undefined && votes > 0 && plural(t, "game.seat.votes", votes), target && t("game.seat.target"), selected && t("game.seat.selected")]
     .filter(Boolean)
     .join(", ");
 }
@@ -34,8 +37,8 @@ function TokenFace({ username, dead }: { username: string; dead: boolean }) {
 }
 
 /** Vote count badge, top-left, wax seal. */
-function VoteBadge({ votes }: { votes: number }) {
-  if (votes <= 0) return null;
+function VoteBadge({ votes }: { votes?: number }) {
+  if (votes === undefined) return null;
   return (
     <span className="tbl-badge tbl-badge-votes" aria-hidden="true">
       <NumberFlow value={votes} />
@@ -43,28 +46,41 @@ function VoteBadge({ votes }: { votes: number }) {
   );
 }
 
-/** Role as a small card, tucked at the bottom-right of the token; face down when the viewer may not see it (or has covered their own card). */
-function RoleBadge({ role }: { role: RoleName | null }) {
+/**
+ * Role as a small card, tucked at the bottom-right of the token. Face down when the role is unknown; a known role flips
+ * face up/down with the viewer's own card (`covered`).
+ */
+function RoleBadge({ role, covered }: { role: RoleName | null; covered: boolean }) {
   if (role === null) {
-    return <CardBack size="sm" className="pointer-events-none absolute -right-4 -bottom-3 w-7 rotate-6 rounded-md border p-0.5" />;
+    return <CardBack size="sm" className="pointer-events-none absolute -right-4 -bottom-3 w-7 rotate-6 rounded-md p-px" />;
   }
   return (
-    <RoleCard
-      role={role}
-      size="sm"
-      decorative
-      className="pointer-events-none absolute -right-4 -bottom-3 w-7 rotate-6 gap-0 rounded-md border p-0.5 [&_i]:text-[10px]"
-    />
+    <span className="pointer-events-none absolute -right-4 -bottom-3 aspect-[5/7] w-7 rotate-6 [perspective:300px]">
+      <span
+        className={cn(
+          "absolute inset-0 transition-transform duration-500 [transform-style:preserve-3d] motion-reduce:transition-none",
+          !covered && "[transform:rotateY(180deg)]",
+        )}
+      >
+        <CardBack size="sm" className="absolute inset-0 size-full rounded-md p-px [backface-visibility:hidden]" />
+        <RoleCard
+          role={role}
+          size="sm"
+          decorative
+          className="absolute inset-0 size-full gap-0 rounded-md border p-0.5 [backface-visibility:hidden] [transform:rotateY(180deg)] [&_i]:text-[10px]"
+        />
+      </span>
+    </span>
   );
 }
 
 /** One seat: a token (a button when tappable), the name below it, and the badges. */
 export function Seat(props: SeatProps) {
-  const { username, position, dead, role, votes, mine, glow, target, selected, tappable, onTap } = props;
+  const { username, position, dead, role, covered, votes, mine, glow, target, selected, tappable, interactive, faded, onTap } = props;
   const { t } = useI18n();
   const { bg, ink } = useUserColor(username);
   return (
-    <div className="absolute" style={{ left: `${position.x}%`, top: `${position.y}%`, transform: "translate(-50%, -50%)" }}>
+    <div className={cn("absolute", dead && !glow && !selected && "opacity-50")} style={{ left: `${position.x}%`, top: `${position.y}%`, transform: "translate(-50%, -50%)" }}>
       <button
         type="button"
         aria-label={seatLabel(t, props)}
@@ -76,12 +92,12 @@ export function Seat(props: SeatProps) {
           target && "tbl-target",
           selected && "tbl-selected",
           mine && "tbl-mine",
-          !tappable && !glow && !target && "tbl-seat-disabled",
+          (((interactive && !tappable && !glow && !target) || faded) && !dead) && "tbl-seat-disabled",
         )}
         style={{ backgroundColor: dead ? "#6b6259" : bg, color: dead ? undefined : ink }}
       >
         <TokenFace username={username} dead={dead} />
-        <RoleBadge role={role} />
+        <RoleBadge role={role} covered={covered} />
         <VoteBadge votes={votes} />
       </button>
       <span className="tbl-text-shadow pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-xs leading-tight font-bold" aria-hidden="true">

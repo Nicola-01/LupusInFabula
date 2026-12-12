@@ -23,7 +23,7 @@ public final class KnightBehavior implements RoleBehavior {
   @Override
   public List<Integer> targets(Table table, Seat me, ActionType type) {
     Integer last = lastNightProtection(table, me);
-    return RoleChecks.aliveOthers(table, me).stream().filter(s -> !Objects.equals(s, last)).toList();
+    return RoleChecks.alive(table).stream().filter(s -> !Objects.equals(s, last)).toList();
   }
 
   @Override

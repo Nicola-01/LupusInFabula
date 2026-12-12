@@ -383,3 +383,15 @@ Le partite di altri utenti non compaiono.
   successivo, `NIGHT`/`NIGHT`; `eliminated` e `deaths` del rogo nella risposta.
 - Votato Sam (morto): `DAY`/`EXTRA`, `REVENGE` offerta; `{"actions":[]}` → notte. Unto vivo: `EXTRA` con `PLAGUE`.
 - Vittoria al rogo: partita finita come prima. MASTER_FREE invariato.
+
+## 20. Veggente sul criceto, cavaliere su se stesso — `da testare` (base in `NightResolverTest`, `NightBlockKnightTest`)
+- Veggente `INVESTIGATE` sul criceto: il criceto muore quella notte e il veggente riceve l'insight `wolf: false`
+  (`GET /game/insights`), nel log `seenWolf: false`.
+- Cavaliere: tra i `targets` di `PROTECT` c'è anche lui. Se la notte prima ha protetto se stesso, la notte dopo non
+  può (non è tra i `targets`, inviarlo = 400). Protetto se stesso, il morso dei lupi su di lui non lo uccide.
+- Descrizioni di SEER e KNIGHT aggiornate (en, it).
+
+## 21. Testo breve e testo completo dei ruoli — `da testare` (base in `RoleDescriptionLocaleTest`)
+- `GET /api/rules/roles`: ogni ruolo ha `shortDescription` `{en, it}` (testo della carta, ≤ 130 caratteri) e
+  `description` `{en, it}` (regole complete del ruolo), entrambi sempre con tutte le lingue.
+- Per ogni ruolo `description` è diverso da `shortDescription` in entrambe le lingue.

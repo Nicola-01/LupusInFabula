@@ -14,6 +14,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
@@ -103,9 +106,10 @@ function LangMenu() {
   );
 }
 
-function UserMenu({ username, color, onLogout }: { username: string; color: string | null; onLogout: () => void }) {
+function UserMenu({ username, color, onLogout, mode, onChoose }: { username: string; color: string | null; onLogout: () => void; mode: ThemeMode; onChoose: (m: ThemeMode) => void }) {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, lang, setLang } = useI18n();
+  const current = THEME_MODES.find((m) => m.id === mode) ?? THEME_MODES[3];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -121,10 +125,44 @@ function UserMenu({ username, color, onLogout }: { username: string; color: stri
           <UserRound aria-hidden="true" />
           {t("shell.nav.myArea")}
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={cn(ITEM, "gap-2")}>
+            <Languages aria-hidden="true" />
+            {t("lang.label")}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className={cn(PANEL, "min-w-40 p-1")}>
+            <DropdownMenuRadioGroup value={lang} onValueChange={(v) => setLang(v as Lang)}>
+              {LANGS.map(({ id, key }) => (
+                <DropdownMenuRadioItem key={id} value={id} className={ITEM}>
+                  {t(key)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className={cn(ITEM, "gap-2")}>
+            <current.Icon aria-hidden="true" />
+            {t("shell.theme.label")}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className={cn(PANEL, "min-w-40 p-1")}>
+            <DropdownMenuRadioGroup value={mode} onValueChange={(v) => onChoose(v as ThemeMode)}>
+              {THEME_MODES.map(({ id, key, Icon }) => (
+                <DropdownMenuRadioItem key={id} value={id} className={cn(ITEM, "gap-3")}>
+                  <Icon aria-hidden="true" />
+                  {t(key)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
         <DropdownMenuItem className={ITEM} onSelect={onLogout}>
           <LogOut aria-hidden="true" />
           {t("shell.nav.logout")}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <p className="px-2 py-1 text-xs text-lf-ink2">{t("shell.nav.version", { version: __APP_VERSION__ })}</p>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -194,9 +232,9 @@ export function Navbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1">
-          <LangMenu />
-          <ThemeMenu mode={mode} onChoose={choose} />
-          {username && <UserMenu username={username} color={color} onLogout={logout} />}
+          {!username && <LangMenu />}
+          {!username && <ThemeMenu mode={mode} onChoose={choose} />}
+          {username && <UserMenu username={username} color={color} onLogout={logout} mode={mode} onChoose={choose} />}
           {session === null && <AuthButtons />}
 
           <Sheet open={open} onOpenChange={setOpen}>
@@ -254,6 +292,7 @@ export function Navbar() {
               {session !== undefined && (
                 <SheetAccount username={username} color={color} onLogout={logout} onDone={() => setOpen(false)} />
               )}
+              <p className="mt-auto p-4 text-xs text-lf-ink2">{t("shell.nav.version", { version: __APP_VERSION__ })}</p>
             </SheetContent>
           </Sheet>
         </div>

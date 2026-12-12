@@ -64,3 +64,12 @@ export function stepCounts(logs: Log[]): Record<string, number> {
   for (const log of logs) if (log.type === "VOTE" && log.target) counts[log.target] = (counts[log.target] ?? 0) + 1;
   return counts;
 }
+
+/** Who goes to the next ballot: the two most voted, plus everyone tied with the second (or with the first if alone). */
+/** The `places` most voted, plus everyone tied with the last of them (VOTE: two go to the ballot; BALLOT_1: the most voted, all of them on a tie). */
+export function ballotCandidates(counts: Record<string, number>, places = 2): string[] {
+  const sorted = Object.values(counts).sort((a, b) => b - a);
+  if (sorted.length === 0) return [];
+  const threshold = sorted[Math.min(places - 1, sorted.length - 1)];
+  return Object.keys(counts).filter((name) => counts[name] >= threshold);
+}

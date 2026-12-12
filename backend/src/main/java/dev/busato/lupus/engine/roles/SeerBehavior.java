@@ -11,7 +11,10 @@ import dev.busato.lupus.model.Role;
 import java.util.List;
 import java.util.Set;
 
-/** The seer asks if a player is a wolf. The hamster dies and the seer learns nothing. */
+/**
+ * The seer asks if a player is a wolf. Probing the hamster kills it; the seer still gets the answer
+ * (not a wolf).
+ */
 public final class SeerBehavior implements RoleBehavior {
 
   /**
@@ -41,10 +44,7 @@ public final class SeerBehavior implements RoleBehavior {
   @Override
   public void apply(Table table, Seat me, Action action, NightState state) {
     Seat target = table.seat(action.target());
-    if (target.role() == Role.HAMSTER) {
-      state.kill(target.seat());
-    } else {
-      state.insight(me.seat(), target.seat(), seenAsWolf(table, target));
-    }
+    if (target.role() == Role.HAMSTER) state.kill(target.seat());
+    state.insight(me.seat(), target.seat(), seenAsWolf(table, target));
   }
 }

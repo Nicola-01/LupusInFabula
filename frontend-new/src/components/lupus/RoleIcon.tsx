@@ -13,7 +13,7 @@ export const ROLE_ICONS: Record<RoleName, string> = {
   MASON: "fa-hard-hat",
   MEDIUM: "fa-ghost",
   SAM: "fa-user-shield",
-  WOLF: "fa-moon",
+  WOLF: "fa-paw",
   BERSERKER: "fa-fist-raised",
   DORKY: "fa-dizzy",
   EXPLORER: "fa-compass",

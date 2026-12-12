@@ -104,12 +104,12 @@ class NightResolverTest {
   }
 
   @Test
-  void knightCannotProtectHimself() {
+  void knightProtectingHimselfSavesHimFromTheMaul() {
     Table t = table(alive(1, Role.WOLF), alive(2, Role.KNIGHT), alive(3, Role.FARMER));
 
-    assertThrows(
-        InvalidActionException.class,
-        () -> NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 2), act(1, ActionType.MAUL, 3))));
+    NightResult r = NightResolver.resolve(t, List.of(act(2, ActionType.PROTECT, 2), act(1, ActionType.MAUL, 2)));
+
+    assertTrue(r.deaths().isEmpty());
   }
 
   @Test
@@ -230,13 +230,13 @@ class NightResolverTest {
   }
 
   @Test
-  void seerOnHamsterKillsItAndGetsNoInsight() {
+  void seerOnHamsterKillsItAndGetsANotWolfInsight() {
     Table t = table(alive(1, Role.SEER), alive(2, Role.HAMSTER));
 
     NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.INVESTIGATE, 2)));
 
     assertEquals(Set.of(2), r.deaths());
-    assertTrue(r.insights().isEmpty());
+    assertEquals(List.of(new Insight(1, 2, false)), r.insights());
   }
 
   // sheriff

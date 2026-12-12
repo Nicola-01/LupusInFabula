@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "@/api/types";
-import { buildReplay, playersAt, stepArrows, stepCounts, tablePhase } from "./buildReplay";
+import { ballotCandidates, buildReplay, playersAt, stepArrows, stepCounts, tablePhase } from "./buildReplay";
 
 type Log = S["LogEntryResponse"];
 type Player = S["GamePlayerResponse"];
@@ -126,5 +126,35 @@ describe("stepCounts", () => {
       { ...log(1, "NIGHT", "MAUL", "wolf"), target: "b" },
     ];
     expect(stepCounts(logs)).toEqual({ b: 2 });
+  });
+});
+
+describe("ballotCandidates", () => {
+  it("takes the two most voted", () => {
+    expect(ballotCandidates({ a: 5, b: 3, c: 1 }).sort()).toEqual(["a", "b"]);
+  });
+
+  it("takes everyone tied with the second", () => {
+    expect(ballotCandidates({ a: 5, b: 3, c: 3, d: 1 }).sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("takes everyone tied at the top", () => {
+    expect(ballotCandidates({ a: 4, b: 4, c: 4 }).sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("takes the only voted player", () => {
+    expect(ballotCandidates({ a: 2 })).toEqual(["a"]);
+  });
+
+  it("returns [] with no votes", () => {
+    expect(ballotCandidates({})).toEqual([]);
+  });
+
+  it("with places 1 takes only the most voted", () => {
+    expect(ballotCandidates({ a: 5, b: 3 }, 1)).toEqual(["a"]);
+  });
+
+  it("with places 1 takes everyone tied at the top", () => {
+    expect(ballotCandidates({ a: 4, b: 4, c: 1 }, 1).sort()).toEqual(["a", "b"]);
   });
 });

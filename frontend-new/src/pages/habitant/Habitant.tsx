@@ -14,14 +14,26 @@ import { PlayerHistory } from "./PlayerHistory";
 import { ProfileHeader } from "./ProfileHeader";
 import { ErrorNote, tabListClass, tabTriggerClass } from "./Section";
 import { errorText } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 
 // decks need a login: mounted only when the session is known to be logged in
 function PublicDecks({ username }: { username: string }) {
+  const { t } = useI18n();
   const decks = useGet<S["DeckResponse"][]>(`/user/${encodeURIComponent(username)}/deck`, true);
+
+  // saves a copy of another player's deck into my own decks
+  async function copy(d: S["DeckResponse"]) {
+    try {
+      await api.post("/user/me/deck", { name: d.name, players: d.players, roles: d.roles } satisfies S["DeckRequest"]);
+      toast.success(t("habitant.decks.copied", { name: d.name }));
+    } catch (e) {
+      toast.error(errorText(e, t));
+    }
+  }
 
   if (decks.error) return <ErrorNote message={decks.error} />;
   if (!decks.data) return <Skeleton className="h-24 w-full" />;
-  return <DeckList decks={decks.data} />;
+  return <DeckList decks={decks.data} onCopy={copy} />;
 }
 
 export function Habitant() {
@@ -31,6 +43,9 @@ export function Habitant() {
   const profile = useGet<S["ProfileResponse"]>(`/user/${encodeURIComponent(username)}`, true);
   const friends = useGet<S["FriendResponse"][]>("/user/me/friend", !!session);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("games");
+  const [dir, setDir] = useState<1 | -1>(1);
+  const TABS = ["games", "decks"];
 
   if (session && username === session.user.username) {
     return <Navigate to="/habitant/me" replace />;
@@ -87,15 +102,36 @@ export function Habitant() {
           ))}
       </ProfileHeader>
 
-      <Tabs defaultValue="games">
+      <Tabs
+        className="overflow-x-hidden"
+        value={tab}
+        onValueChange={(v) => {
+          setDir(TABS.indexOf(v) >= TABS.indexOf(tab) ? 1 : -1);
+          setTab(v);
+        }}
+      >
         <TabsList className={tabListClass}>
           <TabsTrigger value="games" className={tabTriggerClass}>{t("habitant.tabs.games")}</TabsTrigger>
           <TabsTrigger value="decks" className={tabTriggerClass}>{t("habitant.tabs.decks")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="games" className="mt-6">
+        <TabsContent
+          value="games"
+          forceMount
+          className={cn(
+            "mt-6 data-[state=inactive]:hidden motion-safe:animate-in motion-safe:fade-in duration-200 ease-out",
+            dir === 1 ? "motion-safe:slide-in-from-right-4" : "motion-safe:slide-in-from-left-4",
+          )}
+        >
           <PlayerHistory username={username} />
         </TabsContent>
-        <TabsContent value="decks" className="mt-6">
+        <TabsContent
+          value="decks"
+          forceMount
+          className={cn(
+            "mt-6 data-[state=inactive]:hidden motion-safe:animate-in motion-safe:fade-in duration-200 ease-out",
+            dir === 1 ? "motion-safe:slide-in-from-right-4" : "motion-safe:slide-in-from-left-4",
+          )}
+        >
           {session === undefined ? (
             <Skeleton className="h-24 w-full" />
           ) : session === null ? (

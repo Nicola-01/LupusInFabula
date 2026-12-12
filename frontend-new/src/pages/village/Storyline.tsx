@@ -83,7 +83,8 @@ export function Storyline({
             </button>
           </li>
         ))}
-        <li className={cn("relative isolate flex min-w-[4.5rem] max-w-32 flex-1 basis-0 flex-col items-center", !ended && cn("after:-right-6", track(false)))}>
+        {/* the future, after "now": a dashed line */}
+        <li className={cn("relative isolate flex min-w-[4.5rem] max-w-32 flex-1 basis-0 flex-col items-center", !ended && "after:absolute after:left-1/2 after:-right-6 after:top-[10px] after:-z-10 after:h-1 after:bg-[repeating-linear-gradient(90deg,var(--lf-brass)_0_6px,transparent_6px_11px)] after:opacity-60")}>
           <button type="button" aria-label={`${nowLabel ?? t("game.story.now")}, ${nowText}`} aria-current={at === null ? "step" : undefined} onClick={() => onSelect(null)} className={stop(at === null)}>
             <Marker kind={ended ? "phase" : "now"} active={at === null} />
             {nowLabel && <span>{nowLabel}</span>}

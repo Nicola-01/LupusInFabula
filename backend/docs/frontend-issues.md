@@ -223,3 +223,47 @@ PUPPY: tolto "può essere proposto per lo spretamento" (non è una regola di que
 Risposta: applicato (su richiesta dell'utente) in `model/Role` e `messages_it.properties`, con le correzioni secondo
 `rules.md` 12: Sam solo se votato (regola 9), kamikaze esplode sui visitatori (3, 29), cucciolo sbrana solo da ultimo
 lupo (18, 31), esploratore supera il cavaliere, medium dalla seconda notte (11), dorky entra anche senza lupi (19).
+
+## 17. Comandi del master su una partita finita da più di 3 minuti — da fare
+
+Richiesta dell'utente: passati 3 minuti da `endedAt`, la partita non si tocca più. Oggi `PREVIOUS_SUBPHASE` /
+`PREVIOUS_PHASE` riaprono anche una partita finita da giorni.
+
+- Backend: rifiutare tutti i comandi di `POST /game/status/{id}` (e le giocate) quando `winner != null` e
+  `now - endedAt > 3 min` (es. 409 con un codice dedicato). Rifiutare `END_GAME` su una partita già finita, se non lo fa già.
+- Frontend (già fatto): nasconde la sezione Master dopo 3 minuti, `END_GAME` su una partita finita e `SKIP_DAY`
+  fuori dal voto del round 1 (copia la regola di `service/README.md`). Se preferite, un campo tipo
+  `commands: GameCommand[]` (comandi disponibili ora) nello status eviterebbe di copiare le regole nel frontend.
+
+## 18. Regole: veggente sul criceto, cavaliere su se stesso — risolto
+
+Richiesta dell'utente (partita `giuda-sheriff-giuda-4617`, notte 2: Japo INVESTIGATE aiorT, criceto).
+
+- **Veggente che sonda il criceto:** oggi il criceto muore e il veggente non riceve niente (`seenWolf` null, nessun
+  insight). Deve invece ricevere la risposta normale, **non lupo** (`wolf: false`), e il criceto muore lo stesso.
+  Vale anche per il medium/dorky se hanno la stessa eccezione.
+- **Cavaliere:** può proteggere **anche se stesso**; l'unico vincolo resta non proteggere la stessa persona due notti
+  di fila (se stesso incluso). Oggi se stesso non è tra i `targets`.
+- Aggiornare di conseguenza le descrizioni di SEER, HAMSTER e KNIGHT (`model/Role` en e `messages_it.properties`) e
+  `rules.md`.
+
+**Risposta (BackEnd):** fatto. Il veggente che sonda il criceto riceve `wolf: false` (insight e log), il criceto muore.
+Il cavaliere ha se stesso tra i `targets` di `PROTECT`, tranne la notte dopo aver protetto se stesso. Descrizioni
+SEER e KNIGHT aggiornate in en e it, `rules.md` aggiornato. Nessun cambio di API. Serve riavviare il backend.
+
+## 19. Ruoli: descrizione breve e descrizione completa — risolto
+
+Richiesta dell'utente: ogni ruolo ha due testi.
+- **breve** (una o due frasi, ~120 caratteri al massimo): va sulla carta, dove lo spazio è poco (oggi le descrizioni
+  lunghe scendono a 8–9px);
+- **completa**: le regole intere del ruolo, mostrata nel dettaglio del ruolo (finestra accanto alla carta) e nella
+  pagina delle regole.
+
+Proposta: in `GET /api/rules/roles` (`RoleResponse`) aggiungere `shortDescription: {en, it}` accanto a
+`description` (che resta la completa), da `model/Role` (en) e `messages_it.properties` (it). Le descrizioni
+accorciate al punto 16 possono fare da base per le brevi; per le complete, il testo di `rules.md`.
+Dopo il cambio: aggiornare `frontend-guide.md` e rigenerare `openapi.yaml`. Il frontend userà `shortDescription`
+sulle carte e `description` altrove.
+
+**Risposta (BackEnd) al #19:** fatto. `RoleResponse` ha `shortDescription` `{en, it}` (≤ 130 caratteri) prima di
+`description` `{en, it}`, che ora è il testo completo con le regole del ruolo. `openapi.yaml` rigenerato, guida aggiornata.

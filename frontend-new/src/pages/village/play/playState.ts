@@ -77,11 +77,15 @@ export function nextPendingIndex(options: Options, picks: Picks, from: number): 
   return null;
 }
 
-/** Tap on the target of entry `index`: sets it, tapping the same target again clears it. */
+/** Tap on entry `index`: an actor who is not a target becomes the entry's actor; a target is set, tapping it again clears it. */
 export function tapForEntry(options: Options, picks: Picks, index: number, username: string): Picks {
   const o = options.actions[index];
-  if (!o || !isActionEntry(o) || !o.targets.includes(username)) return picks;
+  if (!o || !isActionEntry(o)) return picks;
   const p = pickAt(options, picks, index);
+  if (!o.targets.includes(username)) {
+    if (!o.actors.includes(username) || p.actor === username) return picks;
+    return { ...picks, [index]: { ...p, actor: username, skip: false } };
+  }
   const target = p.target === username ? null : username;
   return { ...picks, [index]: { ...p, target, skip: false } };
 }
@@ -99,7 +103,9 @@ export function tapForVote(
 ): { votes: Votes; voter: string | null } {
   if (!voteEntry) return { votes, voter };
   if (voter === null) return { votes, voter: voteEntry.actors.includes(username) ? username : null };
-  if (username === voter || !voteEntry.targets.includes(username)) return { votes, voter: null };
+  if (username === voter) return { votes, voter: null };
+  // not votable: another voter takes the selection, anything else keeps it
+  if (!voteEntry.targets.includes(username)) return { votes, voter: voteEntry.actors.includes(username) ? username : voter };
   const target = votes[voter] === username ? null : username;
   return { votes: { ...votes, [voter]: target }, voter: null };
 }

@@ -18,6 +18,7 @@ public class RoleMapper {
         role.getWithWhoWins(),
         role.getMaxNumber(),
         role.getMinNumber(),
+        descriptions.of("role." + role.name() + ".shortDescription", role.getShortDescription()),
         descriptions.of("role." + role.name() + ".description", role.getDescription()));
   }
 }

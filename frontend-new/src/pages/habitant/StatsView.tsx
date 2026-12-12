@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { S } from "@/api/types";
 import { factionOf, Ornament } from "@/components/lupus";
 import { useRoles } from "@/lib/useRoles";
@@ -19,7 +20,7 @@ export function StatsView({ stats }: { stats: S["StatisticResponse"] }) {
     <>
       <dl
         aria-label={t("habitant.stats.summary")}
-        className="grid grid-cols-2 gap-y-4 sm:grid-cols-4 sm:divide-x sm:divide-lf-brass/50"
+        className="grid grid-cols-2 gap-y-4 sm:grid-cols-4 sm:divide-x sm:divide-lf-brass/50 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 duration-500"
       >
         <Stat label={t("habitant.stats.gamesPlayed")} value={played} />
         <Stat label={t("habitant.stats.wins")} value={wins} />
@@ -44,10 +45,16 @@ export function StatsView({ stats }: { stats: S["StatisticResponse"] }) {
 }
 
 function Stat({ label, value, format }: { label: string; value: number | null; format?: Format }) {
+  const [shown, setShown] = useState(0);
+  // Intentional animation trigger: sets state in an effect so the count starts from 0 after first paint.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(value ?? 0));
+    return () => cancelAnimationFrame(id);
+  }, [value]);
   return (
     <div className="flex flex-col-reverse items-center gap-1 text-center">
       <dt className="text-sm text-lf-ink2">{label}</dt>
-      <dd className="font-lf-title text-4xl">{value === null ? "—" : <NumberFlow value={value} format={format} />}</dd>
+      <dd className="font-lf-title text-4xl">{value === null ? "—" : <NumberFlow value={shown} format={format} />}</dd>
     </div>
   );
 }
@@ -67,8 +74,8 @@ function RoleBars({ roles }: { roles: RoleStat[] }) {
   return (
     <>
       <ul className="flex flex-col gap-3">
-        {sorted.map((r) => (
-          <RoleBar key={`${r.role}-${r.faction}`} stat={r} max={max} color={colorOf(r.role)} />
+        {sorted.map((r, i) => (
+          <RoleBar key={`${r.role}-${r.faction}`} stat={r} max={max} color={colorOf(r.role)} index={i} />
         ))}
       </ul>
       <p className="text-sm text-lf-ink2">{t("habitant.stats.legend")}</p>
@@ -76,23 +83,28 @@ function RoleBars({ roles }: { roles: RoleStat[] }) {
   );
 }
 
-function RoleBar({ stat, max, color }: { stat: RoleStat; max: number; color: string }) {
+function RoleBar({ stat, max, color, index }: { stat: RoleStat; max: number; color: string; index: number }) {
   const { t } = useI18n();
   const { roleLabel } = useLabels();
   const losses = stat.played - stat.wins;
   const name = roleLabel(stat.role);
   return (
-    <li className="grid grid-cols-[6rem_1fr_auto] items-center gap-3 text-sm">
-      <span className="font-lf-heading font-semibold">{name}</span>
+    <li className="grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+      <span className="font-lf-heading font-semibold truncate whitespace-nowrap" title={name}>{name}</span>
       <div
         role="img"
         aria-label={t("habitant.stats.barAria", { role: name, wins: stat.wins, losses })}
         className="flex h-6 overflow-hidden rounded-[2px] border border-lf-ink2 bg-lf-page-stripe"
       >
-        <div style={{ width: `${(stat.wins / max) * 100}%`, backgroundColor: color }} />
-        <div style={{ width: `${(losses / max) * 100}%`, backgroundColor: color, backgroundImage: STRIPES }} />
+        <div
+          className="flex h-full w-full origin-left motion-safe:animate-[lf-grow_700ms_cubic-bezier(.2,.8,.2,1)_both]"
+          style={{ animationDelay: `${index * 60}ms` }}
+        >
+          <div style={{ width: `${(stat.wins / max) * 100}%`, backgroundColor: color }} />
+          <div style={{ width: `${(losses / max) * 100}%`, backgroundColor: color, backgroundImage: STRIPES }} />
+        </div>
       </div>
-      <span className="text-right tabular-nums">{t("habitant.stats.wl", { wins: stat.wins, losses })}</span>
+      <span className="text-right tabular-nums whitespace-nowrap">{t("habitant.stats.wl", { wins: stat.wins, losses })}</span>
     </li>
   );
 }

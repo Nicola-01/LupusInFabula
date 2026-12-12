@@ -1,6 +1,6 @@
 import { Activity, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Link, useParams } from "react-router";
+import { createPortal, flushSync } from "react-dom";
+import { Link, useParams, useSearchParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import type { S } from "@/api/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
-import { cn } from "@/lib/utils";
 import { useGamePhaseTheme } from "@/lib/theme";
+import { useNow } from "@/lib/useNow";
 import { buildReplay, playersAt, tablePhase } from "@/pages/replay/buildReplay";
 import { useSession } from "@/session";
 import { UserColorsProvider } from "@/components/lupus";
@@ -60,12 +60,14 @@ function Skeletons() {
   );
 }
 
-/** The action strip: the submit button (and the details button on phones). On phones it floats above the bottom of the screen (bottom-6 = main's py-6, so it does not jump at the end of the page); on desktop it sits under the side panel. On phones it is one row: the submit button wide, the details button narrow on its right. */
+/** The action strip. Desktop: a framed strip under the side panel. Phones: just the submit button, floating at the bottom-right (bottom-6 = main's py-6, so it does not jump at the end of the page). */
 function ActionDock({ floating = false, children }: { floating?: boolean; children: ReactNode }) {
-  return (
-    <div className={cn("lf-paper flex gap-2", floating ? "sticky bottom-6 z-30 items-center p-2 shadow-lg" : "flex-col p-3")}>
-      {children}
+  return floating ? (
+    <div className="pointer-events-none sticky bottom-6 z-30 flex justify-end">
+      <div className="pointer-events-auto rounded-md bg-lf-paper shadow-lg ring-2 ring-lf-brass ring-offset-2 ring-offset-lf-paper">{children}</div>
     </div>
+  ) : (
+    <div className="lf-paper flex flex-col gap-2 p-3">{children}</div>
   );
 }
 
@@ -82,6 +84,7 @@ function PlayBoard({
   onPlayed,
   footer,
   covered,
+  corner,
 }: {
   publicId: string;
   status: S["GameStatusResponse"];
@@ -94,6 +97,7 @@ function PlayBoard({
   onPlayed: (result: Play) => void;
   footer: (play: PlayApi, confirmed: boolean) => ReactNode;
   covered: boolean;
+  corner?: ReactNode;
 }) {
   const play = usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed });
   // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft, and the pack mates' confirmations at night
@@ -103,7 +107,8 @@ function PlayBoard({
   const arrows = all
     ? voteArrows(all).map((a) => (a.from === me ? a : { ...a, faint: true }))
     : masterFree ? [...pendingArrows(options, me), ...play.arrows] : play.arrows;
-  const counts = all ? voteCounts(all) : play.counts;
+  // in a vote every votable player shows a count, 0 included
+  const counts = { ...(play.isVote ? Object.fromEntries((play.targets ?? []).map((t) => [t, 0])) : {}), ...(all ? voteCounts(all) : play.counts) };
   const confirmed = masterFree && alreadyConfirmed(options, live, me);
   return (
     <>
@@ -113,6 +118,7 @@ function PlayBoard({
         players={players}
         me={me}
         covered={covered}
+        corner={corner}
         play={{
           actors: play.actors,
           targets: play.targets,
@@ -143,8 +149,28 @@ export function Village() {
   const [sheetOpen, setSheetOpen] = useState(false);
   // the desktop slot under the side panel where the action strip goes (see bottom)
   const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null);
-  // index of the past step shown on the table, null = now
-  const [at, setAt] = useState<number | null>(null);
+  // index of the past step shown on the table, null = now; kept in the URL (?step=N, 1-based) so a reload stays on it
+  const [params, setParams] = useSearchParams();
+  const [at, setAtState] = useState<number | null>(() => {
+    const n = Number(params.get("step"));
+    return Number.isInteger(n) && n >= 1 ? n - 1 : null;
+  });
+  const setAt = (i: number | null) => {
+    // the table glides to its new place (view-transition-name in table.css); plain update without support or with reduced motion
+    if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.startViewTransition(() => flushSync(() => setAtState(i)));
+    } else {
+      setAtState(i);
+    }
+    setParams(
+      (p) => {
+        if (i === null) p.delete("step");
+        else p.set("step", String(i + 1));
+        return p;
+      },
+      { replace: true },
+    );
+  };
   // the player's own role card, face up or down (see MyCard)
   const [cardUp, setCardUp] = useState(false);
   const mounted = useRef(true);
@@ -202,6 +228,9 @@ export function Village() {
   const shown = at !== null && at < steps.length ? at : null;
   // the page theme follows the step shown in the storyline
   useGamePhaseTheme(shown !== null ? tablePhase(steps[shown].subphase) : (data?.status.phase ?? null));
+  const now = useNow(10_000);
+  // a game over for more than 3 minutes is closed: no master commands (the backend should refuse them too, frontend-issues.md 17)
+  const closed = data?.status.winner != null && data.status.endedAt != null && now - Date.parse(data.status.endedAt) > 3 * 60_000;
 
   if (notFound) {
     return (
@@ -247,7 +276,7 @@ export function Village() {
       : undefined;
 
   // the Master tab is for the master only; in MASTER_FREE the seated players get just the TIMEOUT button, under the card
-  const commands: ReactNode = isMaster ? (
+  const commands: ReactNode = isMaster && !closed ? (
     <MasterCommands publicId={publicId} status={status} isMaster canPlay={canPlay} onDone={load} />
   ) : undefined;
 
@@ -259,16 +288,16 @@ export function Village() {
       me={me}
       isMaster={isMaster}
       commands={commands}
-      accordion={!wide}
+      covered={covered}
     />
   );
 
   const sheet = wide ? null : (
     <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
       <SheetTrigger asChild>
-        <Button variant="outline" className="min-h-11 shrink-0 gap-2 px-3 ms-auto" aria-label={t("game.details")}>
-          <i className="fas fa-users" aria-hidden="true" />
-          <span>{t("game.details")}</span>
+        <Button variant="outline" size="sm" className="gap-1.5 rounded-full border-2 border-lf-brass bg-lf-paper/90 px-3 shadow-md">
+          <i className="fas fa-info-circle" aria-hidden="true" />
+          {t("game.details")}
         </Button>
       </SheetTrigger>
       <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
@@ -290,15 +319,9 @@ export function Village() {
     </>
   );
 
-  // the action strip: the submit button (when you can play) and the details sheet (phones)
-  // on desktop it goes under the side panel, through a portal
+  // the action strip: the submit button (when you can play); on desktop it goes under the side panel, through a portal; on phones it floats at the bottom-right
   const bottom = (submit?: ReactNode) => {
-    const dock = (submit || sheet) && (
-      <ActionDock floating={!wide}>
-        {submit}
-        {sheet}
-      </ActionDock>
-    );
+    const dock = submit && <ActionDock floating={!wide}>{submit}</ActionDock>;
     return (
       <>
         {extras}
@@ -332,15 +355,8 @@ export function Village() {
 
           {winner ? (
             <>
-              <TheEnd
-                status={status}
-                players={players}
-                onWatch={() => {
-                  setAt(0);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              />
-              <Board status={status} players={players} me={me} />
+              <TheEnd status={status} players={players} />
+              <Board status={status} players={players} me={me} corner={sheet} />
             </>
           ) : playing ? (
             <PlayBoard
@@ -360,7 +376,8 @@ export function Village() {
                 if (!masterFree || moved || result.deaths.length > 0 || result.winner) setLastResult(result);
                 load();
               }}
-              footer={(play, confirmed) => bottom(<SubmitButton play={play} options={playing} confirmed={confirmed} />)}
+              corner={sheet}
+              footer={(play, confirmed) => bottom(<SubmitButton play={play} options={playing} confirmed={confirmed} className={wide ? undefined : "w-auto px-6"} />)}
             />
           ) : (
             <>
@@ -370,6 +387,7 @@ export function Village() {
                 players={players}
                 me={me}
                 covered={covered}
+                corner={sheet}
                 play={isVoteSub ?{ arrows: voteArrows(liveVotes), counts: voteCounts(liveVotes) } : {}}
               />
             </>
@@ -381,12 +399,12 @@ export function Village() {
         </div>
 
         {wide && (
-          <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-4">
+          <div className="sticky top-24 flex h-[calc(100vh-7rem)] flex-col gap-4">
             <aside className="lf-paper flex min-h-0 flex-col p-4" aria-label={t("game.detailsLabel")}>
               {details}
             </aside>
-            {/* the action strip lands here on desktop (see bottom) */}
-            <div ref={setDockSlot} className="shrink-0 empty:hidden" />
+            {/* the action strip lands here on desktop (see bottom), pushed to the bottom of the screen */}
+            <div ref={setDockSlot} className="mt-auto shrink-0 empty:hidden" />
           </div>
         )}
       </div>

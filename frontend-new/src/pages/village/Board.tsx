@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { S } from "@/api/types";
 import { Countdown } from "./Countdown";
 import { plural, useI18n } from "@/i18n";
@@ -35,6 +36,7 @@ type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "selected" | "ar
  * The round table fed from the game state. `play` carries the tapping state of the play form
  * (or the live votes); without it the table is read only.
  * `covered` turns every card on the table face down (the viewer's own card is face down).
+ * `corner` goes in the table's top-right corner.
  */
 export function Board({
   status,
@@ -42,28 +44,32 @@ export function Board({
   me,
   play = {},
   covered,
+  corner,
 }: {
   status: Status;
   players: Player[];
   me?: string;
   play?: Play;
   covered?: boolean;
+  corner?: ReactNode;
 }) {
   const { t } = useI18n();
   const { subphaseLabel } = useLabels();
   const seats = [...players]
     .sort((a, b) => a.seat - b.seat)
-    .map((p) => ({ username: p.username, dead: p.dead, role: covered ? null : p.role }));
+    .map((p) => ({ username: p.username, dead: p.dead, role: p.role }));
   const alive = seats.filter((s) => !s.dead).length;
 
   return (
     <GameTable
       seats={seats}
+      covered={covered}
       phase={status.phase}
       title={t("game.round", { n: status.round })}
       subtitle={`${subphaseLabel[status.subphase]} · ${plural(t, "game.alive", alive)}`}
       centre={!status.winner && status.deadline ? <Countdown deadline={status.deadline} /> : undefined}
       me={me}
+      corner={corner}
       {...play}
     />
   );

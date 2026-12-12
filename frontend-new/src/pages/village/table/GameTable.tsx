@@ -1,27 +1,31 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Flame } from "lucide-react";
 import type { RoleName } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { plural, useI18n } from "@/i18n";
+import { useRoles } from "@/lib/useRoles";
 import { ArrowLayer } from "./Arrows";
 import { seatPos } from "./geometry";
 import { Seat } from "./Seat";
 import "./table.css";
 
-export type Arrow = { from: string | string[]; to: string; tone: "evil" | "good" | "ink"; faint?: boolean }; // faint: someone else's choice
+export type Arrow = { from: string | string[]; to: string; tone: "evil" | "good" | "ink" | "stealer" | "neutral"; faint?: boolean }; // faint: someone else's choice
 export type SeatInfo = { username: string; dead: boolean; role: RoleName | null };
 
 export type GameTableProps = {
   seats: SeatInfo[]; // already in seat order
+  covered?: boolean; // every card face down (the viewer's own card is face down)
   phase: "NIGHT" | "DAY";
   title: string; // e.g. "Night 2", shown in the centre
   subtitle?: string; // e.g. the subphase or "4 alive"
   centre?: ReactNode; // e.g. a countdown
+  corner?: ReactNode; // e.g. a button, top-right of the table's square box, outside the circle
   me?: string;
   actors?: string[]; // glow
   targets?: string[]; // tappable with a dashed outline; when given, the other seats are disabled
   selected?: string | null;
-  counts?: Record<string, number>; // vote counts
+  counts?: Record<string, number>; // vote counts; a seat listed with 0 shows a 0 badge
+  focus?: string[]; // when given, the other seats are dimmed
   arrows?: Arrow[]; // from a username (or several: their centroid) to a username
   onTap?: (username: string) => void; // undefined = read only
 };
@@ -46,7 +50,9 @@ function Centre({ title, subtitle, centre }: Pick<GameTableProps, "title" | "sub
 }
 
 // The stage colours that change with the phase/theme (registered in table.css).
-const LOOK = ["color", "--tbl-bg-0", "--tbl-bg-1", "--tbl-bg-2", "--tbl-evil", "--tbl-good", "--tbl-ink", "--tbl-target", "--tbl-flame"];
+const LOOK = ["color", "--tbl-bg-0", "--tbl-bg-1", "--tbl-bg-2", "--tbl-evil", "--tbl-good", "--tbl-stealer", "--tbl-neutral", "--tbl-ink", "--tbl-target", "--tbl-flame"];
+// Night arrows take the faction colour of the actor's role (RoleResponse.type).
+const TONE_OF: Record<string, Arrow["tone"]> = { GOOD: "good", EVIL: "evil", VICTORY_STEALER: "stealer", NEUTRAL: "neutral" };
 // Look of a table that just left the screen; kept until the end of the React commit only.
 let leaving: Keyframe | null = null;
 
@@ -74,20 +80,51 @@ function useCarriedLook() {
   return ref;
 }
 
+const ARROW_GAP_PX = 8; // clear of the dashed ring around selected/own seats
+
+/** Token radius plus a small gap, in viewBox units (percent of the stage): arrows stop this far from the seat centres. */
+function useArrowPad(ref: RefObject<HTMLDivElement | null>) {
+  const [pad, setPad] = useState(4);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const token = el.querySelector<HTMLElement>(".tbl-seat")?.offsetWidth ?? 44;
+      if (el.clientWidth > 0) setPad(((token / 2 + ARROW_GAP_PX) * 100) / el.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return pad;
+}
+
 /** The round table: seats on a circle, arrows across it, the centre in the middle. Read only unless `onTap` is given. */
 export function GameTable(props: GameTableProps) {
-  const { seats, phase, title, subtitle, centre, me, actors = [], targets, selected = null, counts = {}, arrows = [], onTap } = props;
+  const { seats, covered = false, phase, title, subtitle, centre, corner, me, actors = [], targets, selected = null, counts = {}, focus, arrows = [], onTap } = props;
   const { t } = useI18n();
   const placed = seats.map((seat, i) => ({ seat, point: seatPos(i, seats.length) }));
   const positions = new Map(placed.map(({ seat, point }) => [seat.username, point]));
   const alive = seats.filter((s) => !s.dead).length;
   const ref = useCarriedLook();
+  const pad = useArrowPad(ref);
+  const roles = useRoles();
+  const roleOf = new Map(seats.map((s) => [s.username, s.role]));
+  // night arrows take the actor's faction colour, when its role is visible (not while the cards are covered: it would show the role)
+  const tinted = arrows.map((a) => {
+    if (a.tone === "ink" || covered) return a;
+    const role = roleOf.get([a.from].flat()[0]);
+    const type = role ? roles?.get(role)?.type : undefined;
+    return type && TONE_OF[type] ? { ...a, tone: TONE_OF[type] } : a;
+  });
 
   return (
     <div ref={ref} className={cn("tbl-stage", phase === "NIGHT" ? "tbl-night" : "tbl-day")} role="group" aria-label={plural(t, "game.table.label", alive)}>
       <div className="tbl-fire" aria-hidden="true" />
       <Centre title={title} subtitle={subtitle} centre={centre} />
-      <ArrowLayer arrows={arrows} positions={positions} />
+      <ArrowLayer arrows={tinted} positions={positions} pad={pad} />
       {placed.map(({ seat, point }) => (
         <Seat
           key={seat.username}
@@ -95,15 +132,19 @@ export function GameTable(props: GameTableProps) {
           position={point}
           dead={seat.dead}
           role={seat.role}
-          votes={counts[seat.username] ?? 0}
+          covered={covered}
+          votes={counts[seat.username]}
           mine={seat.username === me}
           glow={actors.includes(seat.username)}
           target={targets?.includes(seat.username) ?? false}
           selected={selected === seat.username}
           tappable={isTappable(seat, onTap, actors, targets)}
+          interactive={!!onTap}
+          faded={focus ? !focus.includes(seat.username) : false}
           onTap={() => onTap?.(seat.username)}
         />
       ))}
+      {corner && <div className="absolute top-0 right-0 z-20">{corner}</div>}
     </div>
   );
 }

@@ -75,7 +75,7 @@ export function RoleCard({
   const { roleLabel, factionLabel } = useLabels();
   const { lang } = useI18n();
   const name = roleLabel(role);
-  const description = info ? pickLang(info.description, lang) : "";
+  const description = info ? pickLang(info.shortDescription, lang) : "";
   const faction = info ? factionLabel[info.type] : "";
   const a11y = {
     role: decorative ? undefined : "img",
@@ -99,10 +99,10 @@ export function RoleCard({
       >
         <span aria-hidden="true" className={FRAME} />
         <div
-          className="my-auto flex aspect-square w-[85%] items-center justify-center rounded-full"
+          className="@container overflow-hidden my-auto flex aspect-square w-[85%] items-center justify-center rounded-full"
           style={{ backgroundColor: f.color, color: f.ink }}
         >
-          <RoleIcon role={role} className={ICON.sm} />
+          <RoleIcon role={role} className="text-[52cqw] leading-none" />
         </div>
       </div>
     );

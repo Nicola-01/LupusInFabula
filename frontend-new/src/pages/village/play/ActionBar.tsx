@@ -133,7 +133,14 @@ function submitLabel(t: TranslateFn, play: PlayApi, subphase: Options["subphase"
 
 function summaryLines(t: TranslateFn, play: PlayApi, options: Options): string[] {
   if (play.canContinue) return [t("game.bar.noActions")];
-  if (play.isVote) return (voteBody(play.votes).votes ?? []).map((v) => t("game.bar.votes", { voter: v.voter, target: v.target }));
+  if (play.isVote) {
+    // one line per target, most voted first: "anna, bob vote carl"
+    const byTarget = new Map<string, string[]>();
+    for (const v of voteBody(play.votes).votes ?? []) byTarget.set(v.target, [...(byTarget.get(v.target) ?? []), v.voter]);
+    return [...byTarget]
+      .sort((a, b) => b[1].length - a[1].length)
+      .map(([target, voters]) => (voters.length === 1 ? t("game.bar.votes", { voter: voters[0], target }) : t("game.bar.votesMany", { voters: voters.join(", "), target })));
+  }
   return playBody(options, play.picks).actions.map((a) =>
     a.target
       ? t("game.bar.summaryTarget", { action: t(`action.${a.type}`), actor: a.actor, target: a.target })
@@ -142,14 +149,14 @@ function summaryLines(t: TranslateFn, play: PlayApi, options: Options): string[]
 }
 
 /** The submit button and its confirm dialog. No wrapper: the page puts it in its sticky bottom bar. */
-export function SubmitButton({ play, options, confirmed = false }: { play: PlayApi; options: Options; confirmed?: boolean }) {
+export function SubmitButton({ play, options, confirmed = false, className }: { play: PlayApi; options: Options; confirmed?: boolean; className?: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const label = submitLabel(t, play, options.subphase);
   const myVote = play.masterFree && play.isVote ? (Object.values(play.votes)[0] ?? null) : null; // MASTER_FREE: the only voter is you
   return (
     <>
-      <Button className="min-h-11 w-full" disabled={confirmed || !play.ready || play.sending} onClick={() => setOpen(true)}>
+      <Button className={cn("min-h-11 w-full", className)} disabled={confirmed || !play.ready || play.sending} onClick={() => setOpen(true)}>
         {confirmed ? t("game.bar.confirmed") : label}
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
@@ -165,7 +172,7 @@ export function SubmitButton({ play, options, confirmed = false }: { play: PlayA
               </p>
             )
           ) : (
-            <ul className="list-disc space-y-1 pl-5 text-sm">
+            <ul className="list-disc space-y-0.5 pl-5 text-sm">
               {summaryLines(t, play, options).map((line) => (
                 <li key={line}>{line}</li>
               ))}
@@ -194,33 +201,19 @@ export function ActionBar({ play, options, masterFree }: { play: PlayApi; option
   const noActions = options.actions.length === 0;
   return (
     <div className="space-y-4">
-      {play.hint && <p className="text-sm text-muted-foreground">{play.hint}</p>}
+      {/* MASTER_FREE: no hint nor chips, you tap on the table and confirm */}
+      {!masterFree && play.hint && <p className="text-sm text-muted-foreground">{play.hint}</p>}
       {play.error && (
         <Alert variant="destructive">
           <AlertDescription>{play.error}</AlertDescription>
         </Alert>
       )}
 
-      {options.pending.length > 0 && (
-        <section>
-          <h3 className="mb-2 font-semibold">{t("game.bar.confirmations")}</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {options.pending.map((p, i) => (
-              <li key={i}>
-                {p.target
-                  ? t("game.bar.proposesTarget", { sender: p.sender, actor: p.actor, target: p.target, action: t(`action.${p.type}`) })
-                  : t("game.bar.proposes", { sender: p.sender, actor: p.actor, action: t(`action.${p.type}`) })}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {noActions && (
         <p className="text-muted-foreground">{masterFree ? t("game.nothingToDo") : t("game.noChoice")}</p>
       )}
 
-      {!play.isVote && <NowActing play={play} options={options} />}
+      {!masterFree && !play.isVote && <NowActing play={play} options={options} />}
 
       {plagues.map(({ o, i }) => (
         <PlagueBlock key={i} play={play} option={o} index={i} masterFree={masterFree} />

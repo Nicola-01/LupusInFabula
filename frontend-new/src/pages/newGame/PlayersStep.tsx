@@ -1,11 +1,9 @@
-import { X } from "lucide-react";
-import { useCallback, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from "react";
 import type { S } from "@/api/types";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { UserColorsProvider } from "@/components/lupus";
+import { UserColorsProvider, UserToken } from "@/components/lupus";
 import { useI18n } from "@/i18n";
-import { addNames, moveItem, removeNames } from "./helpers";
+import { cn } from "@/lib/utils";
+import { addNames, moveItem, removeNames, swapAround } from "./helpers";
 import { SearchPlayer } from "./SearchPlayer";
 import { SeatRing } from "./SeatRing";
 import { useSeatDrag } from "./useSeatDrag";
@@ -17,9 +15,26 @@ type Props = {
   me: string;
 };
 
-const ROW = "flex min-h-12 items-center gap-3 border-b border-dashed border-[rgba(92,70,48,.4)] text-base last:border-0";
+/** Toggle chip: a friend or the user themself (first chip), same look for both. */
+function Chip({ name, on, onToggle, children }: { name: string; on: boolean; onToggle: () => void; children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={cn(
+        "flex h-10 items-center gap-2 rounded-full border-2 py-1 pr-4 pl-1 text-[15px] transition-colors",
+        on ? "border-lf-felt bg-lf-felt text-lf-on-felt" : "border-lf-brass/60 bg-transparent text-lf-ink hover:bg-lf-hl",
+      )}
+    >
+      <UserToken username={name} size="sm" />
+      <span>{name}</span>
+      {children}
+    </button>
+  );
+}
 
-/** "Who's at the fire?": seating ring (drag, tap + arrows, keys), friends with "Select all", search, "Add me". */
+/** "Who's at the fire?": seating ring (drag, tap + arrows, keys) on the left; on the right, the user and friend chips with "Select all", search. */
 export function PlayersStep({ players, setPlayers, friends, me }: Props) {
   const { t } = useI18n();
   const tableRef = useRef<HTMLDivElement>(null);
@@ -30,9 +45,9 @@ export function PlayersStep({ players, setPlayers, friends, me }: Props) {
   const sel = selected && players.includes(selected) ? selected : null;
 
   const friendNames = friends.map((f) => f.username);
+  const meOn = players.includes(me);
   const seatedFriends = friendNames.filter((f) => players.includes(f)).length;
   const allFriends = friendNames.length > 0 && seatedFriends === friendNames.length;
-  const someFriends = seatedFriends > 0 && !allFriends;
   const colors: Record<string, string | null> = { ...searchColors, ...Object.fromEntries(friends.map((f) => [f.username, f.color])) };
 
   const seat = (name: string, to: number) => {
@@ -41,10 +56,7 @@ export function PlayersStep({ players, setPlayers, friends, me }: Props) {
   };
   const nudge = (name: string, dir: -1 | 1) => {
     setSelected(name);
-    setPlayers((list) => {
-      const from = list.indexOf(name);
-      return moveItem(list, from, (from + dir + list.length) % list.length);
-    });
+    setPlayers((list) => swapAround(list, list.indexOf(name), dir));
   };
   const add = (name: string) => setPlayers((list) => addNames(list, [name]));
   const remove = (name: string) => {
@@ -74,11 +86,12 @@ export function PlayersStep({ players, setPlayers, friends, me }: Props) {
     },
     onKey,
     onNudge: nudge,
+    onRemove: remove,
   };
 
   return (
     <UserColorsProvider value={colors}>
-      <div className="flex flex-col gap-6">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start">
         <div className="flex flex-col items-center gap-3">
           <SeatRing players={players} handlers={handlers} selected={sel} drag={drag} tableRef={tableRef} />
           <p aria-live="polite" className="text-center text-[15px] text-lf-ink2">
@@ -90,46 +103,44 @@ export function PlayersStep({ players, setPlayers, friends, me }: Props) {
               t("newGame.players.hint", { n: N })
             )}
           </p>
-          {sel && (
-            <Button type="button" variant="outline" className="h-11 gap-2 px-4" onClick={() => remove(sel)}>
-              <X aria-hidden="true" /> {t("newGame.players.remove", { name: sel })}
-            </Button>
-          )}
         </div>
 
-        <div className="flex flex-col">
-          <h3 className="mb-1 text-sm">{t("newGame.players.friends")}</h3>
-          {friendNames.length > 0 && (
-            <label className={`${ROW} font-bold`}>
-              <Checkbox
-                className="size-6 border-2 border-lf-brass bg-lf-paper data-[state=checked]:border-lf-felt data-[state=checked]:bg-lf-felt"
-                checked={allFriends ? true : someFriends ? "indeterminate" : false}
-                onCheckedChange={(v) =>
-                  setPlayers((list) => (v ? addNames(list, friendNames) : removeNames(list, friendNames)))
-                }
-              />
-              <span>{t("newGame.players.selectAll", { n: friendNames.length })}</span>
-            </label>
-          )}
-          {friendNames.length === 0 && <p className="text-[15px] text-lf-ink2">{t("newGame.players.noFriends")}</p>}
-          {friendNames.map((f) => (
-            <label key={f} className={ROW}>
-              <Checkbox
-                className="size-6 border-2 border-lf-brass bg-lf-paper data-[state=checked]:border-lf-felt data-[state=checked]:bg-lf-felt"
-                checked={players.includes(f)}
-                onCheckedChange={(v) => (v ? add(f) : remove(f))}
-              />
-              <span>{f}</span>
-            </label>
-          ))}
-        </div>
+        <div className="flex flex-col gap-5">
+          <section className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-sm">{t("newGame.players.friends")}</h3>
+              {friendNames.length > 0 && (
+                <button
+                  type="button"
+                  className="text-sm font-bold text-lf-rubric underline-offset-2 hover:underline"
+                  onClick={() => setPlayers((list) => (allFriends ? removeNames(list, friendNames) : addNames(list, friendNames)))}
+                >
+                  {allFriends ? t("newGame.players.clearAll") : t("newGame.players.selectAll", { n: friendNames.length })}
+                </button>
+              )}
+            </div>
+            <ul className="flex flex-wrap gap-2">
+              <li>
+                <Chip name={me} on={meOn} onToggle={() => (meOn ? remove(me) : add(me))}>
+                  <span className={cn("text-sm", meOn ? "opacity-80" : "text-lf-ink2")}>{t("newGame.players.you")}</span>
+                </Chip>
+              </li>
+              {friendNames.map((f) => {
+                const on = players.includes(f);
+                return (
+                  <li key={f}>
+                    <Chip name={f} on={on} onToggle={() => (on ? remove(f) : add(f))} />
+                  </li>
+                );
+              })}
+            </ul>
+            {friendNames.length === 0 && <p className="text-[15px] text-lf-ink2">{t("newGame.players.noFriends")}</p>}
+          </section>
 
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm">{t("newGame.players.addOthers")}</h3>
-          <SearchPlayer seated={players} onAdd={add} onColors={addSearchColors} />
-          <Button type="button" variant="outline" className="h-11" disabled={players.includes(me)} onClick={() => add(me)}>
-            {t("newGame.players.addMe")}
-          </Button>
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm">{t("newGame.players.addOthers")}</h3>
+            <SearchPlayer seated={players} onAdd={add} onColors={addSearchColors} />
+          </section>
         </div>
       </div>
     </UserColorsProvider>

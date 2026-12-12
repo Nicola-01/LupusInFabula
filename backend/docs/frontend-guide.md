@@ -59,8 +59,10 @@ Ogni errore è un **ProblemDetail** (RFC 9457): `{"status": 400, "title": "Bad R
 | Nuova partita | `GET /api/rules/roles`, `GET /game/settings`, amici e mazzi, `POST /game/create` |
 | Partita | `GET /api/village/{id}`, `GET /game/status/{id}`, `/game/players/{id}`, `/game/configuration/{id}`, `/game/logs/{id}`, `/game/insights/{id}`, `GET/POST /game/actions/{id}`, `POST /game/status/{id}`, WebSocket `/gameWS/{id}` |
 
-**Lingua delle descrizioni:** `description` di `GET /api/rules/roles` (ogni ruolo) e `GET /game/settings` è un
-oggetto con tutte le lingue, es. `{"en": "He is a farmer...", "it": "È un contadino..."}`. Il frontend sceglie la
+**Lingua delle descrizioni:** `GET /api/rules/roles` dà a ogni ruolo due testi, entrambi oggetti con tutte le
+lingue `{en, it}`: `shortDescription` (il testo breve della carta, circa 120 caratteri al massimo) e `description`
+(le regole complete del ruolo, per il dialogo di dettaglio e la pagina delle regole). `GET /game/settings` ha una
+sola `description` con le lingue, es. `{"en": "He is a farmer...", "it": "È un contadino..."}`. Il frontend sceglie la
 chiave della lingua dell'utente (fallback `en`) e cambia lingua senza nuove richieste. I nomi dei ruoli (`name`)
 restano codici (`WOLF`): li traduce il frontend.
 

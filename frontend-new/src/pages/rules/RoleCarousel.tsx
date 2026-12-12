@@ -16,11 +16,11 @@ function RoleSlide({ role }: { role: Role }) {
   return (
     <li className="flex w-full shrink-0 snap-center flex-col items-center gap-5 px-2 py-2 sm:flex-row sm:justify-center sm:gap-8">
       <div className="relative w-[55%] max-w-[180px] -rotate-[1.5deg] sm:w-[200px] sm:max-w-none">
-        <span className="rules-pin absolute -top-2 left-1/2 -translate-x-1/2" aria-hidden="true" />
+        <span className="rules-pin absolute -top-2 left-1/2 z-10 -translate-x-1/2" aria-hidden="true" />
         <RoleCard role={role.name} decorative className="w-full" />
       </div>
       <div className="lf-paper relative w-full max-w-sm rotate-1 p-5 sm:max-w-md">
-        <span className="rules-pin absolute -top-2 left-4" aria-hidden="true" />
+        <span className="rules-pin absolute -top-2 left-4 z-10" aria-hidden="true" />
         <h4 className="flex items-center gap-2 pr-2 font-lf-title text-xl font-bold uppercase">
           <RoleIcon role={role.name} className="text-lf-brass" />
           {roleLabel(role.name)}

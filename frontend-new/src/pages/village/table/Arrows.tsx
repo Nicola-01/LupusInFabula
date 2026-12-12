@@ -3,17 +3,20 @@ import { cn } from "@/lib/utils";
 import type { Arrow } from "./GameTable";
 import { bentArrow, centroid, type Point } from "./geometry";
 
-const TONES: Arrow["tone"][] = ["evil", "good", "ink"];
+const TONES: Arrow["tone"][] = ["evil", "good", "ink", "stealer", "neutral"];
+// How far the marker tip goes past the path end: (10 - refX) * markerWidth / 10 * stroke-width (0.55, table.css).
+const HEAD_TIP = (2 * 4 * 0.55) / 10;
 
 /**
  * SVG path for one arrow (`d`) and the stub it grows from (`d0`: same commands, end just past the start, towards the bend),
  * or null when a username is not on the table. Every arrow bends, so a -> b and b -> a never overlap.
  */
-function arrowPath(arrow: Arrow, positions: Map<string, Point>): { d: string; d0: string } | null {
+function arrowPath(arrow: Arrow, positions: Map<string, Point>, pad: number): { d: string; d0: string } | null {
   const froms = (Array.isArray(arrow.from) ? arrow.from : [arrow.from]).map((n) => positions.get(n)).filter((p): p is Point => !!p);
   const to = positions.get(arrow.to);
   if (froms.length === 0 || !to) return null;
-  const { x1, y1, cx, cy, x2, y2 } = bentArrow(centroid(froms), to);
+  // A centroid of several seats is not a token: start right there. The tip sits HEAD_TIP past the path end.
+  const { x1, y1, cx, cy, x2, y2 } = bentArrow(centroid(froms), to, froms.length === 1 ? pad : 0, pad + HEAD_TIP);
   const ex = x1 + (cx - x1) * 0.05, ey = y1 + (cy - y1) * 0.05;
   return { d: `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`, d0: `M${x1} ${y1} Q${x1} ${y1} ${ex} ${ey}` };
 }
@@ -21,20 +24,21 @@ function arrowPath(arrow: Arrow, positions: Map<string, Point>): { d: string; d0
 /** Arrowhead marker for one tone; its fill comes from the tbl-head-<tone> class. */
 function Head({ id, tone }: { id: string; tone: Arrow["tone"] }) {
   return (
-    <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+    <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" className={`tbl-head-${tone}`} />
     </marker>
   );
 }
 
 /** Arrows drawn over the stage (viewBox 0..100, same units as the seats). */
-export function ArrowLayer({ arrows, positions }: { arrows: Arrow[]; positions: Map<string, Point> }) {
+/** `pad`: distance kept from the seat centres (token radius plus a gap), in viewBox units. */
+export function ArrowLayer({ arrows, positions, pad }: { arrows: Arrow[]; positions: Map<string, Point>; pad: number }) {
   // Marker ids must be unique in the document; useId contains ":", which url(#...) does not accept.
   const id = `tbl-${useId().replace(/:/g, "")}`;
   // Keyed by source (plus a counter for repeats), so a re-pointed arrow is the same element and its end moves.
   const seen = new Map<string, number>();
   const drawn = arrows.flatMap((a) => {
-    const path = arrowPath(a, positions);
+    const path = arrowPath(a, positions, pad);
     if (!path) return [];
     const source = [a.from].flat().join(",");
     const n = seen.get(source) ?? 0;

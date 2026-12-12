@@ -6,30 +6,29 @@ import { useLabels } from "@/lib/labels";
 
 type Log = S["LogEntryResponse"];
 
-/** One chronicle line: phase, action, who on whom, and the private outcome if any. */
-export function LogLine({ log }: { log: Log }) {
+/** One chronicle line: who, action, on whom, and the private outcome if any. */
+export function LogLine({ log, actors = log.actor ? [log.actor] : [] }: { log: Log; actors?: string[] }) {
   const { t } = useI18n();
-  const { subphaseLabel, actionLabel } = useLabels();
+  const { verbLabel } = useLabels();
   return (
-    <li className="border-l-2 border-lf-brass ps-3 leading-snug">
-      <span className="font-lf-heading text-xs uppercase tracking-wide text-lf-rubric">
-        {subphaseLabel[log.subphase]}
-      </span>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <b className="font-lf-heading">{actionLabel[log.type]}</b>
-        {log.actor && <UserToken username={log.actor} size="sm" />}
-        {log.actor && <span>{log.actor}</span>}
-        {log.target && (
-          <>
-            <span aria-hidden="true">→</span>
-            <UserToken username={log.target} size="sm" />
-            <span>{log.target}</span>
-          </>
-        )}
-        {log.blocked === true && <Badge variant="secondary">{t("game.log.blocked")}</Badge>}
-        {log.seenWolf === true && <Badge variant="destructive">{t("game.log.wolf")}</Badge>}
-        {log.seenWolf === false && <Badge variant="outline">{t("game.log.notWolf")}</Badge>}
-      </p>
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
+      {actors.map((a, i) => (
+        <span key={a} className="inline-flex items-center gap-1.5">
+          <UserToken username={a} size="sm" />
+          <b className="font-lf-heading">{a}</b>
+          {i < actors.length - 1 && ","}
+        </span>
+      ))}
+      <span className="font-lf-heading text-sm text-lf-rubric">{log.type === "VOTE" && actors.length > 1 ? t("verb.VOTE_MANY") : verbLabel[log.type]}</span>
+      {log.target && (
+        <span className="inline-flex items-center gap-1.5">
+          <UserToken username={log.target} size="sm" />
+          <b className="font-lf-heading">{log.target}</b>
+        </span>
+      )}
+      {log.blocked === true && <Badge variant="secondary">{t("game.log.blocked")}</Badge>}
+      {log.seenWolf === true && <Badge variant="destructive">{t("game.log.wolf")}</Badge>}
+      {log.seenWolf === false && <Badge variant="outline">{t("game.log.notWolf")}</Badge>}
     </li>
   );
 }

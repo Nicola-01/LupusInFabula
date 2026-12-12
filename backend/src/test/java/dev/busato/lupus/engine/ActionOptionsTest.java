@@ -70,7 +70,7 @@ class ActionOptionsTest {
 
     ActionOption knight = option(ActionOptions.of(t, GameSubPhase.NIGHT, null, List.of()), ActionType.PROTECT).orElseThrow();
 
-    assertEquals(List.of(2, 4), knight.targets());
+    assertEquals(List.of(1, 2, 4), knight.targets());
   }
 
   @Test

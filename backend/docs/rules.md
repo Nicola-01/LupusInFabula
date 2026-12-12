@@ -189,6 +189,7 @@ Convenzioni:
 - Se il bersaglio e' lo stesso della notte precedente la notte viene rifiutata (`GAPRR:927-935`).
 - Se il cavaliere e' bloccato dall'illusionista, la protezione non vale (`GAPRR:872-888`).
 - **Nuovo motore:** il cavaliere protegge anche l'hobbit, anche con un solo lupo vivo (sezione 12, regola 7).
+- **Nuovo motore:** puo' proteggere anche se stesso; resta il divieto di proteggere la stessa persona (se stesso incluso) due notti di fila.
 
 ### 4.6 Massone (`mason`)
 
@@ -228,6 +229,7 @@ Convenzioni:
 - Se il bersaglio e' l'hamster, l'hamster muore (`GAPRR:1011-1014`; `SEED:11`: "the seer remains uninformed").
 - L'hamster muore anche se il veggente lo sonda: l'azione del veggente non viene annullata.
 - **Nuovo motore:** in MASTER_FREE la risposta (lupo / non lupo) la da' l'app, in privato, al mattino (sezione 12, MASTER_FREE A).
+- **Nuovo motore:** il veggente che sonda il criceto riceve la risposta normale (non lupo) e il criceto muore.
 
 ### 4.10 Sceriffo (`sheriff`)
 
@@ -323,6 +325,7 @@ Convenzioni:
 - Muore di notte solo se: sondato dal veggente (`GAPRR:1011-1014`), protetto dal cavaliere (`GAPRR:945-948`), oppure colpito dallo sceriffo (`GAPRR:1026`, che pero' contrasta con il PDF, sezione 9).
 - E' immune a sbranamento (`GAPRR:968-970`), esploratore (`GAPRR:915`) e berserker (`GAPRR:1083`).
 - Vince se W - N = 0 e il criceto e' vivo (`GAPRR:1645-1646`, vedi sezione 7). PDF p. 4: "wins if it survives with villagers".
+- **Nuovo motore:** il veggente che sonda il criceto riceve la risposta normale (non lupo) e il criceto muore.
 
 ### 4.18 Giullare (`jester`)
 
@@ -604,7 +607,7 @@ Regole:
 - **4. Timer:** impostazione della partita con durata regolabile, 1-30 minuti alla creazione, `null` = nessun timer. Riparte da capo a ogni sottofase (NIGHT, VOTE, BALLOT_1, BALLOT_2), non in EXTRA. Il master puo' prorogarlo di 1-10 minuti, anche dopo la scadenza (la proroga parte da adesso), o farlo scadere. Vale anche con il master. In una partita con master il backend non fa scadere nulla: tiene solo la scadenza e il frontend fa il conto alla rovescia. Sostituisce i "3 minuti di discussione" del PDF (p. 3, sezione 9, M4).
 - **5. Ordine dei voti:** nessun controllo (il vecchio codice controlla l'ordine alfabetico, `GAPRR:590-623`); ogni voto si salva quando arriva.
 - **6. Carpentiere:** automatico, come nel vecchio codice (`GAPRR:530-541`).
-- **7. Cavaliere:** protegge anche l'hobbit.
+- **7. Cavaliere:** protegge anche l'hobbit, e puo' proteggere anche se stesso (stesso divieto delle due notti di fila).
 - **8. Berserker:** con un bersaglio e' un attacco normale del branco: non muore e non consuma la furia. Con due bersagli e' la furia: una volta per partita, uccide entrambi superando la protezione del cavaliere, e quella notte il berserker muore.
 - **9. Sam:** agisce solo se votato (PDF p. 4; vecchio codice `GAPRR:311`). La descrizione del ruolo ("per qualunque motivo", `NRole:62-63`) non si segue.
 - **10. Untore:** all'alba e' unto solo il bersaglio della notte. L'unto che parla e dice "si'" o "no" muore (in qualunque sottofase del giorno: VOTE, BALLOT_1, BALLOT_2, EXTRA) e passa l'unzione al vivo piu' vicino a destra e a sinistra (il tavolo e' circolare, i morti si saltano). Il carpentiere salvato dal rogo puo' morire di peste in EXTRA: sono due morti diverse (il vecchio codice impediva il contrario). Un candidato morto di peste esce dal ballottaggio: se ne resta uno va al rogo senza voto, se non ne resta nessuno non c'e' rogo e si passa alla notte.

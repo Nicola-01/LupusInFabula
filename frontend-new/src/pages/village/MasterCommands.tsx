@@ -33,17 +33,19 @@ function CommandButton({
   variant = "outline",
   disabled,
   onSend,
+  className,
 }: {
   command: Command;
   label: string;
   variant?: "outline" | "destructive" | "default";
   disabled: boolean;
   onSend: (command: Command) => void;
+  className?: string;
 }) {
   const { t } = useI18n();
   if (!isConfirm(command)) {
     return (
-      <Button variant={variant} disabled={disabled} onClick={() => onSend(command)}>
+      <Button variant={variant} disabled={disabled} className={className} onClick={() => onSend(command)}>
         {label}
       </Button>
     );
@@ -51,7 +53,7 @@ function CommandButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant={variant} disabled={disabled}>
+        <Button variant={variant} disabled={disabled} className={className}>
           {label}
         </Button>
       </AlertDialogTrigger>
@@ -62,7 +64,13 @@ function CommandButton({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-          <AlertDialogAction onClick={() => onSend(command)}>{label}</AlertDialogAction>
+          <AlertDialogAction
+            onClick={() => onSend(command)}
+            variant={variant === "destructive" ? "destructive" : "default"}
+            className={variant === "destructive" ? "border border-lf-wax" : undefined}
+          >
+            {label}
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -119,11 +127,16 @@ export function MasterCommands({
     <div className="flex flex-col gap-4">
       {isMaster && (
         <>
-          <div className="flex flex-wrap gap-2">
-            <CommandButton command="PREVIOUS_SUBPHASE" label={t("game.master.backSubphase")} disabled={busy} onSend={send} />
-            <CommandButton command="PREVIOUS_PHASE" label={t("game.master.backPhase")} disabled={busy} onSend={send} />
-            <CommandButton command="SKIP_DAY" label={t("game.master.skipDay")} disabled={busy} onSend={send} />
-            <CommandButton command="END_GAME" label={t("game.master.endGame")} variant="destructive" disabled={busy} onSend={send} />
+          <div className="grid grid-cols-2 gap-2">
+            <CommandButton command="PREVIOUS_SUBPHASE" label={t("game.master.backSubphase")} disabled={busy} onSend={send} className="w-full" />
+            <CommandButton command="PREVIOUS_PHASE" label={t("game.master.backPhase")} disabled={busy} onSend={send} className="w-full" />
+            {/* the backend allows it only in the first day's vote (service/README.md) */}
+            {status.round === 1 && status.subphase === "VOTE" && status.winner === null && (
+              <CommandButton command="SKIP_DAY" label={t("game.master.skipDay")} disabled={busy} onSend={send} className="col-span-2 w-full" />
+            )}
+            {status.winner === null && (
+              <CommandButton command="END_GAME" label={t("game.master.endGame")} variant="destructive" disabled={busy} onSend={send} className="col-span-2 w-full border border-lf-wax" />
+            )}
           </div>
 
           {status.deadline !== null && (

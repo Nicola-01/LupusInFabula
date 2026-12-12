@@ -216,7 +216,7 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 
 ## Classi
 
-- `RoleResponse` — un ruolo (`name` è la costante dell'enum, es. `"WOLF"`; `type`, `withWhoWins`, `maxNumber`, `minNumber`; `description` è una mappa per lingua `{"en": ..., "it": ...}`, vedi `mappers/README.md`).
+- `RoleResponse` — un ruolo (`name` è la costante dell'enum, es. `"WOLF"`; `type`, `withWhoWins`, `maxNumber`, `minNumber`; `shortDescription` è il testo della carta, `description` le regole complete: entrambi mappe per lingua `{"en": ..., "it": ...}`, vedi `mappers/README.md`).
 - `RolesByTypeResponse` — `{"roles": {"GOOD": [...], "EVIL": [...], "VICTORY_STEALER": [...], "NEUTRAL": [...]}}`.
   Una `Map<RoleType, ...>` diventa un oggetto JSON con i nomi delle costanti come chiavi; è un
   `EnumMap`, quindi le chiavi escono nell'ordine dell'enum.

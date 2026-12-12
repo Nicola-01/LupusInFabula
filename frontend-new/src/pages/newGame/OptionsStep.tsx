@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { pickLang, useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 import { clampMinutes, MAX_MINUTES, MIN_MINUTES, type SettingName } from "./helpers";
 
 type Props = {
@@ -14,13 +15,15 @@ type Props = {
   setTimerOn: Dispatch<SetStateAction<boolean>>;
   minutes: number;
   setMinutes: Dispatch<SetStateAction<number>>;
+  /** Settings forced on by the wizard, with the reason shown in the tooltip of an "Automatic" pill next to the name. */
+  locked?: Partial<Record<SettingName, string>>;
 };
 
 const ROW = "flex min-h-14 items-center gap-3 border-b border-dashed border-[rgba(92,70,48,.4)] py-3 text-[16px] last:border-0";
 const BOX = "size-6 border-2 border-lf-brass bg-lf-paper data-[state=checked]:border-lf-felt data-[state=checked]:bg-lf-felt";
 
 /** Optional rules from GET /game/settings, then the timer (on/off and minutes per phase). */
-export function OptionsStep({ settings, enabled, setEnabled, timerOn, setTimerOn, minutes, setMinutes }: Props) {
+export function OptionsStep({ settings, enabled, setEnabled, timerOn, setTimerOn, minutes, setMinutes, locked = {} }: Props) {
   const { t, lang } = useI18n();
   const { settingLabel } = useLabels();
   const toggle = (name: SettingName, on: boolean) =>
@@ -39,15 +42,30 @@ export function OptionsStep({ settings, enabled, setEnabled, timerOn, setTimerOn
 
   return (
     <div className="flex flex-col">
-      {settings.map((s) => (
-        <label key={s.name} className={ROW}>
-          <Checkbox className={BOX} checked={enabled.includes(s.name)} onCheckedChange={(v) => toggle(s.name, v === true)} />
-          <span className="leading-snug">
-            <b className="block">{settingLabel[s.name]}</b>
-            <span className="text-[15px] text-lf-ink2">{pickLang(s.description, lang)}</span>
+      {settings.map((s) => {
+        const reason = locked[s.name];
+        const pill = reason && (
+          <span title={reason} className="ml-2 inline-flex items-center gap-1 rounded-full bg-lf-brass/25 px-2 py-0.5 align-middle text-xs font-bold text-lf-ink">
+            <i className="fas fa-lock text-[10px]" aria-hidden="true" />
+            {t("newGame.options.auto")}
+            <span className="sr-only">: {reason}</span>
           </span>
-        </label>
-      ))}
+        );
+        return (
+          <label key={s.name} className={cn(ROW, reason && "cursor-not-allowed")}>
+            <Checkbox
+              className={BOX}
+              checked={reason ? true : enabled.includes(s.name)}
+              disabled={!!reason}
+              onCheckedChange={(v) => toggle(s.name, v === true)}
+            />
+            <span className="leading-snug">
+              <b className="block">{settingLabel[s.name]}{pill}</b>
+              <span className="text-[15px] text-lf-ink2">{pickLang(s.description, lang)}</span>
+            </span>
+          </label>
+        );
+      })}
 
       <div className="flex min-h-14 flex-wrap items-center gap-3 py-3">
         <label className="flex items-center gap-3 text-[16px]">

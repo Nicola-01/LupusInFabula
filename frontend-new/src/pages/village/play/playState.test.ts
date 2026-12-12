@@ -69,7 +69,17 @@ describe("tapForEntry", () => {
     const p1 = tapForEntry(o, initialPicks(o), 0, "carl");
     expect(p1[0].target).toBe("carl");
     expect(tapForEntry(o, p1, 0, "carl")[0].target).toBeNull();
-    expect(tapForEntry(o, p1, 0, "anna")).toBe(p1);
+    expect(tapForEntry(o, p1, 0, "zed")).toBe(p1);
+  });
+
+  it("tapping an actor picks it as the entry's actor", () => {
+    const o = night([maul]);
+    const p1 = tapForEntry(o, initialPicks(o), 0, "anna");
+    expect(p1[0].actor).toBe("anna");
+    expect(p1[0].target).toBeNull();
+    const p2 = tapForEntry(o, p1, 0, "bob");
+    expect(p2[0].actor).toBe("bob");
+    expect(tapForEntry(o, p2, 0, "bob")).toBe(p2);
   });
 
   it("tapping a target un-skips the entry", () => {
@@ -100,9 +110,10 @@ describe("tapForVote", () => {
     expect(tapForVote(votes, null, "carl", entry).voter).toBeNull();
   });
 
-  it("an invalid target just deselects", () => {
+  it("tapping another voter moves the selection; anything else keeps it", () => {
     const r = tapForVote(votes, "anna", "eva", entry);
-    expect(r).toEqual({ votes, voter: null });
+    expect(r).toEqual({ votes, voter: "eva" });
+    expect(tapForVote(votes, "anna", "zed", entry)).toEqual({ votes, voter: "anna" });
   });
 });
 

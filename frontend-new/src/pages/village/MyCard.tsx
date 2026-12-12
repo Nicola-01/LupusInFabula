@@ -9,6 +9,15 @@ export function MyCard({ role, up, onToggle }: { role: RoleName; up: boolean; on
 
   return (
     <div className="flex flex-col items-center gap-3">
+      {/* both texts share one grid cell and flip into each other with the card (500ms) */}
+      <p className="grid justify-items-center text-sm text-lf-ink2 [perspective:300px] *:col-start-1 *:row-start-1" aria-live="polite">
+        <span aria-hidden={up} className={cn("transition-[opacity,transform] duration-500 motion-reduce:transition-none", up && "[transform:rotateX(90deg)] opacity-0")}>
+          {t("game.card.tapToSee")}
+        </span>
+        <span aria-hidden={!up} className={cn("transition-[opacity,transform] duration-500 motion-reduce:transition-none", !up && "[transform:rotateX(90deg)] opacity-0")}>
+          {t("game.card.tapToHide")}
+        </span>
+      </p>
       <button
         type="button"
         aria-label={t("game.card.label")}

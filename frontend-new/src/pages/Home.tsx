@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode, type UIEvent } from "react";
 import { Link } from "react-router";
-import { CalendarDays, Moon, Sun, Users } from "lucide-react";
+import { CalendarDays, ChevronDown, Moon, Sun, Users } from "lucide-react";
 import type { S } from "@/api/types";
 import { useSession } from "@/session";
 import { useGet } from "@/lib/useGet";
@@ -22,14 +22,15 @@ const H1 = "font-lf-title text-3xl font-bold sm:text-4xl";
 const ROW_TITLE = "font-lf-heading font-bold text-lf-ink";
 const META = "flex items-center gap-1.5 text-sm font-semibold text-lf-ink";
 // 3 rows (h-20 each) + 2 gaps (gap-2) + 0.5rem, so the fourth row peeks in.
-const BOARD_LIST = "flex max-h-[16.5rem] snap-y snap-mandatory flex-col gap-2 overflow-y-auto pr-1";
+const BOARD_LIST = "flex max-h-[16.5rem] snap-y snap-mandatory flex-col gap-2 overflow-y-auto pr-1 lf-scroll";
 // Rows the board shows without scrolling; fewer live villages leave room for the user's finished ones.
-const BOARD_ROWS = 3;
+const BOARD_ROWS = 3; // rows that fit in BOARD_LIST's max-h
+const FADE = "mask-b-from-80%"; // fades the last visible row: hints that the list scrolls
 
 // Winner → faction look (colour token + Font Awesome icon); presentation only.
 const WINNER_LOOK: Record<NonNullable<Game["winner"]>, { color: string; ink: string; icon: string }> = {
-  FARMERS: { color: "var(--lf-faction-good)", ink: "var(--lf-faction-good-ink)", icon: "fa-shield-alt" },
-  WOLVES: { color: "var(--lf-faction-evil)", ink: "var(--lf-faction-evil-ink)", icon: "fa-paw" },
+  FARMERS: { color: "var(--lf-faction-good)", ink: "var(--lf-faction-good-ink)", icon: "fa-fire-alt" },
+  WOLVES: { color: "var(--lf-faction-evil)", ink: "var(--lf-faction-evil-ink)", icon: "fa-moon" },
   HAMSTER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-user-secret" },
   JESTER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-theater-masks" },
   DRAW: { color: "var(--lf-faction-neutral)", ink: "var(--lf-faction-neutral-ink)", icon: "fa-balance-scale" },
@@ -197,6 +198,37 @@ function BoardPanel({ title, children }: { title: string; children: ReactNode })
   );
 }
 
+/** A BOARD_LIST that fades its bottom and counts the rows still below while there are any. */
+function ScrollList({ children }: { children: ReactNode[] }) {
+  const { t } = useI18n();
+  const total = children.length;
+  const [below, setBelow] = useState(Math.max(0, total - BOARD_ROWS));
+  function onScroll(e: UIEvent<HTMLUListElement>) {
+    const el = e.currentTarget;
+    const row = el.scrollHeight / total; // rows have about the same height
+    setBelow(Math.max(0, Math.round((el.scrollHeight - el.scrollTop - el.clientHeight) / row)));
+  }
+  return (
+    <>
+      <ul className={cn(BOARD_LIST, below > 0 && FADE)} onScroll={onScroll}>
+        {children}
+      </ul>
+      {total > BOARD_ROWS && (
+        <p
+          aria-hidden={below === 0}
+          className={cn(
+            "mt-2 flex h-5 items-center justify-center gap-1.5 text-sm text-lf-ink2 transition-opacity",
+            below === 0 && "opacity-0",
+          )}
+        >
+          <ChevronDown aria-hidden="true" className="size-4 motion-safe:animate-[lf-nudge_1.6s_ease-in-out_infinite]" />
+          {t("home.board.more", { count: below })}
+        </p>
+      )}
+    </>
+  );
+}
+
 // Winner chip: faction colour, icon and the winner's label.
 function WinnerChip({ winner }: { winner: NonNullable<Game["winner"]> }) {
   const { winnerLabel } = useLabels();
@@ -304,11 +336,11 @@ function RecentBoard({ games }: { games: Get<Game[]> }) {
   if (finished.length === 0) return <NoGamesBoard />;
   return (
     <BoardPanel title={t("home.board.recent")}>
-      <ul className={BOARD_LIST}>
+      <ScrollList>
         {finished.map((g) => (
           <RecentRow key={g.publicId} game={g} />
         ))}
-      </ul>
+      </ScrollList>
     </BoardPanel>
   );
 }
@@ -324,11 +356,11 @@ function GamesBoard({ live, games }: { live: Get<Live[]>; games: Get<Game[]> }) 
     const finished = room > 0 ? (games.data ?? []).filter((g) => g.endedAt !== null).slice(0, room) : [];
     return (
       <BoardPanel title={t("home.section.live")}>
-        <ul className={BOARD_LIST}>
+        <ScrollList>
           {live.data.map((g) => (
             <LiveRow key={g.publicId} game={g} />
           ))}
-        </ul>
+        </ScrollList>
         {finished.length > 0 && (
           <>
             <h3 className="mt-2 font-lf-heading text-base font-bold text-lf-ink2">{t("home.board.recent")}</h3>

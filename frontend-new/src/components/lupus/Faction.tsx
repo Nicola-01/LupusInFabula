@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 // Colours are the --lf-faction-* tokens (index.css); icons are Font Awesome 5.8.1.
 type Faction = { label: string; icon: string; color: string; ink: string };
 export const FACTIONS: Record<RoleType, Faction> = {
-  GOOD: { label: "Good", icon: "fa-shield-alt", color: "var(--lf-faction-good)", ink: "var(--lf-faction-good-ink)" },
-  EVIL: { label: "Evil", icon: "fa-paw", color: "var(--lf-faction-evil)", ink: "var(--lf-faction-evil-ink)" },
+  GOOD: { label: "Villagers", icon: "fa-fire-alt", color: "var(--lf-faction-good)", ink: "var(--lf-faction-good-ink)" },
+  EVIL: { label: "Wolf pack", icon: "fa-moon", color: "var(--lf-faction-evil)", ink: "var(--lf-faction-evil-ink)" },
   VICTORY_STEALER: { label: "Victory stealer", icon: "fa-user-secret", color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)" },
   NEUTRAL: { label: "Neutral", icon: "fa-theater-masks", color: "var(--lf-faction-neutral)", ink: "var(--lf-faction-neutral-ink)" },
 };

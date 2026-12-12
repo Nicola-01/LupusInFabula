@@ -70,16 +70,17 @@ export function ColorPopover({ profile, onSaved }: { profile: S["ProfileResponse
             setDraft(v);
           }}
           aria-label={t("habitant.account.colorPalette")}
-          className="grid grid-cols-6 gap-2"
+          className="grid grid-cols-6 justify-items-center gap-2"
         >
           {USER_COLORS.map((c) => (
             <ToggleGroupItem
               key={c.hex}
               value={c.hex}
+              size="sm"
               aria-label={c.name}
               title={c.name}
               style={{ backgroundColor: c.hex }}
-              className="size-8 rounded-full border-2 border-lf-brass p-0 data-[state=on]:ring-[3px] data-[state=on]:ring-lf-ink data-[state=on]:ring-offset-2 data-[state=on]:ring-offset-lf-paper hover:opacity-90"
+              className="size-8 min-w-0 shrink-0 aspect-square rounded-full border-2 border-lf-brass p-0 hover:brightness-110 data-[state=on]:ring-[3px] data-[state=on]:ring-lf-ink data-[state=on]:ring-offset-2 data-[state=on]:ring-offset-lf-paper"
             />
           ))}
         </ToggleGroup>

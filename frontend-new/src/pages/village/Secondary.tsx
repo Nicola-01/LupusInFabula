@@ -1,21 +1,39 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { S } from "@/api/types";
+import { cn } from "@/lib/utils";
 import { plural, useI18n } from "@/i18n";
 import { DeckPanel } from "./DeckPanel";
 import { InsightsPanel } from "./InsightsPanel";
 import { PlayersTable } from "./PlayersTable";
 
-/** One ledger section: a Cinzel title, an optional count on the right, and a chevron that folds it. */
-function Section({ title, count, children, open = true, name }: { title: string; count?: string; children: ReactNode; open?: boolean; name?: string }) {
+/** One ledger section: a Cinzel title button with a chevron and an optional count; the body folds with a height animation (grid rows 0fr <-> 1fr). */
+function Section({ title, count, open, onToggle, children }: { title: string; count?: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const id = useId();
   return (
-    <details open={open} name={name} className="lf-fold group py-3 first:pt-0 last:pb-0">
-      <summary className="flex cursor-pointer list-none items-baseline gap-2 font-lf-heading text-lg font-semibold text-lf-ink [&::-webkit-details-marker]:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lf-brass">
-        <i className="fas fa-chevron-right text-xs text-lf-ink2 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
-        <span className="flex-1">{title}</span>
-        {count && <span className="font-lf-body text-sm font-normal text-lf-ink2">{count}</span>}
-      </summary>
-      <div className="pt-3">{children}</div>
-    </details>
+    <section className="py-3 first:pt-0 last:pb-0">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={onToggle}
+          className="flex w-full cursor-pointer items-baseline gap-2 text-left font-lf-heading text-lg font-semibold text-lf-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lf-brass"
+        >
+          <i className={cn("fas fa-chevron-right text-xs text-lf-ink2 transition-transform duration-300 motion-reduce:transition-none", open && "rotate-90")} aria-hidden="true" />
+          <span className="flex-1">{title}</span>
+          {count && <span className="font-lf-body text-sm font-normal text-lf-ink2">{count}</span>}
+        </button>
+      </h3>
+      <div
+        id={id}
+        inert={!open}
+        className={cn("grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="pt-3">{children}</div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -29,7 +47,7 @@ export function Secondary({
   players,
   me,
   commands,
-  accordion = false,
+  covered = false,
 }: {
   deck: Record<string, number>;
   insights: S["InsightsResponse"] | null;
@@ -38,36 +56,38 @@ export function Secondary({
   /** Kept for callers: the master section is shown whenever `commands` is set. */
   isMaster: boolean;
   commands?: ReactNode;
-  /** phone drawer: sections start folded except Private, and opening one folds the others */
-  accordion?: boolean;
+  /** the viewer's own card is face down: hide the roles in the players list */
+  covered?: boolean;
 }) {
   const { t } = useI18n();
   const deckTotal = Object.values(deck).reduce((sum, n) => sum + n, 0);
-  const group = accordion ? "secondary" : undefined;
+  // accordion: only Private starts open, and opening one section folds the others
+  const [openIds, setOpenIds] = useState<string[]>(["private"]);
+  const toggle = (id: string) => setOpenIds((cur) => (cur.includes(id) ? [] : [id]));
+  const sec = (id: string) => ({ open: openIds.includes(id), onToggle: () => toggle(id) });
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto divide-y divide-lf-brass">
       {commands && (
-        <Section title={t("game.tab.master")} open={!accordion} name={group}>
+        <Section title={t("game.tab.master")} {...sec("master")}>
           {commands}
         </Section>
       )}
       <Section
         title={t("game.tab.players")}
-        open={!accordion}
-        name={group}
+        {...sec("players")}
         count={t("game.players.aliveOf", {
           alive: players.filter((p) => !p.dead).length,
           total: players.length,
         })}
       >
-        <PlayersTable players={players} me={me} />
+        <PlayersTable players={players} me={me} covered={covered} />
       </Section>
-      <Section title={t("game.tab.deck")} open={!accordion} name={group} count={plural(t, "game.deck.cards", deckTotal)}>
+      <Section title={t("game.tab.deck")} {...sec("deck")} count={plural(t, "game.deck.cards", deckTotal)}>
         <DeckPanel deck={deck} />
       </Section>
       {insights && (
-        <Section title={t("game.tab.private")} name={group} count={String(insights.insights.length + insights.blocked.length)}>
+        <Section title={t("game.tab.private")} {...sec("private")} count={String(insights.insights.length + insights.blocked.length)}>
           <InsightsPanel data={insights} />
         </Section>
       )}

@@ -6,7 +6,7 @@ import { useI18n } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import { nonZero, type Counts } from "./helpers";
 
-/** Save and delete the user's role presets (decks). Each call reloads the list and reports the outcome with a toast. */
+/** Save the user's role presets (decks). Saving reloads the list and reports the outcome with a toast. Deleting lives in the profile. */
 export function useDeckActions(reloadDecks: () => Promise<void>) {
   const { t } = useI18n();
   const saveDeck = useCallback(
@@ -28,18 +28,5 @@ export function useDeckActions(reloadDecks: () => Promise<void>) {
     [reloadDecks, t],
   );
 
-  const deleteDeck = useCallback(
-    async (id: string) => {
-      try {
-        await api.del(`/user/me/deck/${id}`);
-        toast.success(t("newGame.presets.deleted"));
-        await reloadDecks();
-      } catch (e) {
-        toast.error(errorText(e, t));
-      }
-    },
-    [reloadDecks, t],
-  );
-
-  return { saveDeck, deleteDeck };
+  return { saveDeck };
 }

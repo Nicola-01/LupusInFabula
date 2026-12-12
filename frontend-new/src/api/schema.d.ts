@@ -731,6 +731,9 @@ export interface components {
             minNumber: number;
             /** @enum {string} */
             name: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "HAMSTER" | "JESTER" | "ILLUSIONIST" | "PLAGUE_SPREADER";
+            shortDescription: {
+                [key: string]: string;
+            };
             /** @enum {string} */
             type: "GOOD" | "EVIL" | "VICTORY_STEALER" | "NEUTRAL";
             /** @enum {string} */
