@@ -352,6 +352,14 @@ il login come le altre letture di partita.
   `@RequestMapping` di classe: gli URL hanno prefissi diversi (`/game` e `/api`), quindi ogni metodo
   scrive il suo percorso per intero.
 - `RoleController` — `GET /api/rules/roles`: ruoli giocabili raggruppati per tipo.
+- `PageController` — pagine del frontend: `GET /login`, `/signup`, `/rules`, `/village/**`, `/habitant/**` →
+  `forward:/index.html`. In produzione il build di `frontend` sta in `static/` dentro il jar (lo copia il
+  `Dockerfile`); a un caricamento diretto o a un refresh di una rotta di react-router il server non ha un file
+  con quel nome, quindi gli restituisce `index.html` e la pagina la disegna React. `forward:` (non `redirect:`):
+  l'URL nel browser non cambia e non c'è un secondo giro. `/` non serve: è la *welcome page* di Spring Boot.
+  Le rotte sconosciute danno il 404 `ProblemDetail` JSON, non la pagina NotFound di React. Alternativa scartata:
+  nginx davanti che serve i file e fa da proxy alle API (un'immagine in più e un proxy da mantenere uguale a
+  `vite.config.ts`). In dev non conta: le pagine le serve Vite (5173).
 - `AuthController` — `POST /signup`, `POST /login` (201/204, sessione creata a mano), `GET /api/session`.
   Il logout non ha un metodo: `POST /logout` lo gestisce il `LogoutFilter` di Spring Security.
 - `GlobalExceptionHandler` — ogni eccezione → `ProblemDetail` (vedi sopra).

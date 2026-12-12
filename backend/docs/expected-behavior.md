@@ -395,3 +395,9 @@ Le partite di altri utenti non compaiono.
 - `GET /api/rules/roles`: ogni ruolo ha `shortDescription` `{en, it}` (testo della carta, ≤ 130 caratteri) e
   `description` `{en, it}` (regole complete del ruolo), entrambi sempre con tutte le lingue.
 - Per ogni ruolo `description` è diverso da `shortDescription` in entrambe le lingue.
+
+## 22. Pagine del frontend servite dal jar (`PageController`) — `da testare`
+- `GET /login`, `/signup`, `/rules`, `/village/abc`, `/village/new`, `/habitant/me`, `/habitant/nick` → 200, forward a `/index.html`
+  (MockMvc: `forwardedUrl("/index.html")`), anche senza login.
+- `POST /login` e `POST /signup` invariati (non intercettati dal forward). `GET /api/village/{id}` e le altre API invariate.
+- Rotta sconosciuta (`GET /nope`) → 404 `ProblemDetail`.

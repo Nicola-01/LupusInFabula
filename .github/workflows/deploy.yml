@@ -1,7 +1,7 @@
 name: Build & Deploy
 
 # release/vX.Y.Z -> build + push image, tag vX.Y.Z, merge into master
-# master         -> deploy the already built :prod image on the self-hosted prod runner
+# master         -> deploy the image of the latest release tag (:X.Y.Z) on the self-hosted prod runner
 on:
   push:
     branches: [master, 'release/*']
@@ -34,11 +34,14 @@ jobs:
             type=ref,event=branch
             type=raw,value=prod,enable=${{ startsWith(github.ref, 'refs/heads/release/') }}
             type=match,pattern=release/v?(.*),group=1
-      # no unit tests in this project: the Docker build (npm build + mvn package) is the check
+      - id: version
+        run: echo "value=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
+      # the Docker build (npm build with tsc + mvn package) is the check; backend tests need PostgreSQL and run locally
       - uses: docker/build-push-action@v6
         with:
           context: .
           target: production
+          build-args: APP_VERSION=${{ steps.version.outputs.value }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -90,14 +93,18 @@ jobs:
       contents: read
       packages: read
     steps:
+      # tags needed: the deployed version is the latest release tag
       - uses: actions/checkout@v5
         with: { fetch-depth: 0, fetch-tags: true }
       - name: Setup environment variables
         run: |
           cp /home/deployer/.env .
           echo "GHCR_OWNER=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> .env
-          echo "APP_TAG=prod" >> .env
-          echo "APP_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo dev)" >> .env
+          # vX.Y.Z -> image :X.Y.Z, the same image whose frontend shows vX.Y.Z (no tag yet -> :prod)
+          VERSION=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          echo "APP_TAG=${VERSION:+${VERSION#v}}" >> .env
+          [ -n "$VERSION" ] || sed -i 's/^APP_TAG=$/APP_TAG=prod/' .env
+          echo "Deploying ${VERSION:-prod}"
       - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
       - run: docker compose -f docker-compose.prod.yml pull web
       - run: docker compose -f docker-compose.prod.yml up -d

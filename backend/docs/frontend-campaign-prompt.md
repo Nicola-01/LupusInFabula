@@ -1,6 +1,6 @@
 Lavoriamo su Lupus in Fabula, un'app web che aiuta a giocare a Lupus in Fabula (Werewolf). Il backend è stato
 riscritto da zero in `backend/` (Spring Boot, branch `feat/remake`) ed è completo. Lo scopo di questa chat è
-**un frontend nuovo, da zero**, in una cartella nuova `frontend-new/` alla radice del repository.
+**un frontend nuovo, da zero**, in una cartella nuova `frontend/` alla radice del repository.
 
 Per ora servono **pagine base base**: brutte va benissimo, l'importante è poter provare tutto il backend
 dal browser. L'aspetto lo cambierò io pian piano, dopo.

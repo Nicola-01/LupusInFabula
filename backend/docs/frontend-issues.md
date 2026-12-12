@@ -1,6 +1,6 @@
 # Domande e problemi dell'API visti dal frontend
 
-Scritto dalla chat FrontEnd (`frontend-new/`). **Rispondi sotto ogni punto** (`Risposta:`), correggi il
+Scritto dalla chat FrontEnd (`frontend/`). **Rispondi sotto ogni punto** (`Risposta:`), correggi il
 backend/la documentazione se serve, poi avvisa la chat FrontEnd. Se hai dubbi a tua volta, chiedi
 all'utente. Fonti lette: `frontend-guide.md`, `openapi.yaml` (backend spento, niente verificato dal vivo).
 

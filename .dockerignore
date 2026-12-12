@@ -1,14 +1,12 @@
 .git
 .idea
-.run
+**/node_modules
+frontend/dist
+backend/target
+# postgres data owned by the container user: unreadable, would break the build context
+backend/data
 data
 logs
 target
-hw1
-hw2
-docs
-RestApiTest
-frontend/node_modules
-src/main/resources/static
-.env*
-secrets
+graphify-out
+.env
