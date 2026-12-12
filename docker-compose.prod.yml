@@ -1,4 +1,6 @@
-# PROD: image built by CI on GHCR, server only pulls and starts it. Values come from .env (see .env.example).
+# PROD: image built by CI on GHCR, the server only pulls and starts it. APP_TAG = release version (X.Y.Z, set by CI), values from .env (see .env.example).
+# fixed project name: volume = lupus_db whatever the runner workspace folder is called
+name: lupus
 services:
   web:
     image: ghcr.io/${GHCR_OWNER}/lupusinfabula:${APP_TAG:-prod}
@@ -7,10 +9,10 @@ services:
       - "${WEB_PORT:-9090}:9090"
     environment:
       TZ: Europe/Rome
-      DB_URL: jdbc:postgresql://db:5432/postgres
+      DB_URL: jdbc:postgresql://db:5432/lupus
+      DB_USER: lupus
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      APP_VERSION: ${APP_VERSION:-dev}
+      REMEMBER_ME_KEY: ${REMEMBER_ME_KEY:?set REMEMBER_ME_KEY in .env}
     depends_on:
       db:
         condition: service_healthy
@@ -20,21 +22,17 @@ services:
     restart: always
     environment:
       TZ: Europe/Rome
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      DB_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: lupus
+      POSTGRES_USER: lupus
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
     volumes:
-      # init scripts run only on an empty volume; no test data (03_ourGames.sql, extra/) in prod
-      - ./src/main/database/01_database_tables.sql:/docker-entrypoint-initdb.d/01_database_tables.sql:ro
-      - ./src/main/database/02_populate_db.sql:/docker-entrypoint-initdb.d/02_populate_db.sql:ro
-      - ./deploy/03_app_password.sh:/docker-entrypoint-initdb.d/03_app_password.sh:ro
-      # named volume, never a folder in the runner workspace (the checkout wipes it)
-      - lupus_db:/var/lib/postgresql
+      # Hibernate creates the schema at the first start; named volume, never a folder in the runner workspace (the checkout wipes it)
+      - db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U lupus -d lupus"]
       interval: 5s
       timeout: 10s
       retries: 50
 
 volumes:
-  lupus_db:
+  db:

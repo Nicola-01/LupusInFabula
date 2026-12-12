@@ -85,21 +85,25 @@ The first file inserts into the database all the possible roles; the second one 
 
 ### Deploy
 
-Production runs a single Docker image (`Dockerfile`: React build + Spring Boot jar) published on GHCR by
-`.github/workflows/deploy.yml`; the server only pulls it and starts `docker-compose.prod.yml` (app + PostgreSQL on a named volume).
+Production runs a single Docker image (root `Dockerfile`: `frontend` build bundled into the `backend` Spring Boot jar,
+same origin) published on GHCR by `.github/workflows/deploy.yml`; the server only pulls it and starts
+`docker-compose.prod.yml` (project `lupus`: app + PostgreSQL 18 on the named volume `lupus_db`).
+Hibernate creates the schema at the first start; the historical games (`backend/database/03_ourGames.sql`) can be loaded once by hand:
+`docker exec -i lupus-db-1 psql -U lupus -d lupus -v ON_ERROR_STOP=1 < backend/database/03_ourGames.sql`.
 
 Release procedure:
-1. `git checkout -b release/vX.Y.Z` and push it. CI builds and pushes `ghcr.io/<owner>/lupusinfabula` with tags `:prod`, `:X.Y.Z`, `:sha-…`,
-   creates the git tag `vX.Y.Z` and merges the branch into `master` (`--no-ff`).
-2. The push on `master` deploys `:prod` on the self-hosted runner. The version (latest git tag) is shown in the footer.
+1. `git checkout -b release/vX.Y.Z` and push it. CI builds and pushes `ghcr.io/<owner>/lupusinfabula` with tags `:prod`, `:X.Y.Z`, `:sha-…`
+   (the version `vX.Y.Z` is baked into the frontend, shown in the footer), creates the git tag `vX.Y.Z` and merges the branch into `master` (`--no-ff`).
+2. The push on `master` deploys the image of the latest tag (`:X.Y.Z`) on the self-hosted runner. Rollback: on the server set `APP_TAG=<old X.Y.Z>` and run `docker compose -f docker-compose.prod.yml up -d` in the runner workspace.
+
+Local check of the image: `docker build --target production --build-arg APP_VERSION=vtest -t lupus-test .`
 
 One-time setup:
-- Prod host with Docker and a [self-hosted GitHub Actions runner](https://docs.github.com/en/actions/hosting-your-own-runners)
+- Prod host (LXC) with Docker and a [self-hosted GitHub Actions runner](https://docs.github.com/en/actions/hosting-your-own-runners)
   with label `prod`, running as user `deployer` in the `docker` group.
-- `/home/deployer/.env` on the host, filled from `.env.example` (`POSTGRES_PASSWORD`, `DB_PASSWORD`, optional `WEB_PORT`).
-  The DB is initialized from `01_database_tables.sql`, `02_populate_db.sql` and `deploy/03_app_password.sh` only on the first start (empty volume).
+- `/home/deployer/.env` on the host, filled from `.env.example` (`DB_PASSWORD`, `REMEMBER_ME_KEY`, optional `WEB_PORT`).
 - Repo secret `PAT_PROMOTE`: a fine-grained PAT with `contents: write` on this repo (a push made with `GITHUB_TOKEN` would not trigger the deploy).
-- HTTPS / public domain: reverse proxy or tunnel in front of port `9090` (path `/`).
+- HTTPS / public domain: reverse proxy or tunnel in front of port `9090` (path `/`, WebSocket upgrade on `/gameWS` enabled).
 
 ## Front-End
 

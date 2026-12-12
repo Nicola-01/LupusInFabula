@@ -1,0 +1,403 @@
+# Comportamento atteso (da testare)
+
+Lo scrive la chat che implementa, una sezione per ogni implementazione. La chat dei test scrive i
+test di ogni sezione `da testare` con subagent Haiku, poi la segna `testato`.
+
+Regole per la chat dei test:
+- il valore atteso viene da qui e da `rules.md` §12, non da quello che fa il codice;
+- un test che fallisce non si "aggiusta": resta `@Disabled("BUG: ...")` e il bug va in `test-bugs.md`;
+- `src/main` non si tocca.
+
+---
+
+## 1. Lettura della partita senza account — `testato` (`AnonymousViewFlowTest`; CSRF anonimo: 403, deciso)
+
+Decisione dell'utente: chiunque, anche senza account, può guardare una partita.
+
+**Pubblici (nessun login, 200):**
+- `GET /game/status/{publicId}`, anche con `timerMinutes` e `deadline`;
+- `GET /game/players/{publicId}`;
+- `GET /game/configuration/{publicId}`;
+- `GET /game/live`.
+
+**Restano protetti (401 senza login):**
+- `POST /game/status/{publicId}` (comandi del master), anche se l'URL è lo stesso della GET pubblica;
+- `GET /game/actions/{publicId}` e `POST /game/actions/{publicId}`;
+- `POST /game/create`, `GET /game/settings`, `GET /game/list`;
+- tutto `/user/**`, `/api/session`, `/api/village/**`.
+
+**Visibilità dei ruoli per l'anonimo (`/game/players`):**
+- partita in corso: nessun ruolo visibile, come uno spettatore loggato;
+- partita finita: tutti i ruoli visibili.
+
+**Casi limite:**
+- partita inesistente da anonimo: 404 (non 401) sulle quattro GET pubbliche;
+- un utente loggato che non gioca nella partita vede le stesse cose dell'anonimo;
+- un POST anonimo su un URL pubblico in GET: 401, non 403 per il CSRF. Se esce 403, segnalarlo
+  come domanda, non come bug.
+
+---
+
+## 2. Rogo e peste istantanei, regola 45 — `testato` (dalla chat che implementa, commit `854423e`; casi limite in `StakeEdgeFlowTest`)
+
+Riferimento: `rules.md` §12, regole 10, 45 e 51. Coperto da `GamePlayFlowTest`, `FullGameFlowTest`,
+`DayResolverTest`, `DayPlagueExtraTest` e `ActionOptionsTest`. La chat dei test può aggiungere casi
+limite:
+- vittoria al rogo in ogni sottofase di voto;
+- peste in `EXTRA` che provoca una vittoria;
+- la catena dell'unzione con più roghi e pesti mescolati;
+- "torna indietro" da una partita vinta al rogo.
+
+---
+
+## 3. MASTER_FREE (5c) — `testato` (casi limite in `MasterFreeEdgeFlowTest`; 4 domande in `test-questions.md`) (`MasterFreeFlowTest`, 18 test; implementazione in `service/MasterFreeService`)
+
+Riferimento: `rules.md` §12, MASTER_FREE A–D, regole 1, 4, 52. Nelle partite MASTER_FREE il master è
+uno dei giocatori, non vede tutto e gioca come gli altri.
+
+**Chi può giocare.** `POST /game/actions/{id}` e `GET /game/actions/{id}`:
+- partita con master: solo il master, come prima;
+- MASTER_FREE: ogni giocatore seduto, morti compresi (votano al `VOTE`). Gli altri ricevono 403,
+  gli anonimi 401, una partita inesistente 404.
+- In MASTER_FREE ogni giocatore manda **solo azioni sue**: `actor` = se stesso, e `voter` = se
+  stesso. Un'azione a nome di un altro dà 400. Per il branco vale l'eccezione qui sotto.
+
+**Conferme.** Prima della conferma la scelta è solo una bozza: passerà via WebSocket nello step 6 e
+non viene salvata. Una POST è una conferma.
+- Fuori dal branco la conferma è **definitiva**: una seconda conferma nella stessa sottofase dà 409.
+- **Branco (regola B):**
+  - ogni membro vivo del branco (`inPack`, cucciolo compreso) conferma la coppia (bersaglio,
+    attaccante): `MAUL` con `actor` = il lupo che attacca e `target` = la vittima, oppure `EXPLORE`
+    dell'esploratore, oppure due `RAGE` del berserker;
+  - finché non sono tutti d'accordo, un membro può confermare di nuovo, e la nuova scelta sostituisce
+    la sua precedente;
+  - l'attacco vale quando **tutti** i membri vivi hanno confermato la stessa scelta;
+  - l'attaccante deve essere un membro che può attaccare (per esempio non il cucciolo con altri lupi
+    vivi).
+- Lo sceriffo deve confermare anche se non spara (`SHOT` con `target` nullo). In MASTER_FREE ogni
+  ruolo con un'azione notturna conferma, altrimenti la notte non si chiude.
+
+**Quando si chiude una sottofase:**
+- `NIGHT`: quando ogni seduto vivo fuori dal branco ha confermato (la sua azione, o `SLEEP` se non ha
+  poteri notturni) **e** il branco è d'accordo (oppure non può attaccare). L'ultima conferma risolve la
+  notte con le stesse regole del master. Vedi sezione 6.
+- `VOTE` / `BALLOT_1` / `BALLOT_2`: quando hanno votato tutti i votanti (al `VOTE` anche i morti). Il
+  rogo e la vittoria sono istantanei, come con il master (regola 51).
+- `EXTRA`: se il votato è Sam ed è morto, Sam manda la vendetta (`REVENGE` con bersaglio) oppure una
+  richiesta vuota, e il giorno si chiude. Finché Sam aspetta, anche i vivi possono segnalare l'unto
+  (sotto): la sottofase resta `EXTRA`. Segnalazione e vendetta nella stessa richiesta: 400. Altrimenti
+  `EXTRA` non c'è: dopo il rogo si passa subito alla notte.
+
+**Timer scaduto (regola C).** Comando `TIMEOUT` su `POST /game/status/{id}`:
+- lo può mandare qualunque giocatore seduto, o il master;
+- vale solo se `deadline` è passata, altrimenti 400; senza timer, 400;
+- di notte risolve con le conferme arrivate: chi non ha confermato non fa nulla, e il branco senza
+  accordo non attacca;
+- di giorno ogni votante che non ha votato vota a caso tra i bersagli validi (mai per se stesso), poi
+  si conta.
+
+**Unto che parla (regola D).** Durante `VOTE` / `BALLOT_1` / `BALLOT_2`:
+- un giocatore vivo segnala `PLAGUE` con `actor` = se stesso e `target` = l'unto;
+- gli altri vivi confermano mandando la stessa segnalazione;
+- l'unto muore quando le segnalazioni distinte di giocatori vivi sono più della metà dei vivi;
+- poi vale tutto come con il master: catena, vittoria istantanea, candidati.
+- In EXTRA (se il votato è Sam morto) vale lo stesso, e la sottofase resta EXTRA.
+- L'unto non può segnalare se stesso: 400.
+- Una segnalazione su chi non è unto dà 400; una seconda segnalazione dello stesso giocatore sullo
+  stesso unto, 409.
+
+**`GET /game/actions/{id}` in MASTER_FREE:**
+- solo le voci in cui chi chiede è tra gli `actors`;
+- le voci del branco le vede ogni membro vivo del branco, con `actors` = i possibili attaccanti;
+- `pending`: le conferme già date da me, più quelle degli altri membri del branco se sono nel branco;
+- `plagueReports`: per ogni unto segnalato, quante conferme ha e quante ne servono.
+
+**Comandi del master in MASTER_FREE.** Il creatore della partita può ancora usare `END_GAME`,
+`PREVIOUS_*`, `SKIP_DAY` e `TIMER_*`. "Torna indietro" cancella anche le conferme in sospeso.
+
+**Niente fughe di informazioni.** La risposta della POST in MASTER_FREE non contiene le risposte
+private (`insights`, `toldBlocked`), nemmeno a chi chiude la notte: si leggono con
+`GET /game/insights/{id}`.
+
+**Note di implementazione (decisioni non scritte nella sezione):**
+- Una notte senza poteri (solo contadini) si chiude quando tutti i contadini vivi hanno mandato `SLEEP`
+  (sezione 6). Un `TIMEOUT` la chiude anche con conferme mancanti.
+- Un votante vivo al ballottaggio che muore per peste prima di votare non conta più (i voti si filtrano
+  sui votanti attuali).
+- `GET /game/actions` in MASTER_FREE continua a offrire il VOTE anche a chi ha già votato: il 409 avvisa.
+- Le segnalazioni di peste sono di chiunque sia vivo, unto escluso (sezione 5).
+- Il `TIMEOUT` è accettato anche in EXTRA nel codice, ma in EXTRA non c'è timer, quindi dà 400.
+
+## 4. Risposte private e ILLUSIONIST_BLOCK (5d) — `testato` (casi limite in `InsightsEdgeFlowTest`)
+
+Riferimento: regole 23, 53, MASTER_FREE A.
+
+**`GET /game/insights/{id}`** (login richiesto). Le risposte si salvano con l'azione
+(`game_action.seen_wolf`), per `INVESTIGATE`, `LOOK` e `POINT` non bloccate.
+- **giocatore seduto:** solo le sue risposte, `[{round, type, target, wolf}]`, e `blocked` = i round
+  in cui è stato bloccato, anche a partita finita;
+- **master di una partita con master** (non MASTER_FREE): quelle di tutti, con `player`;
+- **altri** (spettatori, anonimi, altri giocatori, anche a partita finita): lista vuota.
+- Le risposte esistono solo dopo che la notte è stata risolta ("al mattino"): durante la notte le
+  conferme non sono azioni salvate.
+- Il dorky riceve la sua risposta (`POINT`, `wolf` = ha indicato un lupo o il cucciolo).
+
+**`ILLUSIONIST_BLOCK`:**
+- **senza l'impostazione:** il bloccato vede il round in `blocked`, anche se non aveva azioni
+  (regola 53); un veggente bloccato non ha risposta per quel round;
+- **con l'impostazione:** `blocked` è sempre vuoto; il veggente bloccato non ha risposta, come se
+  nulla fosse (regola 23);
+- in tutti e due i casi, nella risposta della POST del master, `toldBlocked` segue le stesse regole.
+
+**Note di implementazione:**
+- Il blocco non ha colonne nuove: si ricava dalle righe `BLOCK` del log (non bloccate, con bersaglio).
+- Partita finita: nessuna differenza, le risposte restano private (sezione 5). Solo i ruoli in
+  `GET /game/players` diventano visibili a tutti a partita finita.
+- `toldBlocked` nella POST del master era già corretto in `NightResolver` (regola 53 e 23): coperto solo da test.
+
+## 5. Correzioni MASTER_FREE dopo i test — `testato` (`MasterFreeFixesFlowTest`; bug T5; 1 domanda sull'anonimo)
+
+Riferimento: decisioni prese dopo i test delle sezioni 3 e 4 (`MasterFreeFlowTest`, `MasterFreeEdgeFlowTest`,
+`InsightsFlowTest`, `InsightsEdgeFlowTest`). Le sezioni 3 e 4 sopra sono già aggiornate.
+
+1. **Peste in EXTRA (MASTER_FREE).** Se il votato è Sam morto, i vivi possono segnalare l'unto come in VOTE:
+   con più della metà dei vivi l'unto muore subito, la vittoria si controlla, la sottofase resta `EXTRA`.
+   La vendetta di Sam (o la richiesta vuota) chiude ancora il giorno. Segnalazione e `REVENGE` nella stessa
+   richiesta: 400. Atteso: con 5 vivi, 3 segnalazioni fanno morire l'unto (`subphase` = `EXTRA`); poi la
+   `REVENGE` di Sam chiude il giorno (`round` 2, `NIGHT`).
+2. **Unto che non segnala se stesso.** `PLAGUE` con `actor` = `target` = l'unto: 400. La maggioranza resta
+   "più della metà dei vivi": l'unto conta tra i vivi, ma non può segnalare.
+3. **Risposte private anche a fine partita.** `GET /game/insights/{id}` richiede il login: anonimo, 401. Un
+   giocatore seduto vede solo le sue risposte e i suoi blocchi, anche dopo la fine; il master di una partita con
+   master le vede tutte; spettatori e gli altri utenti loggati non proprietari ricevono lista vuota. Atteso (`InsightsFlowTest`, dopo la fine): il veggente
+   vede la sua risposta, il contadino e il lupo `[]`, l'outsider `[]`, il master ne vede una.
+
+---
+
+## 6. Tutti confermano ogni notte (MASTER_FREE) — `testato` (casi limite in `SleepEdgeFlowTest`)
+
+Riferimento: `rules.md` §12, MASTER_FREE H, sezione 3 (NIGHT), regola 45. Decisione dell'utente: contro
+il meta gaming, ogni seduto vivo conferma ogni notte, anche senza poteri; così la notte non rivela chi
+ha poteri, e una notte senza azioni si chiude.
+
+**Conferma senza poteri (`SLEEP`).** Un vivo senza azioni notturne, fuori dal branco, manda
+`{actor: me, type: SLEEP, target: null}`:
+- `GET /game/actions` di notte gli offre una sola voce: `SLEEP`, `actors` = [me], `targets` = [],
+  `required` = true;
+- la conferma è definitiva: una seconda `SLEEP` nella stessa notte dà 409;
+- `SLEEP` da un seduto con un'azione notturna (il veggente, per esempio) dà 400;
+- `SLEEP` da un morto dà 400; `SLEEP` da un membro vivo del branco dà 400 quando il branco può attaccare (il
+  branco conferma il suo attacco come sempre);
+- **membro del branco che non può attaccare** (regola H): se nessun membro vivo del branco può attaccare
+  stanotte (`NightResolver.packMayAttack` falso: oggi solo il cucciolo da solo la prima notte), quel membro
+  vivo senza poteri manda `SLEEP` ed è offerto `SLEEP` come agli altri; il cucciolo che può attaccare
+  (seconda notte) riceve `MAUL` e `SLEEP` dà 400;
+- `SLEEP` con un bersaglio, o insieme ad altre azioni, dà 400;
+- `SLEEP` non compare mai nel log (`game_action`) né nel motore: la notte si risolve senza di lui.
+
+**Chiusura della notte.** La notte si chiude quando:
+- ogni seduto vivo fuori dal branco ha una conferma (la sua azione o `SLEEP`), e anche ogni membro vivo del
+  branco quando il branco non può attaccare (regola H), e
+- il branco è d'accordo (oppure non può attaccare, come prima).
+
+Casi:
+- con un veggente e cinque contadini: il veggente conferma, i contadini no → la notte resta `NIGHT`;
+  l'ultimo contadino che manda `SLEEP` la chiude (`subphase` = `VOTE`);
+- il cucciolo da solo la prima notte: `SLEEP` gli è offerto e accettato; la notte resta `NIGHT` finché lui
+  non dorme (anche se tutti i contadini hanno già confermato); la seconda notte non può dormire e riceve `MAUL`;
+- un contadino morto non conferma: non è tra i vivi, non gli si chiede nulla, e il suo `SLEEP` dà 400;
+- `TIMEOUT` con `SLEEP` mancanti: la notte si chiude lo stesso con le conferme arrivate, come prima
+  (chi non ha confermato non fa nulla).
+
+**Test.** `MasterFreeFlowTest`: `nightWaitsForTheLastFarmerToSleep`, `seerCannotSleep_andASecondSleepIsConflict`,
+`sleepIsOfferedToAFarmerNotToTheSeer`, `timeoutResolvesTheNightEvenWithMissingSleeps`;
+`MasterFreeFixesFlowTest`: `deadFarmerCannotSleepAtNight`; `SleepEdgeFlowTest`: `nightWithoutPowersCloses` (il
+cucciolo solo: il `SLEEP` è accettato, la notte chiude dopo di lui), `lonePuppyOnNightOneGetsTheSleepOption`,
+`puppyOnNightTwoMaulsAndCannotSleep`. `puppyAndPackCannotSleep` non cambia (c'è un lupo vivo: il branco attacca). Gli altri test di notte chiamano `sleepers(game)` all'inizio
+della notte (i contadini confermano `SLEEP`, poi il resto della notte come prima).
+
+## 7. Sottofase nello stato — `testato` (`StatusSubphaseFlowTest`)
+
+- `GET /game/status/{publicId}` e la risposta di `POST /game/status/{publicId}` contengono `subphase`:
+  `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2` o `EXTRA`.
+- Una partita nuova ha `subphase` = `NIGHT`; dopo la notte (POST `/game/actions/{publicId}` che la chiude)
+  è `VOTE`.
+- Il campo è pubblico: lo vede anche un visitatore anonimo.
+
+**Test.** `GameCommandFlowTest`: `timer_startsAtCreation_restartsInEachSubphase_andStopsInExtra` (creazione: `NIGHT`;
+dopo la notte: `VOTE`).
+
+## 8. Log della partita e statistiche — `testato` (`GameLogFlowTest`, `UserStatisticFlowTest`; 4 dubbi risolti nelle regole 57 e 58)
+
+Tre `GET` **pubbliche** (anche senza login, 200). Partita o utente inesistente: 404.
+
+**`GET /game/logs/{publicId}`**: lista di `{round, phase, subphase, type, actor, target, blocked, seenWolf}`,
+`actor` e `target` sono username (`target` null = azione senza bersaglio). Ordine del replay: per round, poi
+nell'ordine in cui le azioni sono state salvate. `SLEEP` non c'è mai (non è salvato).
+- **Tutto visibile** (tutte le righe, `blocked` e `seenWolf` valorizzati come nel DB) per: il master di una
+  partita col master; **chiunque a partita finita** (anche l'anonimo).
+- **Partita in corso, tutti gli altri** (anonimo, utente loggato che non gioca = visitatore, giocatore, master
+  in MASTER_FREE): `blocked` e `seenWolf` sempre `null`, e:
+  - righe di giorno (`VOTE`, ballottaggi, `EXTRA`: `REVENGE`, `LAST_CHANCE`): tutte, con l'attore;
+  - `PLAGUE` di giorno: visibile ma con `actor` = `null` (non si rivela l'untore), `target` visibile;
+  - righe di notte: un giocatore vede **solo le sue** azioni; se è **nel branco** vede anche quelle degli
+    altri membri del branco attuale (lupi, berserker, esploratore, cucciolo, dorky entrato). Il giuda, i
+    mason, il dorky non entrato, il veggente non vedono le azioni notturne altrui;
+  - il visitatore (anonimo o non giocatore) non vede nessuna riga di notte.
+
+**`GET /game/players/{publicId}`**: ogni posto ha anche `deathSubphase` (`NIGHT`, `VOTE`, `BALLOT_1`,
+`BALLOT_2`, `EXTRA`; null se vivo), per collocare le morti nel replay.
+
+**`GET /user/{username}/logs`** (username senza distinzione maiuscole/minuscole; utente cancellato = 404):
+lista di `{publicId, startedAt, endedAt, rounds, role, faction, winner, won}`, dalla più recente.
+- Solo partite **finite** in cui l'utente aveva un posto: quelle in corso **non compaiono mai** (rivelerebbero
+  il ruolo).
+- Le partite fatte da master (col master) non compaiono; in MASTER_FREE il master ha un posto, quindi compare.
+- `faction` = fazione del ruolo; `won` = `faction == winner`; un `DRAW` non è mai vittoria.
+
+**`GET /user/{username}/statistic`**: `{mastered, roles: [{role, faction, played, wins}]}`.
+- `roles`: solo partite finite, una riga per ruolo giocato almeno una volta, in ordine dell'enum `Role`;
+  `wins` conta le partite con `won` = true.
+- `mastered`: partite **finite** fatte da master **senza** MASTER_FREE (quelle in MASTER_FREE stanno in
+  `roles`). Le partite in corso non contano.
+
+## 9. WebSocket `/gameWS/{publicId}` — `testato` (`GameSocketFlowTest`, `GameSocketHandlerTest`; 1 dubbio, risolto)
+
+Implementazione: `websocket/GameSocketHandler`. Messaggi JSON di testo.
+
+**Connessione.** Pubblica: anche senza login (handshake GET, nessun CSRF). Solo stessa origin (un header
+`Origin` di un altro sito: handshake rifiutato, 403). Partita inesistente: il server chiude subito con
+close status `NOT_ACCEPTABLE` (1003).
+
+**`{"type":"update"}`** (server → tutta la stanza della partita): dopo **ogni** POST riuscito che cambia la
+partita, quando la transazione è committata:
+- `POST /game/actions/{id}` del master (ogni sottofase) e di ogni giocatore in MASTER_FREE (anche una sola
+  conferma, anche `SLEEP`);
+- `POST /game/status/{id}` (tutti i comandi: `END_GAME`, `PREVIOUS_*`, `SKIP_DAY`, `TIMER_EXTEND`,
+  `TIMER_EXPIRE`, `TIMEOUT`).
+Un POST rifiutato (400/403/409) **non** manda nulla. Le altre partite (altre stanze) non ricevono nulla.
+
+**`{"type":"votes","votes":{"alice":"bob","carl":null}}`** (bozza dei voti del master, in diretta):
+- accettato solo se: chi manda è il master (loggato) di una partita **senza** MASTER_FREE, partita non
+  finita, fase DAY, sottofase `VOTE`, `BALLOT_1` o `BALLOT_2`. Allora il server lo rimanda a **tutta la
+  stanza** (master compreso), ricostruito da lui (stessa forma, campi estranei scartati).
+- ignorato in silenzio (nessuna risposta, la connessione resta aperta): JSON non valido, `type` diverso,
+  `votes` non oggetto, valori non stringa/null, più di 50 voci, mittente anonimo o non master, partita
+  MASTER_FREE, notte o `EXTRA`, partita finita.
+- **chi si connette dopo** riceve subito l'ultima bozza, ma solo se la partita è ancora nello stesso round e
+  sottofase in cui è stata mandata (dopo un cambio di sottofase non riceve niente). Quando la stanza si
+  svuota la bozza è persa.
+
+**Voti in MASTER_FREE (regola I).** I giocatori non mandano `votes` dal socket (ignorato, come sopra): votano
+con `POST /game/actions`. Dopo ogni conferma di voto accettata in `VOTE`, `BALLOT_1` o `BALLOT_2` la stanza
+riceve `{"type":"update"}` e subito dopo `{"type":"votes","votes":{...}}` con **tutti** i voti confermati
+finora nella sottofase (votante → bersaglio, username). Chi si connette durante il voto li riceve subito (letti
+dal DB: sopravvivono anche alla stanza vuota). Di notte, in `EXTRA` o a partita finita: solo `update`.
+Quando il voto si apre (fine della notte, passaggio a un ballottaggio) la stanza riceve `update` e `votes` con
+`{}`: serve al frontend per azzerare i voti mostrati del passo precedente.
+
+**Test**: pochi test con un client WebSocket vero (`@SpringBootTest(webEnvironment = RANDOM_PORT)` +
+`StandardWebSocketClient`, con il cookie di sessione nell'handshake per il master), solo per verificare
+`update` dopo un POST, `votes` del master rimandato e la bozza a chi si connette dopo. Il resto, se
+possibile, chiamando direttamente i metodi di `GameSocketHandler` con sessioni finte.
+
+## 10. Riavvolgere oltre un giorno saltato (regola 38) — `testato` (`RewindSkipDayFlowTest`)
+
+Bug segnalato dall'utente: notte 1 → `SKIP_DAY` → notte 2, poi `PREVIOUS_PHASE` tornava alla notte 1 invece
+che al giorno 1. Ora i bersagli di `PREVIOUS_PHASE` e `PREVIOUS_SUBPHASE` sono i punti con qualcosa
+registrato **più l'inizio di ogni fase già passata** (notte e voto di ogni round precedente, e la notte del
+round attuale se siamo di giorno). `EXTRA` resta escluso.
+
+- Notte 1 giocata, `SKIP_DAY`, notte 2 senza azioni: `PREVIOUS_PHASE` → round 1, `VOTE` (phase `DAY`), le
+  azioni della notte 1 restano; `PREVIOUS_SUBPHASE` → round 1, `VOTE`.
+- Stesso caso ma la notte 2 ha già azioni salvate (master: la notte 2 non è ancora chiusa, quindi in pratica
+  con il master non succede; in MASTER_FREE le conferme sono in `pending_action`, non nel log): il bersaglio
+  resta round 1 `VOTE`; con righe nel log della notte 2 sarebbe l'inizio della notte 2.
+- Notte 2 senza azioni dopo un giorno 1 **giocato** (voto, eventuale ballottaggio, rogo): `PREVIOUS_PHASE` →
+  round 1 `VOTE` (cancella voti e rogo del giorno 1, il condannato torna vivo); `PREVIOUS_SUBPHASE` → l'ultima
+  sottofase del giorno 1 con righe (es. `BALLOT_1`), mai `EXTRA`.
+- Round 1 `NIGHT` all'inizio (niente registrato): entrambi 400 "Nothing to undo" (invariato).
+- Round 1 `VOTE` senza voti: entrambi → round 1 `NIGHT` (la notte 1 viene cancellata e rigiocata).
+- Il timer riparte come in ogni rewind; una partita finita si riapre come prima.
+
+## 11. `/game/list` come lista, `keepLogged` facoltativo, OpenAPI — `testato` (`ListLoginOpenApiFlowTest`)
+
+**`GET /game/list`** (login richiesto, anonimo 401): array delle partite dell'utente, **da master o da
+giocatore** (seduto), in corso e finite, dalla più recente (`startedAt` decrescente), **al massimo 50**.
+Ogni elemento `{publicId, startedAt, endedAt, winner, master}` con `master` = l'utente ne è il master (in
+MASTER_FREE il creatore ha `master: true` anche se è seduto). Nessuna partita: **200 con `[]`** (prima era 404).
+Le partite di altri utenti non compaiono.
+
+**`POST /login`**: `keepLogged` si può omettere (= false, nessun cookie `remember-me`). Con credenziali giuste
+→ 204 e solo la sessione; credenziali sbagliate → 401 (non 400). `keepLogged: null` vale come omesso.
+
+**OpenAPI** (`GET /v3/api-docs`, pubblico, 200, JSON): basta un test che lo legga e controlli
+- `paths./game/list.get.responses.200` è un array di `GameSummaryResponse`;
+- `/signup` e `/game/create` dichiarano 201, `/login` 204, `/logout` è presente;
+- ogni operazione ha una risposta `default` con `$ref` a `ProblemDetail`;
+- `components.schemas.GamePlayerResponse.required` contiene tutti i campi e `role` ammette `null`.
+
+## 12. Fase e giocatori nelle liste delle partite — `da testare`
+- `GET /game/list`: ogni elemento ha anche `players` (numero di posti al tavolo; in MASTER_FREE il master è
+  contato, con il master no), `round`, `phase`, `subphase` della partita. Partita appena creata: `round` 1,
+  `phase` `NIGHT`, `subphase` `NIGHT`. Partita finita: i valori in cui è finita (non cambiano dopo la fine).
+- `GET /game/live`: ogni elemento ha anche `subphase`, coerente con `GET /game/status/{id}`.
+- OpenAPI: `GameSummaryResponse.required` contiene `players`, `round`, `phase`, `subphase`;
+  `LiveGameResponse.required` contiene `subphase`.
+
+
+## 13. Descrizioni in tutte le lingue — `da testare` (base in `RoleDescriptionLocaleTest`)
+- `GET /api/rules/roles` e `GET /game/settings`: `description` è un oggetto con le chiavi `en` e `it`, per ogni ruolo
+  e impostazione; `en` è il testo dell'enum, `it` quello di `messages_it.properties`. Nessuna dipendenza da
+  `Accept-Language` (stessa risposta con qualsiasi header).
+
+## 14. Minimo di carte per ruolo (massone) — `da testare` (base in `GameServiceTest`)
+- `GET /api/rules/roles`: ogni ruolo ha `minNumber`; `MASON` 2, tutti gli altri 1.
+- `POST /game/create` (e il salvataggio di un mazzo): `"MASON": 1` → 400 `"At least 2 MASON when present, got 1"`;
+  `"MASON": 2` va bene; 0 massoni va bene.
+- Con `LARGER_ROLE_NUMBER` e 2 massoni nel mazzo, la mano distribuita ha 0 o 2 massoni, mai 1 (ripetere la creazione
+  più volte e contare i `MASON` tra i giocatori).
+
+## 15. Colore del giocatore — `da testare` (base in `PlayerColorFlowTest`)
+- `PUT /user/me/color` `{"color":"#E11D48"}` → 204; salvato minuscolo (`#e11d48`). `{"color":null}` → 204, torna `null`.
+  Formato diverso da `#rrggbb` (`"red"`, `"#fff"`, `"#12345g"`) → 400. Senza login → 401. Non chiede la password.
+- `color` (nullable) compare in: `GET /user/me`, `GET /user/{username}`, `GET /game/players/{id}` (per ogni posto),
+  `GET /user/me/friend`, `GET /user/search/{text}`.
+- Anche `GET /api/session` (`user.color`), e `masterColor` (colore del master) in `GET /game/list` e `GET /game/live`.
+- `GET /user/{username}/logs`: ogni partita ha `players` = numero di posti al tavolo (dopo `rounds`).
+
+## 16. Ricerca da 1 carattere — `da testare` (base in `UserFlowTest`)
+- `GET /user/search/a` → 200; `GET /user/search/%20` → 400 `"Search text must not be blank"`; al massimo 20 risultati.
+
+## 17. Pareggio all'ultimo ballottaggio: `TIE_WOLVES_WIN` — `da testare` (base in `TieWolvesWinFlowTest`)
+- `GET /game/settings` contiene `TIE_WOLVES_WIN` (description en/it).
+- Con il setting: pareggio in `BALLOT_2` → partita finita, `winner` `WOLVES`, `endedAt` valorizzato, nessun morto in quel passo,
+  i voti salvati nel log. Senza: uno dei pari va al rogo (come prima). Pareggi in `VOTE`/`BALLOT_1`: invariati. Anche MASTER_FREE.
+
+## 18. `currentGame` nella sessione — `da testare` (base in `GameFlowTest`)
+- `GET /api/session`: `currentGame` = publicId della partita non finita in cui l'utente è master o seduto, altrimenti `null`.
+  Master: `gamemaster` e `currentGame` uguali; giocatore: `gamemaster` null, `currentGame` valorizzato; a partita finita: null.
+
+## 19. `EXTRA` saltata se vuota (con il master) — `da testare` (base in `SkipExtraFlowTest`)
+- Rogo di un giocatore che non è Sam, nessun unto vivo: la risposta del voto e `GET /game/status` sono già al round
+  successivo, `NIGHT`/`NIGHT`; `eliminated` e `deaths` del rogo nella risposta.
+- Votato Sam (morto): `DAY`/`EXTRA`, `REVENGE` offerta; `{"actions":[]}` → notte. Unto vivo: `EXTRA` con `PLAGUE`.
+- Vittoria al rogo: partita finita come prima. MASTER_FREE invariato.
+
+## 20. Veggente sul criceto, cavaliere su se stesso — `da testare` (base in `NightResolverTest`, `NightBlockKnightTest`)
+- Veggente `INVESTIGATE` sul criceto: il criceto muore quella notte e il veggente riceve l'insight `wolf: false`
+  (`GET /game/insights`), nel log `seenWolf: false`.
+- Cavaliere: tra i `targets` di `PROTECT` c'è anche lui. Se la notte prima ha protetto se stesso, la notte dopo non
+  può (non è tra i `targets`, inviarlo = 400). Protetto se stesso, il morso dei lupi su di lui non lo uccide.
+- Descrizioni di SEER e KNIGHT aggiornate (en, it).
+
+## 21. Testo breve e testo completo dei ruoli — `da testare` (base in `RoleDescriptionLocaleTest`)
+- `GET /api/rules/roles`: ogni ruolo ha `shortDescription` `{en, it}` (testo della carta, ≤ 130 caratteri) e
+  `description` `{en, it}` (regole complete del ruolo), entrambi sempre con tutte le lingue.
+- Per ogni ruolo `description` è diverso da `shortDescription` in entrambe le lingue.
+
+## 22. Pagine del frontend servite dal jar (`PageController`) — `da testare`
+- `GET /login`, `/signup`, `/rules`, `/village/abc`, `/village/new`, `/habitant/me`, `/habitant/nick` → 200, forward a `/index.html`
+  (MockMvc: `forwardedUrl("/index.html")`), anche senza login.
+- `POST /login` e `POST /signup` invariati (non intercettati dal forward). `GET /api/village/{id}` e le altre API invariate.
+- Rotta sconosciuta (`GET /nope`) → 404 `ProblemDetail`.

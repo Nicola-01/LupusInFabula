@@ -1,0 +1,38 @@
+// Messages of the "home" area: welcome panel, current game, board of villages.
+export const en = {
+  "home.start.login": "Log in",
+  "home.start.create": "Create a village",
+  "home.welcome": "Welcome back,",
+  "home.hero.intro": "Gather the village, deal the roles and find the wolves before dawn.",
+  "home.current.title": "Your village in play",
+  "home.current.none": "You are not playing in any village right now.",
+  "home.section.live": "Villages in play",
+  "home.board.recent": "Recently ended",
+  "home.board.more": "{count} more",
+  "home.live.noMaster": "No master",
+  "home.live.players.one": "{count} player",
+  "home.live.players.other": "{count} players",
+  "home.live.round": "Round {round} · {phase}",
+  "home.live.empty": "No village is running right now. Start the first one.",
+  "home.mine.master": "Master",
+  "home.mine.player": "Player",
+} as const;
+
+export const it: Record<keyof typeof en, string> = {
+  "home.start.login": "Accedi",
+  "home.start.create": "Crea un villaggio",
+  "home.welcome": "Bentornato,",
+  "home.hero.intro": "Raduna il villaggio, distribuisci i ruoli e scova i lupi prima dell'alba.",
+  "home.current.title": "Il tuo villaggio in gioco",
+  "home.current.none": "Non stai giocando in nessun villaggio.",
+  "home.section.live": "Villaggi in gioco",
+  "home.board.recent": "Concluse di recente",
+  "home.board.more": "Altre {count}",
+  "home.live.noMaster": "Senza master",
+  "home.live.players.one": "{count} giocatore",
+  "home.live.players.other": "{count} giocatori",
+  "home.live.round": "Turno {round} · {phase}",
+  "home.live.empty": "Nessun villaggio è in corso. Inizia il primo.",
+  "home.mine.master": "Master",
+  "home.mine.player": "Giocatore",
+};

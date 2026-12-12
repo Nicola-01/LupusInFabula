@@ -1,21 +1,24 @@
-# Single image: the React build is bundled into the Spring Boot jar (same origin, no separate frontend service).
+# Single image: the frontend build is bundled into the Spring Boot jar (same origin: session cookie, CSRF and WebSocket need no proxy/CORS).
 FROM node:22-slim AS frontend
-WORKDIR /app/frontend
+WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
-# vite outDir is ../src/main/resources/static
+# baked into the bundle by vite.config.ts (no git inside the image); CI passes the release version
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 RUN npm run build
 
-FROM maven:3-eclipse-temurin-17 AS builder
+FROM maven:3-eclipse-temurin-21 AS builder
 WORKDIR /app
-COPY pom.xml ./
+COPY backend/pom.xml ./
 RUN mvn -B -q dependency:go-offline
-COPY src ./src
-COPY --from=frontend /app/src/main/resources/static ./src/main/resources/static
+COPY backend/src ./src
+COPY --from=frontend /app/dist ./src/main/resources/static
+# tests need a PostgreSQL (lupus_test): they run locally, not in the image build
 RUN mvn -B -q package -DskipTests
 
-FROM eclipse-temurin:17-jre-alpine AS production
+FROM eclipse-temurin:21-jre-alpine AS production
 WORKDIR /app
 COPY --from=builder /app/target/lupus-*.jar app.jar
 EXPOSE 9090
