@@ -68,6 +68,9 @@ public class SecurityConfig {
     return http
         // XSRF-TOKEN cookie readable by JS, the frontend sends it back in the X-XSRF-TOKEN header
         .csrf(csrf -> csrf.spa())
+        // the frontend's background scenes are same-origin iframes (/backgrounds/*.html): DENY (default) would block them,
+        // SAMEORIGIN still stops other sites from framing the app (clickjacking)
+        .headers(h -> h.frameOptions(f -> f.sameOrigin()))
         .securityContext(c -> c.securityContextRepository(securityContextRepository))
         // no redirect after login in a JSON API: without this every anonymous 401 would create a session
         .requestCache(c -> c.disable())

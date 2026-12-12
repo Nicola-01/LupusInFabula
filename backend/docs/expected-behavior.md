@@ -401,3 +401,4 @@ Le partite di altri utenti non compaiono.
   (MockMvc: `forwardedUrl("/index.html")`), anche senza login.
 - `POST /login` e `POST /signup` invariati (non intercettati dal forward). `GET /api/village/{id}` e le altre API invariate.
 - Rotta sconosciuta (`GET /nope`) → 404 `ProblemDetail`.
+- Ogni risposta ha `X-Frame-Options: SAMEORIGIN` (non `DENY`): `GET /backgrounds/x.html` (o qualunque URL) → header `SAMEORIGIN`.
