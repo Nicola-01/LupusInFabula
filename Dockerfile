@@ -1,5 +1,5 @@
 # Single image: the frontend build is bundled into the Spring Boot jar (same origin: session cookie, CSRF and WebSocket need no proxy/CORS).
-FROM node:22-slim AS frontend
+FROM node:26-slim AS frontend
 WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm ci
