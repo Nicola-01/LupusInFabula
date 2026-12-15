@@ -9,7 +9,7 @@ ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 RUN npm run build
 
-FROM maven:3-eclipse-temurin-21 AS builder
+FROM maven:3-eclipse-temurin-27 AS builder
 WORKDIR /app
 COPY backend/pom.xml ./
 RUN mvn -B -q dependency:go-offline
