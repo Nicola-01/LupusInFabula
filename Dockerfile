@@ -18,7 +18,7 @@ COPY --from=frontend /app/dist ./src/main/resources/static
 # tests need a PostgreSQL (lupus_test): they run locally, not in the image build
 RUN mvn -B -q package -DskipTests
 
-FROM eclipse-temurin:21-jre-alpine AS production
+FROM eclipse-temurin:25-jre-alpine AS production
 WORKDIR /app
 COPY --from=builder /app/target/lupus-*.jar app.jar
 EXPOSE 9090
