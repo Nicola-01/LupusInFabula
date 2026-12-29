@@ -127,7 +127,7 @@ export function DeckTile({ deck, on = false, onApply, onDelete, onEdit, onCopy }
                   variant="destructive"
                   className="border border-lf-wax"
                   onClick={() => {
-                    onDelete();
+                    onDelete?.();
                     setPending(false);
                   }}
                 >

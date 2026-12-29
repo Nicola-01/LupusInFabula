@@ -33,7 +33,7 @@ dal browser. L'aspetto lo cambierò io pian piano, dopo.
 ## Stack (proposta, discutila con me)
 
 - React + Vite + TypeScript, `react-router`. Niente libreria di componenti per ora: HTML semplice.
-- Tipi generati dall'OpenAPI con `openapi-typescript` (dev dependency), così le risposte sono tipizzate e
+- Tipi generati dall'OpenAPI con `openapi-typescript` (via npx, script gen:api), così le risposte sono tipizzate e
   quando l'API cambia basta rigenerare.
 - Un solo modulo `api` con `fetch`, l'header `X-XSRF-TOKEN` letto dal cookie e gli errori ProblemDetail.
 - Dev server Vite con il proxy verso `localhost:9090` descritto nella guida (sezione 2), WebSocket compreso.
