@@ -12,7 +12,7 @@
     "gen:api": "openapi-typescript ../backend/docs/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
-    "@fontsource/alegreya": "^5.3.1",
+    "@fontsource/alegreya": "^6.0.0",
     "@fontsource/cinzel": "^5.3.1",
     "@fontsource/cinzel-decorative": "^5.3.1",
     "@number-flow/react": "^0.6.2",
