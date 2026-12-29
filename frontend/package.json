@@ -9,17 +9,17 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "gen:api": "openapi-typescript ../backend/docs/openapi.yaml -o src/api/schema.d.ts"
+    "gen:api": "npx -y -p typescript@5.9 -p openapi-typescript@7.13.0 openapi-typescript ../backend/docs/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
-    "@fontsource/alegreya": "^5.3.1",
-    "@fontsource/cinzel": "^5.3.1",
-    "@fontsource/cinzel-decorative": "^5.3.1",
+    "@fontsource/alegreya": "^6.0.0",
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/cinzel-decorative": "^6.0.0",
     "@number-flow/react": "^0.6.2",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.94.0",
-    "radix-ui": "^1.9.1",
+    "lucide-react": "^1.96.0",
+    "radix-ui": "^1.10.0",
     "react": "^19.3.1",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
@@ -33,12 +33,11 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "openapi-typescript": "^7.13.0",
-    "oxlint": "^1.98.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

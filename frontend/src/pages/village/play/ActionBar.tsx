@@ -141,7 +141,7 @@ function summaryLines(t: TranslateFn, play: PlayApi, options: Options): string[]
       .sort((a, b) => b[1].length - a[1].length)
       .map(([target, voters]) => (voters.length === 1 ? t("game.bar.votes", { voter: voters[0], target }) : t("game.bar.votesMany", { voters: voters.join(", "), target })));
   }
-  return playBody(options, play.picks).actions.map((a) =>
+  return (playBody(options, play.picks).actions ?? []).map((a) =>
     a.target
       ? t("game.bar.summaryTarget", { action: t(`action.${a.type}`), actor: a.actor, target: a.target })
       : t("game.bar.summary", { action: t(`action.${a.type}`), actor: a.actor }),
