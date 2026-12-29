@@ -57,6 +57,11 @@ public class Player {
   @Column(length = 7)
   private String color;
 
+  /** Users do not give an email: it is derived from the username (unique ignoring case, so this is too). */
+  public static String emailFor(String username) {
+    return username + "@lupus.com";
+  }
+
   /** Emails are case-insensitive: stored in lower case so lookups are exact and use the UNIQUE index. */
   @PrePersist
   @PreUpdate

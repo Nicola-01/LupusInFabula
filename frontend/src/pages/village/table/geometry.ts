@@ -24,6 +24,39 @@ const at = (q: Quad, t: number): Point => {
   return { x: u * u * q.x1 + 2 * u * t * q.cx + t * t * q.x2, y: u * u * q.y1 + 2 * u * t * q.cy + t * t * q.y2 };
 };
 
+/** Derivative of the curve at t. */
+const slope = (q: Quad, t: number): Point => ({
+  x: 2 * (1 - t) * (q.cx - q.x1) + 2 * t * (q.x2 - q.cx),
+  y: 2 * (1 - t) * (q.cy - q.y1) + 2 * t * (q.y2 - q.cy),
+});
+
+/**
+ * Every arrow is drawn as SEGMENTS cubics, listed as start, then control, control, end of each: CSS animates `d` only
+ * between paths with the same commands, so a round loop and a bent arrow must share them. Three keep the loop round.
+ */
+const SEGMENTS = 3;
+
+/** One curve as SEGMENTS cubics, from its point and its derivative at t in [0, 1] (Hermite form; exact for a quadratic). */
+function cubics(point: (t: number) => Point, velocity: (t: number) => Point, handle = 1 / (3 * SEGMENTS)): Point[] {
+  const out = [point(0)];
+  for (let i = 0; i < SEGMENTS; i++) {
+    const t0 = i / SEGMENTS, t1 = (i + 1) / SEGMENTS;
+    const s = point(t0), e = point(t1), v0 = velocity(t0), v1 = velocity(t1);
+    out.push({ x: s.x + handle * v0.x, y: s.y + handle * v0.y }, { x: e.x - handle * v1.x, y: e.y - handle * v1.y }, e);
+  }
+  return out;
+}
+
+/** The same curve as cubics (see SEGMENTS). */
+export const quadCubics = (q: Quad) => cubics((t) => at(q, t), (t) => slope(q, t));
+
+/** The curve shrunk to `k` of its size around its start: the stub a new arrow grows from. */
+export const shrink = (points: Point[], k: number): Point[] =>
+  points.map((p) => ({ x: points[0].x + k * (p.x - points[0].x), y: points[0].y + k * (p.y - points[0].y) }));
+
+/** SVG path data of a list of cubics. */
+export const pathData = ([start, ...rest]: Point[]) => `M${start.x} ${start.y} C${rest.map((p) => `${p.x} ${p.y}`).join(" ")}`;
+
 /** Parameter t in [lo, hi] where the curve is `r` from `p`, by bisection; `rising`: the distance grows with t there. */
 function crossing(q: Quad, p: Point, r: number, lo: number, hi: number, rising: boolean) {
   for (let k = 0; k < 30; k++) {
@@ -33,6 +66,25 @@ function crossing(q: Quad, p: Point, r: number, lo: number, hi: number, rising: 
     else hi = mid;
   }
   return (lo + hi) / 2;
+}
+
+/**
+ * Arrow from a seat to itself: a round loop towards the table centre, as cubics along a large arc of radius r. It runs from
+ * left to right on the screen. Towards the bottom it starts further out, below the seat's name and card.
+ */
+export function selfLoop(p: Point, pad = 4): Point[] {
+  const a = Math.atan2(50 - p.y, 50 - p.x), ux = Math.cos(a), uy = Math.sin(a);
+  const out = pad * (0.75 + 0.55 * Math.max(0, uy)), half = 0.65 * pad, r = 0.72 * pad;
+  const far = out + Math.sqrt(r * r - half * half); // the ends are `out` from the seat and 2 * half apart, the arc centre is behind them
+  const c = { x: p.x + far * ux, y: p.y + far * uy };
+  // angles around c: the middle of the arc is at `a`, the opening faces the seat; clockwise when that goes left to right
+  const reach = (Math.PI - Math.asin(half / r)) * (uy > 1e-6 ? -1 : 1), turn = 2 * reach;
+  const angle = (t: number) => a - reach + t * turn;
+  return cubics(
+    (t) => ({ x: c.x + r * Math.cos(angle(t)), y: c.y + r * Math.sin(angle(t)) }),
+    (t) => ({ x: -r * turn * Math.sin(angle(t)), y: r * turn * Math.cos(angle(t)) }),
+    (4 / 3) * Math.tan(turn / SEGMENTS / 4) / turn, // the usual handle for a circle
+  );
 }
 
 /**
@@ -58,7 +110,6 @@ export function bentArrow(a: Point, b: Point, padA = 4, padB = padA, lane = 1.5,
   if (t1 - t0 < 0.1) [t0, t1] = [0.45, 0.55];
   // de Casteljau: the piece [t0, t1] is again a quadratic, with its control on the tangent at t0.
   const s = at(q, t0), e = at(q, t1), k = t1 - t0;
-  const tx = 2 * (1 - t0) * (q.cx - q.x1) + 2 * t0 * (q.x2 - q.cx);
-  const ty = 2 * (1 - t0) * (q.cy - q.y1) + 2 * t0 * (q.y2 - q.cy);
-  return { x1: s.x, y1: s.y, cx: s.x + (k / 2) * tx, cy: s.y + (k / 2) * ty, x2: e.x, y2: e.y };
+  const v = slope(q, t0);
+  return { x1: s.x, y1: s.y, cx: s.x + (k / 2) * v.x, cy: s.y + (k / 2) * v.y, x2: e.x, y2: e.y };
 }

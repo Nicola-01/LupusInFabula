@@ -47,7 +47,7 @@ public class GameCommandService {
 
   /** Applies the command and answers the new state of the game. */
   public GameStatusResponse command(String publicId, GameCommandRequest request) {
-    Game game = GameTables.find(gameRepository, publicId);
+    Game game = GameTables.findForUpdate(gameRepository, publicId);
     apply(game, request);
     events.publishEvent(new GameUpdatedEvent(publicId));
     log.info("Game {}: command {}", publicId, request.command());

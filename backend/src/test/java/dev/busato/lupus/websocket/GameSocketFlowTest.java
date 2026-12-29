@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The live room over a real server and real WebSocket clients (rules: docs/expected-behavior.md, section 9):
  * update after a committed POST, the master's vote draft echoed to the room, the draft for a late joiner, the
- * MASTER_FREE votes, and the close of an unknown game. No rollback here: every user has a random suffix.
+ * MASTER_FREE votes, the pack's draft between living wolves, and the close of an unknown game. No rollback here: every user has a random suffix.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class GameSocketFlowTest {
@@ -355,6 +355,113 @@ class GameSocketFlowTest {
     Client late = connect(publicId, null);
     assertThat(json(next(late))).isEqualTo(expected("{\"type\": \"votes\", \"votes\": {\"%s\": \"%s\", \"%s\": \"%s\"}}"
         .formatted(seer, wolf, tag + "2", wolf)));
+  }
+
+  /** 6: MASTER_FREE night: a living wolf's draft reaches the other living wolf only; the seer's draft is ignored. */
+  @Test
+  void packDraftReachesTheOtherLivingWolfOnly() throws Exception {
+    String tag = "gsf" + UUID.randomUUID().toString().substring(0, 8);
+    String master = tag + "m";
+    String seer = tag + "s";
+    String wolf1 = tag + "w1";
+    String wolf2 = tag + "w2";
+    String[] farmers = {master, tag + "1", tag + "2", tag + "3", tag + "4"};
+    List<String> players = new java.util.ArrayList<>(List.of(seer, wolf1, wolf2));
+    players.addAll(List.of(farmers));
+    for (String user : players) signup(user);
+    String publicId = createGame(master, players, "\"WOLF\": 2, \"SEER\": 1, \"FARMER\": 5", true);
+    Map<String, Role> roles = new HashMap<>();
+    roles.put(seer, Role.SEER);
+    roles.put(wolf1, Role.WOLF);
+    roles.put(wolf2, Role.WOLF);
+    for (String farmer : farmers) roles.put(farmer, Role.FARMER);
+    assignRoles(publicId, roles);
+
+    Client w1 = connect(publicId, wolf1);
+    Client w2 = connect(publicId, wolf2);
+    Client s = connect(publicId, seer);
+    Client anonymous = connect(publicId, null);
+
+    w1.send("{\"type\": \"pack\", \"draft\": {\"attack\": \"MAUL\", \"actor\": \"%s\", \"targets\": [\"%s\"]}}".formatted(wolf2, tag + "1"));
+    assertThat(json(next(w2))).isEqualTo(expected(("{\"type\": \"pack\", \"round\": 1, \"sender\": \"%s\", "
+        + "\"draft\": {\"attack\": \"MAUL\", \"actor\": \"%s\", \"targets\": [\"%s\"]}}").formatted(wolf1, wolf2, tag + "1")));
+    silence(w1);
+    silence(s);
+    silence(anonymous);
+
+    // the seer is not in the pack: his draft goes nowhere
+    s.send("{\"type\": \"pack\", \"draft\": {\"attack\": \"MAUL\", \"actor\": \"%s\", \"targets\": [\"%s\"]}}".formatted(seer, tag + "1"));
+    silence(w2);
+    silence(w1);
+  }
+
+  /**
+   * 7: MASTER_FREE day vote: a living voter's draft reaches the room (not his own sessions); a dead player votes in VOTE;
+   * a draft for himself, for a dead player, or from a spectator goes nowhere.
+   */
+  @Test
+  void voteDraftIsLiveForTheOthersInMasterFree() throws Exception {
+    String tag = "gsf" + UUID.randomUUID().toString().substring(0, 8);
+    String master = tag + "m";
+    String seer = tag + "s";
+    String wolf = tag + "w";
+    String dead = tag + "1";
+    String[] farmers = {master, dead, tag + "2", tag + "3", tag + "4"};
+    List<String> players = new java.util.ArrayList<>(List.of(seer, wolf));
+    players.addAll(List.of(farmers));
+    for (String user : players) signup(user);
+    String publicId = createGame(master, players, "\"WOLF\": 1, \"SEER\": 1, \"FARMER\": 5", true);
+    Map<String, Role> roles = new HashMap<>();
+    roles.put(seer, Role.SEER);
+    roles.put(wolf, Role.WOLF);
+    for (String farmer : farmers) roles.put(farmer, Role.FARMER);
+    assignRoles(publicId, roles);
+
+    // the night: the farmers sleep, the seer looks, the wolf mauls the farmer `dead`: the day vote opens
+    for (String farmer : farmers) {
+      assertThat(post(farmer, "/game/actions/" + publicId, actions(act(farmer, "SLEEP", null))).status()).isEqualTo(200);
+    }
+    assertThat(post(seer, "/game/actions/" + publicId, actions(act(seer, "INVESTIGATE", wolf))).status()).isEqualTo(200);
+    assertThat(post(wolf, "/game/actions/" + publicId, actions(act(wolf, "MAUL", dead))).status()).isEqualTo(200);
+
+    Client room = connect(publicId, null);
+    Client seerWs = connect(publicId, seer);
+    Client deadWs = connect(publicId, dead);
+    Client spectator = connect(publicId, null);
+    // every connect gets the confirmed votes first (none yet)
+    String none = "{\"type\": \"votes\", \"votes\": {}}";
+    for (Client c : List.of(room, seerWs, deadWs, spectator)) assertThat(json(next(c))).isEqualTo(expected(none));
+
+    // the seer votes for the wolf: everybody but the seer gets it
+    String seerVote = "{\"type\": \"vote\", \"round\": 1, \"subphase\": \"VOTE\", \"sender\": \"%s\", \"target\": \"%s\"}".formatted(seer, wolf);
+    seerWs.send("{\"type\": \"vote\", \"target\": \"%s\"}".formatted(wolf));
+    for (Client c : List.of(room, deadWs, spectator)) assertThat(json(next(c))).isEqualTo(expected(seerVote));
+    silence(seerWs);
+
+    // the dead farmer votes in VOTE: the seer and the room get it, his own sessions do not
+    String deadVote = "{\"type\": \"vote\", \"round\": 1, \"subphase\": \"VOTE\", \"sender\": \"%s\", \"target\": \"%s\"}".formatted(dead, seer);
+    deadWs.send("{\"type\": \"vote\", \"target\": \"%s\"}".formatted(seer));
+    for (Client c : List.of(room, seerWs, spectator)) assertThat(json(next(c))).isEqualTo(expected(deadVote));
+    silence(deadWs);
+
+    // refused: a vote for oneself, a vote for a dead player, and a spectator's draft: nobody gets anything
+    seerWs.send("{\"type\": \"vote\", \"target\": \"%s\"}".formatted(seer));
+    seerWs.send("{\"type\": \"vote\", \"target\": \"%s\"}".formatted(dead));
+    spectator.send("{\"type\": \"vote\", \"target\": \"%s\"}".formatted(wolf));
+    for (Client c : List.of(room, seerWs, deadWs, spectator)) silence(c);
+
+    // a null target is a draft with no choice: it is relayed as null
+    seerWs.send("{\"type\": \"vote\", \"target\": null}");
+    assertThat(json(next(room))).isEqualTo(expected(
+        "{\"type\": \"vote\", \"round\": 1, \"subphase\": \"VOTE\", \"sender\": \"%s\", \"target\": null}".formatted(seer)));
+
+    // a late joiner gets the confirmed votes (none yet), then the last draft of each voter (the seer's null, the dead farmer's vote)
+    Client late = connect(publicId, null);
+    assertThat(json(next(late))).isEqualTo(expected(none));
+    assertThat(List.of(json(next(late)), json(next(late)))).containsExactlyInAnyOrder(
+        expected(deadVote),
+        expected("{\"type\": \"vote\", \"round\": 1, \"subphase\": \"VOTE\", \"sender\": \"%s\", \"target\": null}".formatted(seer)));
+    silence(late);
   }
 
   /** 5: an unknown game: the server closes the handshake's socket with 1003 (NOT_ACCEPTABLE). */

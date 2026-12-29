@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import type { S } from "@/api/types";
 import { useI18n, type TranslateFn } from "@/i18n";
@@ -11,6 +11,7 @@ import {
   type Votes,
   initialPicks,
   initialVotes,
+  hasSendableEntry,
   isActionEntry,
   isReady,
   isVoteSubphase,
@@ -26,6 +27,32 @@ import {
   voteCounts,
   votesReady,
 } from "./playState";
+import {
+  type PackAttack,
+  type PackDraft,
+  chooseAttack as chooseAttackDraft,
+  draftFromPending,
+  isConfirmed,
+  isPackAttack,
+  optionFor,
+  packArrows,
+  packRequest,
+  packView,
+  parseDraft,
+  tapPack,
+  waitingFor,
+  wolvesOf,
+} from "./packState";
+
+/** Where my pack draft is kept: a reload or a remount of the page keeps my wolf and victims until I confirm. */
+const packKey = (publicId: string, round: number, me: string) => `lupus.pack.${publicId}.${round}.${me}`;
+function storedDraft(key: string): PackDraft | null {
+  try {
+    return parseDraft(sessionStorage.getItem(key));
+  } catch {
+    return null; // storage can be off (private mode): the draft then starts empty
+  }
+}
 
 type Play = S["PlayResponse"];
 
@@ -39,6 +66,12 @@ export type UsePlayParams = {
   publicId: string;
   options: Options;
   masterFree: boolean;
+  /** You, to read your confirmed rows and to tell the pack your draft. */
+  me?: string;
+  /** Card face down: no taps, no submit. */
+  hidden: boolean;
+  /** The pack mates' live drafts of this night (WebSocket). */
+  mateDrafts?: Record<string, PackDraft>;
   /** Master's live draft of the votes (sent on the WebSocket by the parent). */
   onDraftVotes?: (votes: Votes) => void;
   onPlayed: (result: Play) => void;
@@ -49,7 +82,7 @@ function voteHint(t: TranslateFn, voter: string | null): string {
 }
 
 function entryHint(t: TranslateFn, options: Options, picks: Picks, active: number | null): string {
-  if (!options.actions.some(isActionEntry)) return "";
+  if (!options.actions.some((o) => isActionEntry(o, options.subphase))) return "";
   if (active === null) return t("game.hint.allChosen");
   const o = options.actions[active];
   const label = t(`action.${o.type}`);
@@ -58,15 +91,39 @@ function entryHint(t: TranslateFn, options: Options, picks: Picks, active: numbe
   return t("game.hint.pickTarget", { label });
 }
 
-/** State of the play form: picks (night/extra) or votes (vote subphases), plus the request. */
-export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed }: UsePlayParams) {
+/**
+ * State of the play form: picks (night/extra), votes (vote subphases), or in MASTER_FREE with a pack that can attack, the pack's
+ * draft (attack, designated wolf, targets) agreed with the mates. The pack's entries are not in `formOptions`: the picks cover the others.
+ */
+export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts = {}, onDraftVotes, onPlayed }: UsePlayParams) {
   const { t } = useI18n();
-  const [picks, setPicks] = useState<Picks>(() => initialPicks(options));
-  const [votes, setVotes] = useState<Votes>(() => initialVotes(options));
-  const [active, setActive] = useState<number | null>(() =>
-    nextPendingIndex(options, initialPicks(options), 0),
-  );
-  const [voter, setVoter] = useState<string | null>(() => soleVoter(options));
+  const isVote = isVoteSubphase(options.subphase);
+  const packOn = masterFree && !isVote && options.pack.length > 0;
+  const formOptions: Options = packOn
+    ? { ...options, actions: options.actions.filter((o) => !isPackAttack(o.type)) }
+    : options;
+
+  const [picks, setPicks] = useState<Picks>(() => initialPicks(formOptions));
+  // a death by plague changes the voters and the targets during a vote: the draft keeps only what is still valid
+  const [draftedVotes, setVotes] = useState<Votes>({});
+  const votes = useMemo(() => initialVotes(options, draftedVotes), [options, draftedVotes]);
+  const [active, setActive] = useState<number | null>(() => nextPendingIndex(formOptions, initialPicks(formOptions), 0));
+  const [tappedVoter, setVoter] = useState<string | null>(null);
+  const voter = soleVoter(options) ?? (tappedVoter !== null && tappedVoter in votes ? tappedVoter : null);
+  // my pack draft: my confirmed rows if I have sent any, else the one kept in the session
+  const draftKey = packKey(publicId, options.round, me ?? "");
+  const [mine, setMine] = useState<PackDraft>(() => {
+    const sent = draftFromPending(options, me ?? "");
+    if (sent.attack !== null || sent.actor !== null) return sent;
+    return storedDraft(draftKey) ?? sent;
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(mine));
+    } catch {
+      // storage can be off: the draft then lasts until the page is left
+    }
+  }, [draftKey, mine]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,17 +136,32 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
     onDraftVotesRef.current?.(votes);
   }, [votes]);
 
-  const isVote = isVoteSubphase(options.subphase);
   const voteEntry = options.actions.find((o) => o.type === "VOTE");
-  const activeOption = active === null ? undefined : options.actions[active];
+  const activeOption = active === null ? undefined : formOptions.actions[active];
   const owner = isVote ? voteEntry : activeOption;
   const canContinue = !masterFree && options.actions.length === 0;
-  const ready = canContinue || (isVote ? votesReady(votes) : isReady(options, picks));
 
-  const activePick: Pick | null = active === null ? null : pickAt(options, picks, active);
+  // MASTER_FREE pack: where the pack is, and whether my confirmed rows are my draft
+  const view = packOn ? packView(options, me, mine, mateDrafts) : null;
+  const packConfirmed = packOn && isConfirmed(options, me, mine);
+  const attackOption = optionFor(options, view?.attack ?? null, view?.actor ?? null);
+  // once the lead confirmed, the wolf is locked, and a mate (who only suggests) has nothing to tap
+  const mateLocked = view !== null && view.leadConfirmed && !view.isLead;
+  const wolves = view?.attackerNeeded && !view.leadConfirmed ? wolvesOf(options) : [];
+  const victims = !mateLocked && (view?.step === "target" || view?.step === "agreed") ? (attackOption?.targets ?? []) : [];
+
+  const formReady = isReady(formOptions, picks);
+  // MASTER_FREE: with no entry at all (the dead at night, most of EXTRA) there is nothing to send, so Confirm stays off
+  const sendable = !masterFree || hasSendableEntry(formOptions);
+  // in the pack only the lead reaches "agreed" (mates only suggest), and in the collective case everybody does
+  const ready = !hidden && (canContinue || (isVote ? votesReady(votes) : packOn ? view?.step === "agreed" && !packConfirmed && formReady : sendable && formReady));
+
+  const activePick: Pick | null = active === null ? null : pickAt(formOptions, picks, active);
   const selected = isVote
     ? { actor: voter, target: voter === null ? null : (votes[voter] ?? null) }
-    : { actor: activePick?.actor ?? null, target: activePick?.target ?? null };
+    : packOn
+      ? { actor: view?.attackerNeeded ? view.actor : null, target: null }
+      : { actor: activePick?.actor ?? null, target: activePick?.target ?? null };
 
   function send(body: PlayRequest) {
     setSending(true);
@@ -105,14 +177,20 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
     if (isVote) {
       const next = tapForVote(votes, voter, username, voteEntry);
       setVotes(next.votes);
-      setVoter(soleVoter(options) ?? next.voter);
+      setVoter(next.voter);
+      return;
+    }
+    // in the pack's night every tap is the pack's: a pack member has no other night entry (a dorky either points, outside the pack, or attacks with it), so nothing falls through
+    if (packOn) {
+      const next = tapPack(options, me, mine, mateDrafts, username);
+      if (next !== mine) setMine(next);
       return;
     }
     if (active === null) return;
-    const next = tapForEntry(options, picks, active, username);
+    const next = tapForEntry(formOptions, picks, active, username);
     if (next === picks) return;
     setPicks(next);
-    setActive(nextPendingIndex(options, next, active) ?? active);
+    setActive(nextPendingIndex(formOptions, next, active) ?? active);
   }
 
   function selectEntry(i: number) {
@@ -120,33 +198,54 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
   }
 
   function chooseActor(i: number, actor: string) {
-    setPicks((prev) => ({ ...prev, [i]: { ...pickAt(options, prev, i), actor, skip: false } }));
+    setPicks((prev) => ({ ...prev, [i]: { ...pickAt(formOptions, prev, i), actor, skip: false } }));
   }
 
   function skip(i: number) {
-    const o = options.actions[i];
-    if (!o || !isActionEntry(o) || o.required) return;
-    const cur = pickAt(options, picks, i);
+    const o = formOptions.actions[i];
+    if (!o || !isActionEntry(o, formOptions.subphase) || o.required) return;
+    const cur = pickAt(formOptions, picks, i);
     const next = { ...picks, [i]: { ...cur, skip: !cur.skip, target: null } };
     setPicks(next);
-    if (!cur.skip) setActive(nextPendingIndex(options, next, i) ?? i);
+    if (!cur.skip) setActive(nextPendingIndex(formOptions, next, i) ?? i);
   }
 
   async function submit() {
     if (!ready || sending) return;
     if (canContinue) await send({ actions: [] });
     else if (isVote) await send(voteBody(votes));
-    else await send(playBody(options, picks));
+    else if (packOn) await send({ actions: [...(playBody(formOptions, picks, true).actions ?? []), ...packRequest(options, me, mine)] });
+    else await send(playBody(formOptions, picks, masterFree));
   }
 
   async function sendPlague(entryIndex: number, actor: string, target: string) {
-    const entry = options.actions[entryIndex];
+    const entry = formOptions.actions[entryIndex];
     if (entry) await send(plagueBody(entry, actor, target));
   }
 
-  const arrows: Arrow[] = isVote ? voteArrows(votes) : pickArrows(options, picks);
+  // what the instruction line needs: the entry to choose now (or the plague report), and whether there is anything to choose
+  const activeType = activeOption?.type ?? null;
+  const hasActions = formOptions.actions.some((o) => isActionEntry(o, options.subphase) && o.type !== "SLEEP");
+  // by day the plague is reported by its spreader's block below the table (its own POST)
+  const plagueReport = options.subphase !== "NIGHT" && options.actions.some((o) => o.type === "PLAGUE");
+
+  // the whole pack glows (it is all acting); only the possible wolves and the targets can be tapped
+  const packTable = packOn && view
+    ? {
+        actors: [...new Set([...wolves, ...options.pack])],
+        targets: victims,
+        tappable: [...wolves, ...victims],
+      }
+    : null;
+
+  const arrows: Arrow[] = isVote
+    ? voteArrows(votes)
+    : packOn
+      ? [...packArrows(options, me, mine, mateDrafts), ...pickArrows(formOptions, picks)]
+      : pickArrows(formOptions, picks);
 
   return {
+    formOptions,
     picks,
     votes,
     active,
@@ -158,18 +257,38 @@ export function usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed 
     masterFree,
     ready,
     /** Options of the chosen entry (or of the vote), for the table to highlight. */
-    actors: owner?.actors ?? [],
-    targets: owner?.targets ?? [],
+    actors: packTable?.actors ?? owner?.actors ?? [],
+    targets: packTable?.targets ?? owner?.targets ?? [],
+    /** Seats that take a tap (the pack only); undefined = the table decides. */
+    tappable: packTable?.tappable,
     selected,
     arrows,
     counts: voteCounts(votes),
-    hint: isVote ? voteHint(t, voter) : entryHint(t, options, picks, active),
+    hint: isVote ? voteHint(t, voter) : entryHint(t, formOptions, picks, active),
     tap,
     selectEntry,
     chooseActor,
     skip,
     submit,
     sendPlague,
+    /** MASTER_FREE pack: the pack's state and draft (null when the pack does not attack tonight). */
+    packOn,
+    pack: view,
+    packConfirmed,
+    packWaiting: packOn && packConfirmed ? waitingFor(options, me, mine) : [],
+    myDraft: mine,
+    /** The attacks of my wolf, when there is a choice to show (not in the wolf step), and who chose each one. */
+    attacks: packOn && view && view.step !== "attacker" && view.attacks.length > 1 ? view.attacks : [],
+    attackBy: view?.attackBy ?? {},
+    /** A mate's attack toggles are disabled once the lead confirmed (the lead alone decides). */
+    attackLocked: mateLocked,
+    chooseAttack: (attack: PackAttack) => {
+      if (!mateLocked) setMine((cur) => chooseAttackDraft(cur, attack));
+    },
+    hasActions,
+    activeType,
+    plagueReport,
+    canVote: Object.keys(votes).length > 0,
   };
 }
 

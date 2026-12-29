@@ -25,6 +25,14 @@ final class GameTables {
     return gameRepository.findByPublicId(publicId).orElseThrow(() -> new GameNotFoundException(publicId));
   }
 
+  /**
+   * The game for a write: its row stays locked until the transaction ends, so the concurrent writes of the same
+   * game run one after the other. Must be the first read of the game in the transaction.
+   */
+  static Game findForUpdate(GameRepository gameRepository, String publicId) {
+    return gameRepository.findByPublicIdForUpdate(publicId).orElseThrow(() -> new GameNotFoundException(publicId));
+  }
+
   /** True if no master plays: the players send their own actions (rules.md MASTER_FREE). */
   static boolean isMasterFree(Game game) {
     return game.getSettings().contains(GameSetting.MASTER_FREE);

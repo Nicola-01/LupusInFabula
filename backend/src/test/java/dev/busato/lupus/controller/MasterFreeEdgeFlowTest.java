@@ -254,9 +254,9 @@ class MasterFreeEdgeFlowTest {
     return play(reporter, game, actions(act(reporter, "PLAGUE", anointed)));
   }
 
-  // 1
+  // 1 (rules.md MASTER_FREE B: the attacker decides when an explore or a rage is possible)
   @Test
-  void packAgreesOnTheBerserkersRage() throws Exception {
+  void berserkerAloneRagesAndTheNightResolves() throws Exception {
     String game = create("\"WOLF\": 1, \"BERSERKER\": 1, \"SEER\": 1, \"FARMER\": 4");
     String seer = userWithRole(game, Role.SEER);
     String wolf = userWithRole(game, Role.WOLF);
@@ -268,21 +268,37 @@ class MasterFreeEdgeFlowTest {
     sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
-    play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
-    // the berserker's rage (two targets) disagrees with the wolf's maul: still open
+    // the berserker is the attacker: his rage (two targets) resolves the night, the wolf needs no confirmation
     play(berserker, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
-    // the wolf confirms the same rage: the pack agrees and the night resolves
-    play(wolf, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
         .andExpect(jsonPath("$.subphase").value("VOTE"));
     assertThat(isDead(game, f1)).isTrue();
     assertThat(isDead(game, f2)).isTrue();
     assertThat(isDead(game, berserker)).isTrue();
   }
 
-  // 2
+  // 1b: while the wolf's maul stands (the seer has not confirmed yet), the berserker cannot confirm another attack
   @Test
-  void packAgreesOnExplore() throws Exception {
+  void anotherWolfCannotConfirmWhileTheAttackerStands() throws Exception {
+    String game = create("\"WOLF\": 1, \"BERSERKER\": 1, \"SEER\": 1, \"FARMER\": 4");
+    String seer = userWithRole(game, Role.SEER);
+    String wolf = userWithRole(game, Role.WOLF);
+    String berserker = userWithRole(game, Role.BERSERKER);
+    List<String> farmers = usersWithRole(game, Role.FARMER);
+
+    sleepers(game);
+
+    play(wolf, game, actions(act(wolf, "MAUL", farmers.get(0)))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(berserker, game, actions(act(berserker, "RAGE", farmers.get(1)), act(berserker, "RAGE", farmers.get(2))))
+        .andExpect(status().isConflict());
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolf)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(farmers.get(0))));
+    assertThat(isDead(game, farmers.get(1))).isFalse();
+  }
+
+  // 2: the explorer alone explores; the wolf cannot confirm his action (the attacker decides, rules.md MASTER_FREE B)
+  @Test
+  void explorerAloneExploresAndTheNightResolves() throws Exception {
     String game = create("\"WOLF\": 1, \"EXPLORER\": 1, \"KNIGHT\": 1, \"FARMER\": 4");
     String wolf = userWithRole(game, Role.WOLF);
     String explorer = userWithRole(game, Role.EXPLORER);
@@ -292,17 +308,40 @@ class MasterFreeEdgeFlowTest {
     sleepers(game);
 
     play(knight, game, actions(act(knight, "PROTECT", f1))).andExpect(status().isOk());
-    play(explorer, game, actions(act(explorer, "EXPLORE", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
-    // the wolf confirms the same exploration: the pack agrees, the explorer passes the knight
-    play(wolf, game, actions(act(explorer, "EXPLORE", f1)))
+    play(wolf, game, actions(act(explorer, "EXPLORE", f1))).andExpect(status().isBadRequest());
+    // the explorer explores: the knight protects the same farmer, the explorer passes him and the night resolves
+    play(explorer, game, actions(act(explorer, "EXPLORE", f1)))
         .andExpect(jsonPath("$.subphase").value("VOTE"))
         .andExpect(jsonPath("$.deaths", contains(f1)));
   }
 
-  // 3
+  // 2b: the explorer alone mauls: the pending row keeps him as actor
+  @Test
+  void explorerAloneMaulsAndHisRowKeepsHimAsActor() throws Exception {
+    String game = create("\"WOLF\": 1, \"EXPLORER\": 1, \"KNIGHT\": 1, \"FARMER\": 4");
+    String wolf = userWithRole(game, Role.WOLF);
+    String explorer = userWithRole(game, Role.EXPLORER);
+    String knight = userWithRole(game, Role.KNIGHT);
+    String f1 = usersWithRole(game, Role.FARMER).get(0);
+    String f2 = usersWithRole(game, Role.FARMER).get(1);
+
+    sleepers(game);
+
+    play(explorer, game, actions(act(explorer, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    actionsOf(wolf, game)
+        .andExpect(jsonPath("$.pending", hasSize(1)))
+        .andExpect(jsonPath("$.pending[0].sender").value(explorer))
+        .andExpect(jsonPath("$.pending[0].actor").value(explorer))
+        .andExpect(jsonPath("$.pending[0].target").value(f1));
+    play(knight, game, actions(act(knight, "PROTECT", f2)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(f1)));
+  }
+
   @Test
   void puppyMustConfirmButCannotAttack() throws Exception {
-    String game = create("\"WOLF\": 1, \"PUPPY\": 1, \"SEER\": 1, \"FARMER\": 4");
+    // a kamikaze in the deck: the attacker counts, so the puppy's own maul is refused
+    String game = create("\"WOLF\": 1, \"PUPPY\": 1, \"SEER\": 1, \"KAMIKAZE\": 1, \"FARMER\": 3");
     String wolf = userWithRole(game, Role.WOLF);
     String puppy = userWithRole(game, Role.PUPPY);
     String seer = userWithRole(game, Role.SEER);
@@ -312,9 +351,11 @@ class MasterFreeEdgeFlowTest {
     sleepers(game);
     play(puppy, game, actions(act(puppy, "MAUL", f1))).andExpect(status().isBadRequest());
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
-    // the puppy is a pack member and has not confirmed: the night stays open
-    play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
-    play(puppy, game, actions(act(wolf, "MAUL", f1)))
+    // the puppy is in the pack but cannot attack: his confirmation, for the wolf's maul or his own, is refused
+    play(puppy, game, actions(act(wolf, "MAUL", f1))).andExpect(status().isBadRequest());
+    play(puppy, game, actions(act(puppy, "MAUL", f1))).andExpect(status().isBadRequest());
+    // the wolf alone is enough: the night resolves without the puppy
+    play(wolf, game, actions(act(wolf, "MAUL", f1)))
         .andExpect(jsonPath("$.subphase").value("VOTE"))
         .andExpect(jsonPath("$.deaths", contains(f1)));
   }
@@ -389,10 +430,8 @@ class MasterFreeEdgeFlowTest {
     sleepers(game);
     play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
     play(sheriff, game, actions(act(sheriff, "SHOT", f3))).andExpect(status().isOk());
-    play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    // the berserker is the attacker: his rage resolves the night (the wolf does not confirm)
     play(berserker, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
-    play(wolf, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
         .andExpect(jsonPath("$.subphase").value("VOTE"));
 
     // the vote: the wolf gets five votes, the seer two (from the wolf and F3): ballot 1 has the wolf and the seer
@@ -439,10 +478,8 @@ class MasterFreeEdgeFlowTest {
     sleepers(game);
 
     play(seer, game, actions(act(seer, "INVESTIGATE", f1))).andExpect(status().isOk());
-    play(wolf, game, actions(act(wolf, "MAUL", f1))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    // the berserker is the attacker: his rage resolves the night (the wolf does not confirm)
     play(berserker, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
-    play(wolf, game, actions(act(berserker, "RAGE", f1), act(berserker, "RAGE", f2)))
         .andExpect(jsonPath("$.subphase").value("VOTE"));
 
     // the vote: the wolf gets five votes, the seer two: ballot 1 has the wolf and the seer

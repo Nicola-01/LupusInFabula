@@ -38,7 +38,6 @@ function EditProfileForm({ profile, onSaved }: { profile: S["ProfileResponse"]; 
   const { t } = useI18n();
   const { refresh } = useSession();
   const [username, setUsername] = useState(profile.username);
-  const [email, setEmail] = useState(profile.email ?? "");
   const [password, setPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -54,7 +53,6 @@ function EditProfileForm({ profile, onSaved }: { profile: S["ProfileResponse"]; 
       await api.put<S["ProfileResponse"]>("/user/me", {
         currentPassword,
         ...(username !== profile.username ? { username } : {}),
-        ...(email !== (profile.email ?? "") ? { email } : {}),
         ...(password ? { password } : {}),
       });
       toast.success(t("habitant.account.saved"));
@@ -77,34 +75,18 @@ function EditProfileForm({ profile, onSaved }: { profile: S["ProfileResponse"]; 
   return (
     <Section title={t("habitant.account.credentials")}>
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="username">{t("habitant.account.username")}</Label>
-              <Input
-                id="username"
-                name="username"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                aria-invalid={!!fieldErrors.username}
-                aria-describedby={fieldErrors.username ? "username-error" : undefined}
-              />
-              <FieldError id="username-error" message={fieldErrors.username} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">{t("habitant.account.email")}</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                aria-invalid={!!fieldErrors.email}
-                aria-describedby={fieldErrors.email ? "email-error" : undefined}
-              />
-              <FieldError id="email-error" message={fieldErrors.email} />
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="username">{t("habitant.account.username")}</Label>
+            <Input
+              id="username"
+              name="username"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              aria-invalid={!!fieldErrors.username}
+              aria-describedby={fieldErrors.username ? "username-error" : undefined}
+            />
+            <FieldError id="username-error" message={fieldErrors.username} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">

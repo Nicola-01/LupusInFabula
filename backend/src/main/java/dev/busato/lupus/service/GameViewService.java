@@ -17,7 +17,9 @@ import dev.busato.lupus.repository.GameActionRepository;
 import dev.busato.lupus.repository.GamePlayerRepository;
 import dev.busato.lupus.repository.GameRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -63,20 +65,39 @@ public class GameViewService {
     Game game = game(publicId);
     List<GamePlayer> seats = gamePlayerRepository.findSeats(game);
     List<GameAction> rows = gameActionRepository.findLog(game);
+    Table table = GameTables.of(game, seats, rows);
+    Map<Integer, String> names = seats.stream().collect(Collectors.toMap(GamePlayer::getSeat, gp -> gp.getPlayer().getUsername()));
+    boolean collective = GameSteps.collectiveMaul(game);
     if (RoleVisibility.seesAll(game, viewerId))
-      return rows.stream().map(row -> gameMapper.mapToLogEntry(row, true, true)).toList();
+      return rows.stream()
+          .map(row -> gameMapper.mapToLogEntry(row, true, true, actorsOf(row, table, names, collective, true)))
+          .toList();
     GamePlayer viewer = viewerSeat(seats, viewerId);
-    // a passer-by (viewer null) sees no night rows, so no table is needed
-    Table table = viewer == null ? null : GameTables.of(game, seats, rows);
-    return publicLog(table, viewer, rows);
+    return publicLog(table, viewer, rows, names, collective);
   }
 
   /** The day rows, and the night rows the viewer may see; the day plague hides its spreader (the actor). */
-  private List<LogEntryResponse> publicLog(Table table, GamePlayer viewer, List<GameAction> rows) {
+  private List<LogEntryResponse> publicLog(
+      Table table, GamePlayer viewer, List<GameAction> rows, Map<Integer, String> names, boolean collective) {
     return rows.stream()
         .filter(row -> row.getPhase() == GamePhase.DAY || RoleVisibility.seesNightAction(table, viewer, row.getActor()))
-        .map(row -> gameMapper.mapToLogEntry(row, !isDayPlague(row), false))
+        .map(row -> {
+          boolean showActor = !isDayPlague(row);
+          return gameMapper.mapToLogEntry(row, showActor, false, actorsOf(row, table, names, collective, showActor));
+        })
         .toList();
+  }
+
+  /**
+   * The usernames to show for a row: the pack alive at the start of that night for a collective MAUL, else the single
+   * actor; empty when the actor is hidden.
+   */
+  private static List<String> actorsOf(GameAction row, Table table, Map<Integer, String> names, boolean collective, boolean showActor) {
+    if (!showActor) return List.of();
+    if (collective && row.getType() == ActionType.MAUL) {
+      return table.packAt(row.getRound()).stream().map(s -> names.get(s.seat())).toList();
+    }
+    return List.of(row.getActor().getPlayer().getUsername());
   }
 
   private static boolean isDayPlague(GameAction row) {

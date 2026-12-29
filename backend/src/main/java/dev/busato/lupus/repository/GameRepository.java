@@ -3,11 +3,13 @@ package dev.busato.lupus.repository;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Player;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -43,6 +45,14 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
   boolean existsByPublicId(String publicId);
 
   Optional<Game> findByPublicId(String publicId);
+
+  /**
+   * The game row locked (SELECT ... FOR UPDATE) until the transaction ends: the writes of one game wait for each
+   * other. Plain query on purpose: a fetch join cannot be locked on PostgreSQL. Only for the first read of a write.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT g FROM Game g WHERE g.publicId = :publicId")
+  Optional<Game> findByPublicIdForUpdate(String publicId);
 
   /** Games run as master, ended, not MASTER_FREE (there the master plays and has a seat). */
   @Query("SELECT count(g) FROM Game g WHERE g.master = :master AND g.endedAt IS NOT NULL AND :masterFree NOT MEMBER OF g.settings")

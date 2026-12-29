@@ -423,7 +423,7 @@ restituire dati: il frontend, se gli servono, chiama `GET /api/session`. Il sign
 | Metodo e URL | Body | Risposta | Errori |
 |---|---|---|---|
 | `GET /user/me` | — | 200 `ProfileResponse` con email | 401 |
-| `PUT /user/me` | `{currentPassword, username?, email?, password?}` | 200 profilo aggiornato | 400, 403 password sbagliata, 409 username/email usati |
+| `PUT /user/me` | `{currentPassword, username?, password?}` | 200 profilo aggiornato (email = `username@lupus.com`) | 400, 403 password sbagliata, 409 username usato |
 | `PUT /user/me/color` | `{color}` (`#rrggbb` o `null`) | 204 | 400 formato sbagliato, 401 |
 | `DELETE /user/me` | `{currentPassword}` | 204, sessione e remember-me chiusi | 403 |
 | `GET /user/{username}` | — | 200 profilo **senza email** | 404 |
@@ -472,7 +472,7 @@ Senza `refresh`:
 `/api/session` invece sarebbe già corretto, perché rilegge dal database usando `me.id()`, che non cambia.
 
 Solo username e password richiedono il `refresh`: sono gli unici dati che stanno nel principal e
-nella firma del cookie. Il cambio della sola email non tocca né l'uno né l'altra.
+nella firma del cookie. Il cambio della sola password non tocca lo username; lo username ha ora anche l'email derivata (vedi `model/README.md`), ma il cookie non la contiene.
 
 ## MASTER_FREE in `GameController`
 

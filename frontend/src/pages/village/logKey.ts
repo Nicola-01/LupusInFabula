@@ -1,4 +1,5 @@
 import type { S } from "@/api/types";
+import { actorsOf } from "@/pages/replay/buildReplay";
 
 /** Stable React key of a log entry: its identity fields, the position only breaks ties. */
 export const logKey = (log: S["LogEntryResponse"], index: number) =>
@@ -11,11 +12,12 @@ export function groupVotes(logs: Log[]): { log: Log; actors: string[] }[] {
   const votes = new Map<string, { log: Log; actors: string[] }>();
   const rest: { log: Log; actors: string[] }[] = [];
   for (const log of logs) {
-    if (log.type === "VOTE" && log.target && log.actor) {
+    const actors = actorsOf(log);
+    if (log.type === "VOTE" && log.target && actors.length > 0) {
       const g = votes.get(log.target);
-      if (g) g.actors.push(log.actor);
-      else votes.set(log.target, { log, actors: [log.actor] });
-    } else rest.push({ log, actors: log.actor ? [log.actor] : [] });
+      if (g) g.actors.push(actors[0]);
+      else votes.set(log.target, { log, actors: [actors[0]] });
+    } else rest.push({ log, actors });
   }
   return [...[...votes.values()].sort((a, b) => b.actors.length - a.actors.length), ...rest];
 }

@@ -6,6 +6,7 @@ import dev.busato.lupus.dto.PlayRequest;
 import dev.busato.lupus.dto.PlayResponse;
 import dev.busato.lupus.engine.ActionOptions;
 import dev.busato.lupus.exceptions.GameEndedException;
+import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameSubPhase;
 import dev.busato.lupus.repository.GameRepository;
@@ -35,7 +36,7 @@ public class GamePlayService {
   /** Plays the current subphase with the request of the caller (the master, or a seated player in MASTER_FREE). */
   @Transactional
   public PlayResponse play(String publicId, PlayRequest request, PlayerPrincipal me) {
-    Game game = GameTables.find(gameRepository, publicId);
+    Game game = GameTables.findForUpdate(gameRepository, publicId);
     if (game.getEndedAt() != null) throw new GameEndedException();
     PlayResponse response =
         GameTables.isMasterFree(game) ? masterFree.play(game, request, me.id()) : masterPlay(game, request);
@@ -65,15 +66,17 @@ public class GamePlayService {
 
   private ActionsResponse masterOptions(Game game) {
     if (game.getEndedAt() != null) {
-      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of());
+      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of(), List.of());
     }
     GameSteps.Board b = steps.board(game);
     GameSubPhase subphase = game.getSubphase();
     List<Integer> candidates = steps.candidates(b, subphase);
+    boolean collective = GameSteps.collectiveMaul(game);
     List<ActionOptionResponse> options =
         ActionOptions.of(b.table(), subphase, game.getEliminatedSeat(), candidates).stream()
-            .map(o -> new ActionOptionResponse(o.type(), GameSteps.names(b, o.actors()), GameSteps.names(b, o.targets()), o.required()))
+            .map(o -> new ActionOptionResponse(
+                o.type(), GameSteps.names(b, o.actors()), GameSteps.names(b, o.targets()), o.required(), o.type() == ActionType.MAUL && collective))
             .toList();
-    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, options, List.of(), List.of());
+    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, options, List.of(), List.of(), List.of());
   }
 }

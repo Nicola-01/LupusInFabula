@@ -30,7 +30,7 @@ export function RoundHeader({ status }: { status: Status }) {
   );
 }
 
-type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "selected" | "arrows" | "counts" | "onTap">>;
+type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "selected" | "arrows" | "counts" | "onTap">>;
 
 /**
  * The round table fed from the game state. `play` carries the tapping state of the play form

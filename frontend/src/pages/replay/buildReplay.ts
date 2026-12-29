@@ -9,9 +9,10 @@ type Subphase = S["GameStatusResponse"]["subphase"];
 export type ReplayStep = { round: number; subphase: Subphase; logs: Log[]; deaths: string[] };
 
 const SUBPHASES: Subphase[] = ["NIGHT", "VOTE", "BALLOT_1", "BALLOT_2", "EXTRA"];
-const rank = (s: Subphase) => SUBPHASES.indexOf(s);
+/** Order of a subphase inside a round (NIGHT, VOTE, BALLOT_1, BALLOT_2, EXTRA). */
+export const rank = (s: Subphase) => SUBPHASES.indexOf(s);
 
-export function buildReplay(logs: Log[], players: Player[]): ReplayStep[] {
+export function buildReplay(logs: Log[], players: Player[], round = 1): ReplayStep[] {
   const steps = new Map<string, ReplayStep>();
   const stepAt = (round: number, subphase: Subphase) => {
     const key = `${round}-${rank(subphase)}`;
@@ -30,6 +31,9 @@ export function buildReplay(logs: Log[], players: Player[]): ReplayStep[] {
     }
   }
 
+  // a skipped day records nothing, but it is a stop of the story: every round before the current one had its day
+  for (let r = 1; r < round; r++) stepAt(r, "VOTE");
+
   return [...steps.values()].sort((a, b) => a.round - b.round || rank(a.subphase) - rank(b.subphase));
 }
 
@@ -38,13 +42,17 @@ export function tablePhase(subphase: Subphase): "NIGHT" | "DAY" {
   return subphase === "NIGHT" ? "NIGHT" : "DAY";
 }
 
-/** Arrows of one step: votes as ink arrows voter -> target, other actions as evil arrows. Rows without both names are skipped. */
+/** Who acted in a row: the whole pack for a collective MAUL, otherwise the single actor; none when hidden. */
+export const actorsOf = (log: Log): string[] => (log.actors.length > 0 ? log.actors : log.actor ? [log.actor] : []);
+
+/** Arrows of one step: votes as ink arrows voter -> target, other actions as evil arrows, one per actor. Rows without a target are skipped. */
 export function stepArrows(logs: Log[]): Arrow[] {
-  return logs.flatMap((log) =>
-    log.actor && log.target
-      ? [{ from: log.actor, to: log.target, tone: log.type === "VOTE" ? ("ink" as const) : ("evil" as const) }]
-      : [],
-  );
+  return logs.flatMap((log) => {
+    const target = log.target;
+    if (!target) return [];
+    const tone = log.type === "VOTE" ? ("ink" as const) : ("evil" as const);
+    return actorsOf(log).map((from) => ({ from, to: target, tone }));
+  });
 }
 
 /** Players as they were at the end of step i: deaths after it are undone. */

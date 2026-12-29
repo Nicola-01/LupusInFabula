@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * What can be sent now, for GET /game/actions/{publicId}. Empty when the game is over. {@code pending} and
- * {@code plagueReports} are used by MASTER_FREE only (empty in a game with a master).
+ * {@code plagueReports} are used by MASTER_FREE only (empty in a game with a master). {@code pack}: the living pack
+ * (usernames by seat) for a pack member while the pack may attack tonight, so he sees who has not agreed; else empty.
  */
 public record ActionsResponse(
     int round,
@@ -14,4 +15,5 @@ public record ActionsResponse(
     GameSubPhase subphase,
     List<ActionOptionResponse> actions,
     List<PendingResponse> pending,
-    List<PlagueReportResponse> plagueReports) {}
+    List<PlagueReportResponse> plagueReports,
+    List<String> pack) {}

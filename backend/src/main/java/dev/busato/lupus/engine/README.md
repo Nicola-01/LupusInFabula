@@ -97,6 +97,11 @@ dallo storico. Le regole, in quest'ordine (prima il cacciatore dorky, poi il cuc
   prima notte in cui è l'ultimo lupo non attacca (regola 18). Chi non è mai morto ha `lastDeath = 0`.
   Il cucciolo conta nel `aliveInPack`: con lupo e cucciolo vivi l'hobbit è immune (regola 40).
 
+**Il branco di una notte passata: `Table.packAt(round)`.** `inPack` guarda la situazione di adesso. Per il log serve
+il branco com'era all'inizio di una notte (chi era vivo, chi aveva già puntato): `packAt(round)` fa lo stesso calcolo
+ma con `deathRound >= round` come "vivo" e solo le punte di round precedenti per il dorky. Un morto di giorno nel
+suo round di morte era vivo di notte, quindi conta ancora per quella notte. `inPack` non cambia.
+
 Il perché: il branco deve poter cambiare forma durante la partita senza che il master debba
 dichiararlo. Basta ricalcolare dallo storico, ed è quello che fa già il resto del motore (il
 cavaliere, la peste).

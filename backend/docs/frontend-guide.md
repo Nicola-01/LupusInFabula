@@ -21,7 +21,7 @@ backend risponde 400 con la spiegazione.
 
 - **Sessione con cookie.** `POST /login` `{"user": "<username o email>", "password": "...", "keepLogged": true}`
   → 204 e cookie `JSESSIONID` (più `remember-me` se `keepLogged`). `POST /signup`
-  `{"username","email","password"}` → 201, già loggato. `POST /logout` → 204.
+  `{"username","password"}` → 201, già loggato. L'email non si invia: il server la imposta a `<username>@lupus.com` (anche in `PUT /user/me`, quando cambi lo username). `POST /logout` → 204.
 - **Chi sono:** `GET /api/session` → 200 `{user: {username, email}, gamemaster, currentGame}` (`gamemaster` = `publicId`
   della partita in corso di cui sei master, o null; `currentGame` = `publicId` della partita in corso in cui sei master
   **o** giocatore, o null; usa `currentGame` per il pulsante "torna alla partita"), oppure 401 se non sei loggato. È il modo per sapere
@@ -159,9 +159,22 @@ le sue cose) ma può ancora usare i comandi.
   `voter`) = il tuo username.
 - **Ogni giocatore vivo conferma ogni notte**, anche senza poteri: con l'azione `SLEEP` (offerta in
   `actions`). Serve a non far capire chi ha un potere. La notte si chiude quando tutti hanno confermato.
+- **Attacco del branco.** I lupi scelgono insieme, in diretta (bozza, sezione 9), quale lupo attacca. Poi **solo quel
+  lupo** manda la sua `MAUL` (con `actor` = sé e la vittima): è l'unica conferma del branco. Gli altri lupi non mandano
+  nulla: vedono solo le frecce della bozza. Un lupo che manda `actor` di un altro lupo riceve 400; un secondo lupo mentre
+  un attacco è già confermato riceve 409. Chi attacca può cambiare la sua vittima finché la notte è aperta.
+  Eccezione: se attacca tutto il branco (mazzo senza illusionista e kamikaze, più di un lupo che può attaccare, nessun
+  esploratore o berserker), l'opzione `MAUL` ha `collective: true`: tutti i lupi vivi confermano la stessa vittima, e
+  l'`actor` inviato è ignorato dal server (resta obbligatorio nel JSON).
+  In `GET /game/actions` il campo `pack` (solo per un membro vivo del branco, di notte, quando il branco può attaccare)
+  elenca i lupi vivi: serve a mostrare chi manca all'accordo. Fuori dal branco `pack` è `[]`.
+- **Log.** In una riga `MAUL` del branco collettivo, `actors` è il branco vivo di quella notte; per le altre righe è
+  `[actor]`, e `[]` se l'attore è nascosto. `actor` resta il lupo tecnico di quella riga, non va mostrato come chi ha attaccato.
 - La conferma è definitiva (seconda POST nella sottofase = 409). Eccezione: il **branco**. Ogni membro
   vivo conferma la stessa scelta (`MAUL` con actor = il lupo che attacca e target = la vittima); finché
   non sono d'accordo si può riconfermare. `pending` mostra le conferme del branco ai suoi membri.
+  La bozza è in diretta: mentre un membro sceglie, i compagni vivi la vedono subito sul WebSocket (sezione 9);
+  la conferma però va sempre con la POST.
 - **Peste:** durante il voto, se l'unto "parla", un vivo manda `PLAGUE` con actor = sé e target = l'unto;
   altri confermano con la stessa azione. Non conta come voto (si vota comunque). `plagueReports` = `{target, reports, needed}`: con la maggioranza
   l'unto muore subito.
@@ -180,6 +193,8 @@ login); il login, se c'è, è letto dal cookie. Messaggi JSON di testo:
 | `{"type":"update"}` | server → tutti | La partita è cambiata: **ricarica** status, players, actions, logs, insights. Nessun dato dentro. |
 | `{"type":"votes","votes":{"anna":"bob","carl":null}}` | server → tutti | Voti in diretta (votante → bersaglio, null = non ancora). Con il master: la sua bozza. In MASTER_FREE: i voti confermati, mandati dopo ogni `update` in VOTE/BALLOT_* (un `{}` all'apertura del voto = azzera). Chi si connette li riceve subito. |
 | `{"type":"votes","votes":{...}}` | master → server | Solo il master di una partita con master, durante VOTE/BALLOT_*: la bozza del form. Altrimenti ignorato. |
+| `{"type":"pack","draft":{"attack":"MAUL","actor":"Japo","targets":["Nick"]}}` | membro vivo del branco → server | Solo in MASTER_FREE, di notte: la bozza dell'attacco del branco. `attack` è `null` o `MAUL`/`EXPLORE`/`RAGE`; `actor` è `null` o un username; `targets` è un array di al più 2 username (`[]` = nessun bersaglio ancora). Una bozza parziale va bene. Non conferma nulla: la conferma resta la POST. Altrimenti ignorato. |
+| `{"type":"pack","round":1,"sender":"aiorT","draft":{"attack":"MAUL","actor":"Japo","targets":["Nick"]}}` | server → altri membri vivi del branco | La bozza di un compagno, composta dal server: i tre campi del `draft` ci sono sempre, anche `null`. Mai al mittente, mai agli altri giocatori. Chi entra dopo la riceve, se è ancora nel branco nella stessa notte. |
 
 Se la connessione cade, riaprila (e ricarica tutto: potresti aver perso degli `update`). Partita
 inesistente: il server chiude con codice 1003.

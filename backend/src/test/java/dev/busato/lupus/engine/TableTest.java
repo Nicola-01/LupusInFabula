@@ -13,7 +13,9 @@ import dev.busato.lupus.model.Role;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class TableTest {
@@ -182,5 +184,50 @@ class TableTest {
     assertTrue(new Table(3, alone, none, EnumSet.noneOf(GameSetting.class)).puppyMayAttack());
     // nobody died: round 1 is the first night, no attack
     assertFalse(new Table(1, List.of(puppy), none, EnumSet.noneOf(GameSetting.class)).puppyMayAttack());
+  }
+
+  private static Set<Integer> seatsOf(List<Seat> pack) {
+    return pack.stream().map(Seat::seat).collect(Collectors.toSet());
+  }
+
+  @Test
+  void packAtDorkyWhoPointedAtAWolfJoinsFromTheNextNight() {
+    Table table = new Table(2, List.of(seat(1, Role.WOLF, true), seat(2, Role.FARMER, true), seat(3, Role.DORKY, true)),
+        List.of(point(3, 1, false)), EnumSet.noneOf(GameSetting.class));
+
+    // the pointing was in round 1: he is out of the pack on the night of round 1, in from round 2
+    assertEquals(Set.of(1), seatsOf(table.packAt(1)));
+    assertEquals(Set.of(1, 3), seatsOf(table.packAt(2)));
+  }
+
+  @Test
+  void packAtDorkyJoinsFromTheNightAfterTheWholeWolfSideDied() {
+    Table table = new Table(3, List.of(deadAt(1, Role.WOLF, 1), seat(2, Role.FARMER, true), seat(3, Role.DORKY, true)),
+        List.of(), EnumSet.noneOf(GameSetting.class));
+
+    // the wolf was alive at the start of the night of round 1: the dorky stays out then, joins from round 2
+    assertEquals(Set.of(1), seatsOf(table.packAt(1)));
+    assertEquals(Set.of(3), seatsOf(table.packAt(2)));
+  }
+
+  @Test
+  void packAtPuppyIsInUntilHisDeath() {
+    Seat puppy = new Seat(2, UUID.randomUUID(), Role.PUPPY, false, 2, GameSubPhase.VOTE);
+    Table table = new Table(3, List.of(seat(1, Role.WOLF, true), puppy), List.of(), EnumSet.noneOf(GameSetting.class));
+
+    assertEquals(Set.of(1, 2), seatsOf(table.packAt(2)));
+    assertEquals(Set.of(1), seatsOf(table.packAt(3)));
+  }
+
+  @Test
+  void packAtWolvesDeadAtNightOrByDayAreInForTheNightOfTheirDeathRoundOnly() {
+    Seat nightDeath = new Seat(1, UUID.randomUUID(), Role.WOLF, false, 2, GameSubPhase.NIGHT);
+    Seat dayDeath = new Seat(2, UUID.randomUUID(), Role.BERSERKER, false, 2, GameSubPhase.VOTE);
+    Table table = new Table(3, List.of(nightDeath, dayDeath, seat(3, Role.EXPLORER, true)),
+        List.of(), EnumSet.noneOf(GameSetting.class));
+
+    // died by night in round 2, or by day after that night: both were alive at the start of the night of round 2
+    assertEquals(Set.of(1, 2, 3), seatsOf(table.packAt(2)));
+    assertEquals(Set.of(3), seatsOf(table.packAt(3)));
   }
 }

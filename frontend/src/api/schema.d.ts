@@ -453,6 +453,7 @@ export interface components {
     schemas: {
         ActionOptionResponse: {
             actors: string[];
+            collective: boolean;
             required: boolean;
             targets: string[];
             /** @enum {string} */
@@ -466,6 +467,7 @@ export interface components {
         };
         ActionsResponse: {
             actions: components["schemas"]["ActionOptionResponse"][];
+            pack: string[];
             pending: components["schemas"]["PendingResponse"][];
             /** @enum {string} */
             phase: "NIGHT" | "DAY";
@@ -620,6 +622,7 @@ export interface components {
         };
         LogEntryResponse: {
             actor: string | null;
+            actors: string[];
             blocked: boolean | null;
             /** @enum {string} */
             phase: "NIGHT" | "DAY";
@@ -767,8 +770,6 @@ export interface components {
             name: "MASTER_FREE" | "ILLUSIONIST_BLOCK" | "LARGER_ROLE_NUMBER" | "DORKY_SEEN_AS_WOLF" | "WOLVES_KNOW_DORKY" | "TIE_WOLVES_WIN";
         };
         SignupRequest: {
-            /** Format: email */
-            email: string;
             password: string;
             username: string;
         };
@@ -779,8 +780,6 @@ export interface components {
         };
         UpdateProfileRequest: {
             currentPassword: string;
-            /** Format: email */
-            email?: string;
             password?: string;
             username?: string;
         };

@@ -46,7 +46,8 @@ function ChoiceSelect(props: {
 /** "anna → carl", "pick", "skipped": what the chip says about the entry. */
 function chipText(t: TranslateFn, o: Option, p: Pick): string {
   if (p.skip) return t("game.bar.skipped");
-  const who = o.actors.length === 1 ? o.actors[0] : (p.actor ?? "");
+  // a collective MAUL: the whole pack, no designated wolf to choose
+  const who = o.collective ? o.actors.join(", ") : o.actors.length === 1 ? o.actors[0] : (p.actor ?? "");
   const what = o.targets.length === 0 ? "" : p.target ? t("game.bar.arrowTarget", { target: p.target }) : t("game.bar.pick");
   return [who, what].filter(Boolean).join(" ") || t("game.bar.pick");
 }
@@ -71,7 +72,7 @@ function ActionChip({ play, options, index }: { play: PlayApi; options: Options;
       >
         <span className="font-semibold">{label}</span> <span>{chipText(t, o, p)}</span>
       </button>
-      {o.actors.length > 1 && (
+      {o.actors.length > 1 && !o.collective && (
         <ChoiceSelect
           label={t("game.bar.who", { label })}
           placeholder={t("game.bar.whoPlaceholder")}
@@ -91,7 +92,7 @@ function ActionChip({ play, options, index }: { play: PlayApi; options: Options;
 
 function NowActing({ play, options }: { play: PlayApi; options: Options }) {
   const { t } = useI18n();
-  const indexes = options.actions.flatMap((o, i) => (isActionEntry(o) ? [i] : []));
+  const indexes = options.actions.flatMap((o, i) => (isActionEntry(o, options.subphase) ? [i] : []));
   if (indexes.length === 0) return null;
   return (
     <div role="group" aria-label={t("game.nowActing")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -141,7 +142,7 @@ function summaryLines(t: TranslateFn, play: PlayApi, options: Options): string[]
       .sort((a, b) => b[1].length - a[1].length)
       .map(([target, voters]) => (voters.length === 1 ? t("game.bar.votes", { voter: voters[0], target }) : t("game.bar.votesMany", { voters: voters.join(", "), target })));
   }
-  return (playBody(options, play.picks).actions ?? []).map((a) =>
+  return (playBody(options, play.picks, play.masterFree).actions ?? []).map((a) =>
     a.target
       ? t("game.bar.summaryTarget", { action: t(`action.${a.type}`), actor: a.actor, target: a.target })
       : t("game.bar.summary", { action: t(`action.${a.type}`), actor: a.actor }),
@@ -197,26 +198,24 @@ export function SubmitButton({ play, options, confirmed = false, className }: { 
 
 export function ActionBar({ play, options, masterFree }: { play: PlayApi; options: Options; masterFree: boolean }) {
   const { t } = useI18n();
-  const plagues = options.actions.flatMap((o, i) => (o.type === "PLAGUE" ? [{ o, i }] : []));
+  // the plague is a night action (in the form), a day report below the table
+  const plagues = options.actions.flatMap((o, i) => (o.type === "PLAGUE" && options.subphase !== "NIGHT" ? [{ o, i }] : []));
   const noActions = options.actions.length === 0;
   return (
     <div className="space-y-4">
-      {/* MASTER_FREE: no hint nor chips, you tap on the table and confirm */}
-      {!masterFree && play.hint && <p className="text-sm text-muted-foreground">{play.hint}</p>}
+      {/* MASTER_FREE: no chips, you tap on the table and confirm; the line above the table says what to do */}
       {play.error && (
         <Alert variant="destructive">
           <AlertDescription>{play.error}</AlertDescription>
         </Alert>
       )}
 
-      {noActions && (
-        <p className="text-muted-foreground">{masterFree ? t("game.nothingToDo") : t("game.noChoice")}</p>
-      )}
+      {noActions && !masterFree && <p className="text-muted-foreground">{t("game.noChoice")}</p>}
 
       {!masterFree && !play.isVote && <NowActing play={play} options={options} />}
 
       {plagues.map(({ o, i }) => (
-        <PlagueBlock key={i} play={play} option={o} index={i} masterFree={masterFree} />
+        <PlagueBlock key={`${i}-${o.actors}-${o.targets}`} play={play} option={o} index={i} masterFree={masterFree} />
       ))}
 
       {options.plagueReports.length > 0 && (

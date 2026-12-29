@@ -64,7 +64,7 @@ export function UserToken({ username, size = "md", color }: { username: string; 
       role="img"
       aria-label={username}
       title={username}
-      className={cn("lf-token", TOKEN_SIZES[size])}
+      className={cn("lf-token shrink-0", TOKEN_SIZES[size])}
       style={{ backgroundColor: bg, color: ink }}
     >
       {initials}

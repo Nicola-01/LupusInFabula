@@ -39,7 +39,7 @@ class AuthServiceTest {
   @InjectMocks private AuthService authService;
 
   private static final SignupRequest REQUEST =
-      new SignupRequest("wolf-user", "wolf@test.it", "Passw0rd!");
+      new SignupRequest("wolf-user", "Passw0rd!");
 
   @Test
   void signup_savesABcryptHashNotThePassword() {
@@ -48,7 +48,7 @@ class AuthServiceTest {
     ArgumentCaptor<Player> saved = ArgumentCaptor.forClass(Player.class);
     verify(playerRepository).save(saved.capture());
     assertEquals("wolf-user", saved.getValue().getUsername());
-    assertEquals("wolf@test.it", saved.getValue().getEmail());
+    assertEquals("wolf-user@lupus.com", saved.getValue().getEmail());
     assertTrue(passwordEncoder.matches("Passw0rd!", saved.getValue().getPasswordHash()));
   }
 
@@ -61,23 +61,6 @@ class AuthServiceTest {
     assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
     assertEquals("username", ex.getBody().getProperties().get("field"));
     verify(playerRepository, org.mockito.Mockito.never()).save(any());
-  }
-
-  @Test
-  void signup_withUsedEmail_isConflictOnEmail() {
-    when(playerRepository.existsByEmail("wolf@test.it")).thenReturn(true);
-
-    AlreadyUsedException ex =
-        assertThrows(AlreadyUsedException.class, () -> authService.signup(REQUEST));
-    assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
-    assertEquals("email", ex.getBody().getProperties().get("field"));
-  }
-
-  @Test
-  void signup_checksEmailInLowerCase() {
-    authService.signup(new SignupRequest("mario-user", "Mario@Example.COM", "Passw0rd!"));
-
-    verify(playerRepository).existsByEmail("mario@example.com");
   }
 
   @Test

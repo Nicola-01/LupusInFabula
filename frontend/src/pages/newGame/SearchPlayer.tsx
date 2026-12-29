@@ -43,7 +43,10 @@ export function SearchPlayer({
     };
   }, [query, onColors]);
 
-  const suggestions = query ? hits.filter((u) => !seated.includes(u)) : [];
+  // the old hits stay visible, narrowed to the new query, until its response arrives (no flicker while typing)
+  const suggestions = query
+    ? hits.filter((u) => !seated.includes(u) && u.toLowerCase().includes(query.toLowerCase()))
+    : [];
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -64,10 +67,7 @@ export function SearchPlayer({
             placeholder={t("newGame.search.placeholder")}
             aria-label={t("newGame.search.label")}
             className="h-11 border-2 border-lf-brass bg-lf-paper pl-9 text-base text-lf-ink placeholder:text-lf-ink2"
-            onChange={(e) => {
-              setText(e.target.value);
-              setHits([]); // no suggestions for the old query while the new one is debounced
-            }}
+            onChange={(e) => setText(e.target.value)}
           />
         </div>
         <Button type="submit" variant="outline" className="h-11" disabled={!query}>

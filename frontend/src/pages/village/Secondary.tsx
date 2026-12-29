@@ -87,8 +87,9 @@ export function Secondary({
         <DeckPanel deck={deck} />
       </Section>
       {insights && (
-        <Section title={t("game.tab.private")} {...sec("private")} count={String(insights.insights.length + insights.blocked.length)}>
-          <InsightsPanel data={insights} />
+        <Section title={t("game.tab.private")} {...sec("private")} count={covered ? undefined : String(insights.insights.length + insights.blocked.length)}>
+          {/* card face down: no answers and no count, they would tell the role */}
+          {covered ? <p className="text-lf-ink2">{t("game.insights.covered")}</p> : <InsightsPanel data={insights} />}
         </Section>
       )}
     </div>

@@ -61,11 +61,7 @@ public class UserService {
       if (playerRepository.existsByUsernameIgnoreCaseAndIdNot(request.username(), id))
         throw new AlreadyUsedException("username");
       player.setUsername(request.username());
-    }
-    if (request.email() != null) {
-      String email = request.email().toLowerCase(Locale.ROOT); // checked before the UNIQUE constraint
-      if (playerRepository.existsByEmailAndIdNot(email, id)) throw new AlreadyUsedException("email");
-      player.setEmail(email);
+      player.setEmail(Player.emailFor(request.username())); // follows the username, or a signup with the old name would clash
     }
     if (request.password() != null)
       player.setPasswordHash(passwordEncoder.encode(request.password()));

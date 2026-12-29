@@ -3,6 +3,7 @@ package dev.busato.lupus.controller;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -681,5 +682,218 @@ class MasterFreeFlowTest {
             .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"TIMEOUT\"}"))
         .andExpect(status().isOk());
     actionsOf("master", game).andExpect(jsonPath("$.subphase").value("VOTE"));
+  }
+
+  /** The log as the given user reads it (GET /game/logs), as a list of rows. */
+  private List<Map<String, Object>> logOf(String user, String publicId) throws Exception {
+    String json = mockMvc.perform(get("/game/logs/" + publicId).session(sessions.get(user)))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
+    return JsonPath.read(json, "$");
+  }
+
+  /** Without an illusionist or a kamikaze in the deck the wolves' maul is collective: the actors may differ, the victim decides. */
+  @Test
+  void collectiveMaul_wolvesWithDifferentActorsAgreeOnTheVictim_theNightResolves() throws Exception {
+    String game = create("\"WOLF\": 2, \"SEER\": 1, \"FARMER\": 4");
+    String seer = userWithRole(game, Role.SEER);
+    List<String> wolves = usersWithRole(game, Role.WOLF);
+    String wolfA = wolves.get(0);
+    String wolfB = wolves.get(1);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
+
+    // the wolves' options: one collective maul, and the pack that may attack is listed to each of them
+    actionsOf(wolfA, game)
+        .andExpect(jsonPath("$.actions[0].type").value("MAUL"))
+        .andExpect(jsonPath("$.actions[0].collective").value(true))
+        .andExpect(jsonPath("$.actions[0].actors", containsInAnyOrder(wolfA, wolfB)))
+        .andExpect(jsonPath("$.pack", containsInAnyOrder(wolfA, wolfB)));
+    // the seer is not in the pack: no pack list, and no collective flag on his own actions
+    actionsOf(seer, game)
+        .andExpect(jsonPath("$.pack", empty()))
+        .andExpect(jsonPath("$.actions[0].collective").value(false));
+
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolfA))).andExpect(status().isOk());
+    play(wolfA, game, actions(act(wolfA, "MAUL", farmer))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    // the second wolf names himself as the attacker: the actor is ignored, the same victim agrees
+    play(wolfB, game, actions(act(wolfB, "MAUL", farmer)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(farmer)));
+
+    // the log: the collective maul lists the pack alive that night, the seer sees no maul row, an outsider no night row
+    List<Map<String, Object>> rows = logOf(wolfA, game);
+    assertThat(rows).filteredOn(r -> "MAUL".equals(r.get("type"))).singleElement()
+        .satisfies(r -> assertThat((List<String>) r.get("actors")).containsExactlyInAnyOrder(wolfA, wolfB));
+    assertThat(logOf(seer, game)).noneMatch(r -> "MAUL".equals(r.get("type")));
+    assertThat(logOf("outsider", game)).noneMatch(r -> "NIGHT".equals(r.get("phase")));
+  }
+
+  /** With a kamikaze in the deck the attacker decides: only the wolf that attacks confirms; the night waits for the others. */
+  @Test
+  void kamikazeInTheDeck_theAttackerAloneConfirms() throws Exception {
+    String game = create("\"WOLF\": 2, \"SEER\": 1, \"KAMIKAZE\": 1, \"FARMER\": 3");
+    String seer = userWithRole(game, Role.SEER);
+    List<String> wolves = usersWithRole(game, Role.WOLF);
+    String wolfA = wolves.get(0);
+    String wolfB = wolves.get(1);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
+
+    actionsOf(wolfA, game).andExpect(jsonPath("$.actions[0].collective").value(false));
+    // wolf B cannot name wolf A as the attacker: the request is refused
+    play(wolfB, game, actions(act(wolfA, "MAUL", farmer))).andExpect(status().isBadRequest());
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolfA))).andExpect(status().isOk());
+    // wolf A attacks alone: the night resolves, wolf B never confirms
+    play(wolfA, game, actions(act(wolfA, "MAUL", farmer)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(farmer)));
+
+    // the row names the one attacker: the log lists him alone
+    assertThat(logOf(wolfA, game)).filteredOn(r -> "MAUL".equals(r.get("type"))).singleElement()
+        .satisfies(r -> assertThat((List<String>) r.get("actors")).containsExactly(wolfA));
+  }
+
+  /** While one wolf's attack stands, another wolf is refused (409); the attacker may replace his own attack. */
+  @Test
+  void kamikazeInTheDeck_secondWolfRefused_attackerReplacesHisOwn() throws Exception {
+    String game = create("\"WOLF\": 2, \"SEER\": 1, \"KAMIKAZE\": 1, \"FARMER\": 3");
+    String seer = userWithRole(game, Role.SEER);
+    List<String> wolves = usersWithRole(game, Role.WOLF);
+    String wolfA = wolves.get(0);
+    String wolfB = wolves.get(1);
+    List<String> farmers = usersWithRole(game, Role.FARMER);
+
+    sleepers(game);
+
+    play(wolfA, game, actions(act(wolfA, "MAUL", farmers.get(0)))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(wolfB, game, actions(act(wolfB, "MAUL", farmers.get(0)))).andExpect(status().isConflict());
+    // wolf A changes his own victim while the night is open
+    play(wolfA, game, actions(act(wolfA, "MAUL", farmers.get(1)))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolfA)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(farmers.get(1))));
+  }
+
+  /** A kamikaze dead by day is still in the deck: the attacker still decides in the next night. */
+  @Test
+  void kamikazeDeadByDay_stillInTheDeck_theAttackerDecides() throws Exception {
+    String game = create("\"WOLF\": 2, \"SEER\": 1, \"KAMIKAZE\": 1, \"FARMER\": 3");
+    String seer = userWithRole(game, Role.SEER);
+    String kamikaze = userWithRole(game, Role.KAMIKAZE);
+    List<String> wolves = usersWithRole(game, Role.WOLF);
+    String wolfA = wolves.get(0);
+    String wolfB = wolves.get(1);
+    List<String> farmers = usersWithRole(game, Role.FARMER);
+
+    sleepers(game);
+    // night 1: wolf A attacks farmer 0 alone
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolfA))).andExpect(status().isOk());
+    play(wolfA, game, actions(act(wolfA, "MAUL", farmers.get(0)))).andExpect(jsonPath("$.subphase").value("VOTE"));
+
+    // day 1: all vote the kamikaze (the dead farmer too), he votes wolf A: wolf A and the kamikaze go to ballot 1
+    play(wolfA, game, vote(wolfA, kamikaze)).andExpect(status().isOk());
+    play(wolfB, game, vote(wolfB, kamikaze)).andExpect(status().isOk());
+    play(seer, game, vote(seer, kamikaze)).andExpect(status().isOk());
+    play(farmers.get(1), game, vote(farmers.get(1), kamikaze)).andExpect(status().isOk());
+    play(farmers.get(2), game, vote(farmers.get(2), kamikaze)).andExpect(status().isOk());
+    play(farmers.get(0), game, vote(farmers.get(0), kamikaze)).andExpect(status().isOk());
+    play(kamikaze, game, vote(kamikaze, wolfA))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(kamikaze, wolfA)));
+    // ballot 1: the others vote the kamikaze out; he dies at the stake, not at night, so no explosion
+    play(wolfB, game, vote(wolfB, kamikaze)).andExpect(status().isOk());
+    play(seer, game, vote(seer, kamikaze)).andExpect(status().isOk());
+    play(farmers.get(1), game, vote(farmers.get(1), kamikaze)).andExpect(status().isOk());
+    play(farmers.get(2), game, vote(farmers.get(2), kamikaze))
+        .andExpect(jsonPath("$.round").value(2))
+        .andExpect(jsonPath("$.eliminated").value(kamikaze));
+
+    // night 2: the kamikaze is dead but still in the deck: wolf B cannot name wolf A as the attacker
+    sleepers(game);
+    play(wolfA, game, actions(act(wolfA, "MAUL", farmers.get(1)))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    play(wolfB, game, actions(act(wolfA, "MAUL", farmers.get(1)))).andExpect(status().isBadRequest());
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolfA)))
+        .andExpect(jsonPath("$.deaths", contains(farmers.get(1))));
+  }
+
+  /** Whole-pack attack with a timer: a confirmed attacker counts when the timer ends the night. */
+  @Test
+  void timeout_withTheAttackerConfirmed_theVictimDies() throws Exception {
+    String game = create(WOLF_SEER_FARMERS, 5);
+    String seer = userWithRole(game, Role.SEER);
+    String wolf = userWithRole(game, Role.WOLF);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    play(wolf, game, actions(act(wolf, "MAUL", farmer))).andExpect(jsonPath("$.subphase").value("NIGHT"));
+    expireDeadline(game);
+    mockMvc.perform(post("/game/status/" + game).with(csrf()).session(sessions.get("p-one"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"TIMEOUT\"}"))
+        .andExpect(status().isOk());
+    actionsOf("master", game).andExpect(jsonPath("$.subphase").value("VOTE"));
+    assertThat(seats(game).stream().filter(gp -> gp.getDeathRound() != null).map(gp -> gp.getPlayer().getUsername()).toList())
+        .containsExactly(farmer);
+  }
+
+  /** Whole-pack attack with a timer and no confirmed attacker: the timer ends the night with no attack. */
+  @Test
+  void timeout_withoutAConfirmedAttacker_noOneDies() throws Exception {
+    String game = create(WOLF_SEER_FARMERS, 5);
+    String seer = userWithRole(game, Role.SEER);
+    String wolf = userWithRole(game, Role.WOLF);
+
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
+    expireDeadline(game);
+    mockMvc.perform(post("/game/status/" + game).with(csrf()).session(sessions.get("p-one"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"command\": \"TIMEOUT\"}"))
+        .andExpect(status().isOk());
+    actionsOf("master", game).andExpect(jsonPath("$.subphase").value("VOTE"));
+    assertThat(seats(game).stream().filter(gp -> gp.getDeathRound() != null).toList()).isEmpty();
+  }
+
+  /** The pack field: a living pack member sees the living pack, any other seat sees an empty list. */
+  @Test
+  void packField_livingPackForAPackMember_emptyForEveryoneElse() throws Exception {
+    String game = create("\"WOLF\": 2, \"SEER\": 1, \"FARMER\": 4");
+    String wolfA = usersWithRole(game, Role.WOLF).get(0);
+    String wolfB = usersWithRole(game, Role.WOLF).get(1);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    sleepers(game);
+    actionsOf(wolfA, game).andExpect(jsonPath("$.pack", containsInAnyOrder(wolfA, wolfB)));
+    actionsOf(farmer, game).andExpect(jsonPath("$.pack", empty()));
+  }
+
+  /** At night the plague is the spreader's own anointing: only he sees it, with himself among the targets (he may anoint himself). */
+  @Test
+  void nightPlague_onlyTheSpreaderSeesItAndMayAnointHimself() throws Exception {
+    String game = create("\"WOLF\": 1, \"SEER\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 4");
+    String seer = userWithRole(game, Role.SEER);
+    String wolf = userWithRole(game, Role.WOLF);
+    String spreader = userWithRole(game, Role.PLAGUE_SPREADER);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    actionsOf(seer, game)
+        .andExpect(jsonPath("$.actions", hasSize(1)))
+        .andExpect(jsonPath("$.actions[0].type").value("INVESTIGATE"));
+    actionsOf(wolf, game)
+        .andExpect(jsonPath("$.actions", hasSize(1)))
+        .andExpect(jsonPath("$.actions[0].type").value("MAUL"));
+    actionsOf(spreader, game)
+        .andExpect(jsonPath("$.actions", hasSize(1)))
+        .andExpect(jsonPath("$.actions[0].type").value("PLAGUE"))
+        .andExpect(jsonPath("$.actions[0].actors", contains(spreader)))
+        .andExpect(jsonPath("$.actions[0].targets", hasItem(spreader)));
+
+    // the spreader anoints himself: accepted, and the night still waits for the others
+    play(spreader, game, actions(act(spreader, "PLAGUE", spreader))).andExpect(status().isOk());
+    play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
+    sleepers(game);
+    play(wolf, game, actions(act(wolf, "MAUL", farmer)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
   }
 }

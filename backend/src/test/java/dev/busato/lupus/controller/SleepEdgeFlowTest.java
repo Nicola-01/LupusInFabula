@@ -393,9 +393,9 @@ class SleepEdgeFlowTest {
   private void nightOneAndDayOne(String game, List<String> s) throws Exception {
     sleepers(game);
     play(at(s, 3), game, actions(act(at(s, 3), "INVESTIGATE", at(s, 1)))).andExpect(status().isOk());
+    // the wolf is the attacker: the puppy cannot confirm his attack, and the wolf alone resolves the night
+    play(at(s, 2), game, actions(act(at(s, 1), "MAUL", at(s, 7)))).andExpect(status().isBadRequest());
     play(at(s, 1), game, actions(act(at(s, 1), "MAUL", at(s, 7))))
-        .andExpect(jsonPath("$.subphase").value("NIGHT"));
-    play(at(s, 2), game, actions(act(at(s, 1), "MAUL", at(s, 7))))
         .andExpect(jsonPath("$.subphase").value("VOTE"));
 
     // day 1: seats 2..7 (seat 7 is dead) vote seat 1, seat 1 votes seat 4 -> ballot 1 between 1 and 4

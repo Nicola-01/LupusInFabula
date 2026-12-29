@@ -15,6 +15,7 @@ import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Role;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -77,8 +78,11 @@ public class GameMapper {
         seat.getDeathSubphase());
   }
 
-  /** Hides the actor (showActor false) and the secrets (blocked, seenWolf) of a log row when the viewer may not see them. */
-  public LogEntryResponse mapToLogEntry(GameAction row, boolean showActor, boolean showSecrets) {
+  /**
+   * Hides the actor (showActor false) and the secrets (blocked, seenWolf) of a log row when the viewer may not see them.
+   * {@code actors} is computed by the caller (it needs the table): empty when the actor is hidden.
+   */
+  public LogEntryResponse mapToLogEntry(GameAction row, boolean showActor, boolean showSecrets, List<String> actors) {
     return new LogEntryResponse(
         row.getRound(),
         row.getPhase(),
@@ -87,7 +91,8 @@ public class GameMapper {
         showActor ? row.getActor().getPlayer().getUsername() : null,
         row.getTarget() == null ? null : row.getTarget().getPlayer().getUsername(),
         showSecrets ? row.isBlocked() : null,
-        showSecrets ? row.getSeenWolf() : null);
+        showSecrets ? row.getSeenWolf() : null,
+        actors);
   }
 
   public ConfigurationResponse mapToConfiguration(Game game) {

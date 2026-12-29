@@ -9,10 +9,15 @@ import dev.busato.lupus.repository.GameRepository;
 import dev.busato.lupus.repository.PendingActionRepository;
 import dev.busato.lupus.security.PlayerPrincipal;
 import dev.busato.lupus.service.GameUpdatedEvent;
+import dev.busato.lupus.service.MasterFreeService;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +36,10 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Live game room: the open sessions of a publicId. Sends {@code update} after every change and relays the
  * master's vote draft. In MASTER_FREE the confirmed day votes are public: read from the database and sent
- * after every update. The socket carries no other game data: the clients reload with the GET endpoints.
+ * after every update. The pack's attack draft is the one message that is not for the whole room: it goes
+ * only to the other living pack members (see {@link #relayPack}). A MASTER_FREE player's unconfirmed vote is a
+ * draft too, sent to the others, not to his own sessions (see {@link #relayVote}). The socket carries no other
+ * game data: the clients reload with the GET endpoints.
  */
 @Slf4j
 @Component
@@ -40,23 +48,47 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
   private static final String UPDATE = "{\"type\":\"update\"}";
   private static final int MAX_VOTES = 50;
+  private static final Set<String> PACK_ATTACKS = Set.of("MAUL", "EXPLORE", "RAGE");
   private static final int SEND_TIME_LIMIT_MS = 5000;
   private static final int BUFFER_LIMIT_BYTES = 64 * 1024;
   private static final Set<GameSubPhase> VOTE_SUBPHASES = Set.of(GameSubPhase.VOTE, GameSubPhase.BALLOT_1, GameSubPhase.BALLOT_2);
 
   private final GameRepository gameRepository;
   private final PendingActionRepository pendingActions;
+  private final MasterFreeService masterFree;
   private final ObjectMapper mapper;
 
   // shortcut: rooms in memory, one server only; with several instances use a broker (STOMP relay, Redis)
   private final Map<String, Set<WebSocketSession>> rooms = new ConcurrentHashMap<>();
   private final Map<String, VoteDraft> drafts = new ConcurrentHashMap<>();
+  /** The last pack draft of each member, by publicId then player id: kept for a member who connects later. */
+  private final Map<String, Map<UUID, StoredPack>> packDrafts = new ConcurrentHashMap<>();
+  /** The last vote draft of each player, by publicId then player id: kept for a session that connects later. */
+  private final Map<String, Map<UUID, StoredVote>> voteDrafts = new ConcurrentHashMap<>();
 
   /** The master's votes of one round and subphase, kept until the room empties. */
   private record VoteDraft(int round, GameSubPhase subphase, String json) {}
 
   /** Body of a {@code votes} message, as sent to the room. */
   private record VotesMessage(String type, Map<String, String> votes) {}
+
+  /** The pack's draft as the client sent it, by username; a null field is kept (sent back as null). */
+  private record PackDraft(String attack, String actor, List<String> targets) {}
+
+  /** Body of a {@code pack} message, as sent to the other living members. The server builds it: the sender is never trusted. */
+  private record PackMessage(String type, int round, String sender, PackDraft draft) {}
+
+  /** A pack draft as sent, with its round, kept until the room empties. */
+  private record StoredPack(int round, String json) {}
+
+  /** The target of a {@code vote} message: a username, or null for no choice now. */
+  private record VoteChoice(String target) {}
+
+  /** Body of a {@code vote} message, as sent to the room. The server builds it: the sender is never trusted. */
+  private record VoteMessage(String type, int round, GameSubPhase subphase, String sender, String target) {}
+
+  /** A vote draft as sent, with its round and subphase, kept until the room empties. */
+  private record StoredVote(int round, GameSubPhase subphase, String json) {}
 
   @Override
   public void afterConnectionEstablished(WebSocketSession session) throws Exception {
@@ -76,6 +108,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
     if (votes != null) {
       safe.sendMessage(new TextMessage(votes));
     }
+    packDraftsOnConnect(publicId, game, safe);
+    voteDraftsOnConnect(publicId, game, safe);
   }
 
   /** What a new session gets at once: the MASTER_FREE votes, else the master's draft if it is still current. */
@@ -88,6 +122,38 @@ public class GameSocketHandler extends TextWebSocketHandler {
     return current && game.getEndedAt() == null ? draft.json() : null;
   }
 
+  /** A living pack member who connects gets the other members' drafts of this night, if they are still in the pack. */
+  private void packDraftsOnConnect(String publicId, Game game, WebSocketSession session) {
+    Map<UUID, StoredPack> stored = packDrafts.get(publicId);
+    UUID me = loggedId(session);
+    if (stored == null || me == null) {
+      return;
+    }
+    Map<UUID, String> pack = masterFree.packTonight(game);
+    if (!pack.containsKey(me)) {
+      return;
+    }
+    stored.forEach((sender, draft) -> {
+      if (!sender.equals(me) && pack.containsKey(sender) && draft.round() == game.getRound()) {
+        send(session, draft.json());
+      }
+    });
+  }
+
+  /** A session that connects gets the vote drafts of the current round and subphase, except the player's own. */
+  private void voteDraftsOnConnect(String publicId, Game game, WebSocketSession session) {
+    Map<UUID, StoredVote> stored = voteDrafts.get(publicId);
+    UUID me = loggedId(session);
+    if (stored == null || game.getEndedAt() != null) {
+      return;
+    }
+    stored.forEach((sender, draft) -> {
+      if (!sender.equals(me) && draft.round() == game.getRound() && draft.subphase() == game.getSubphase()) {
+        send(session, draft.json());
+      }
+    });
+  }
+
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
     String publicId = publicId(session);
@@ -97,6 +163,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         return room;
       }
       drafts.remove(id);
+      packDrafts.remove(id);
+      voteDrafts.remove(id);
       return null;
     });
   }
@@ -104,6 +172,16 @@ public class GameSocketHandler extends TextWebSocketHandler {
   @Override
   protected void handleTextMessage(WebSocketSession session, TextMessage message) {
     String publicId = publicId(session);
+    PackDraft draft = parsePack(message.getPayload());
+    if (draft != null) {
+      relayPack(publicId, session, draft);
+      return;
+    }
+    VoteChoice choice = parseVote(message.getPayload());
+    if (choice != null) {
+      relayVote(publicId, session, choice.target());
+      return;
+    }
     Map<String, String> votes = parseVotes(message.getPayload());
     Game game = votes == null ? null : gameRepository.findForSocket(publicId).orElse(null);
     if (game == null || !canSendVotes(game, session)) {
@@ -113,6 +191,57 @@ public class GameSocketHandler extends TextWebSocketHandler {
     String json = mapper.writeValueAsString(new VotesMessage("votes", votes));
     drafts.put(publicId, new VoteDraft(game.getRound(), game.getSubphase(), json));
     broadcast(publicId, json);
+  }
+
+  /**
+   * A living pack member's draft, sent to the other living members of the pack only. Stored for the members who
+   * connect later. The message is built here from the game, so the sender cannot forge it.
+   */
+  private void relayPack(String publicId, WebSocketSession session, PackDraft draft) {
+    UUID me = loggedId(session);
+    Game game = gameRepository.findForSocket(publicId).orElse(null);
+    Map<UUID, String> pack = game == null ? Map.of() : masterFree.packTonight(game);
+    if (me == null || !pack.containsKey(me)) {
+      log.debug("Ignored pack draft from session {}: not a living pack member", session.getId());
+      return;
+    }
+    String json = mapper.writeValueAsString(new PackMessage("pack", game.getRound(), pack.get(me), draft));
+    packDrafts.computeIfAbsent(publicId, id -> new ConcurrentHashMap<>()).put(me, new StoredPack(game.getRound(), json));
+    Set<WebSocketSession> room = rooms.get(publicId);
+    if (room == null) {
+      return;
+    }
+    for (WebSocketSession other : room) {
+      UUID otherId = loggedId(other);
+      if (otherId != null && !otherId.equals(me) && pack.containsKey(otherId)) {
+        send(other, json);
+      }
+    }
+  }
+
+  /**
+   * A MASTER_FREE player's unconfirmed vote, sent to the room except his own sessions. Stored (his last one replaces
+   * it) for the sessions that connect later. The message is built here from the game, so the sender cannot forge it.
+   */
+  private void relayVote(String publicId, WebSocketSession session, String target) {
+    UUID me = loggedId(session);
+    Game game = gameRepository.findForSocket(publicId).orElse(null);
+    Optional<String> voter = me == null || game == null ? Optional.empty() : masterFree.draftVoter(game, me, target);
+    if (voter.isEmpty()) {
+      log.debug("Ignored vote draft from session {}", session.getId());
+      return;
+    }
+    String json = mapper.writeValueAsString(new VoteMessage("vote", game.getRound(), game.getSubphase(), voter.get(), target));
+    voteDrafts.computeIfAbsent(publicId, id -> new ConcurrentHashMap<>()).put(me, new StoredVote(game.getRound(), game.getSubphase(), json));
+    Set<WebSocketSession> room = rooms.get(publicId);
+    if (room == null) {
+      return;
+    }
+    for (WebSocketSession other : room) {
+      if (!me.equals(loggedId(other))) {
+        send(other, json);
+      }
+    }
   }
 
   /** A game update committed by GamePlayService: tells the room to reload, and in MASTER_FREE sends the votes so far. */
@@ -148,12 +277,58 @@ public class GameSocketHandler extends TextWebSocketHandler {
       return;
     }
     for (WebSocketSession session : room) {
-      try {
-        session.sendMessage(new TextMessage(json));
-      } catch (IOException | RuntimeException e) {
-        // RuntimeException: the decorator's SessionLimitExceededException (slow client) must not stop the others
-        log.warn("Send to session {} failed: {}", session.getId(), e.getMessage());
+      send(session, json);
+    }
+  }
+
+  /** Sends one message to one session; a failing session is logged and skipped, the others still get it. */
+  private static void send(WebSocketSession session, String json) {
+    try {
+      session.sendMessage(new TextMessage(json));
+    } catch (IOException | RuntimeException e) {
+      // RuntimeException: the decorator's SessionLimitExceededException (slow client) must not stop the others
+      log.warn("Send to session {} failed: {}", session.getId(), e.getMessage());
+    }
+  }
+
+  /**
+   * The draft of a {@code pack} message, or null if the message is not one. Any field may be null or absent, except
+   * that targets must be an array of at most two strings; an unknown attack is refused.
+   */
+  private PackDraft parsePack(String payload) {
+    try {
+      JsonNode root = mapper.readTree(payload);
+      JsonNode draft = root.path("draft");
+      if (!"pack".equals(root.path("type").asString()) || !draft.isObject()) return null;
+      JsonNode attack = draft.path("attack");
+      JsonNode actor = draft.path("actor");
+      JsonNode targets = draft.path("targets");
+      boolean attackOk = attack.isNull() || attack.isMissingNode() || (attack.isString() && PACK_ATTACKS.contains(attack.asString()));
+      boolean actorOk = actor.isNull() || actor.isMissingNode() || actor.isString();
+      if (!attackOk || !actorOk || !targets.isArray() || targets.size() > 2) return null;
+      List<String> names = new ArrayList<>();
+      for (JsonNode target : targets) {
+        if (!target.isString()) return null;
+        names.add(target.asString());
       }
+      return new PackDraft(attack.isString() ? attack.asString() : null, actor.isString() ? actor.asString() : null, names);
+    } catch (JacksonException e) {
+      return null;
+    }
+  }
+
+  /**
+   * The target of a {@code vote} message, or null if the message is not one. The target must be a string or null
+   * (no choice); a missing or other target makes it not a vote message, so it is ignored.
+   */
+  private VoteChoice parseVote(String payload) {
+    try {
+      JsonNode root = mapper.readTree(payload);
+      JsonNode target = root.path("target");
+      if (!"vote".equals(root.path("type").asString()) || !(target.isString() || target.isNull())) return null;
+      return new VoteChoice(target.isNull() ? null : target.asString());
+    } catch (JacksonException e) {
+      return null;
     }
   }
 
@@ -195,9 +370,15 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
   /** The handshake carries the logged user (cookie session); anonymous sockets are never the master. */
   private boolean isMaster(Game game, WebSocketSession session) {
-    return session.getPrincipal() instanceof Authentication auth
-        && auth.getPrincipal() instanceof PlayerPrincipal me
-        && game.getMaster().getId().equals(me.id());
+    UUID me = loggedId(session);
+    return me != null && game.getMaster().getId().equals(me);
+  }
+
+  /** The player id of the logged user of the handshake (cookie session), or null for an anonymous socket. */
+  private static UUID loggedId(WebSocketSession session) {
+    return session.getPrincipal() instanceof Authentication auth && auth.getPrincipal() instanceof PlayerPrincipal me
+        ? me.id()
+        : null;
   }
 
   /** Last segment of the URI: {@code /gameWS/{publicId}}. */

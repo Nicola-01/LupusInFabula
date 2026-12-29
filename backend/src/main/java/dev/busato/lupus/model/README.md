@@ -256,8 +256,7 @@ void normalizeEmail() {
 Hibernate chiama il metodo appena prima dell'`INSERT` (`@PrePersist`) e dell'`UPDATE`
 (`@PreUpdate`) di quella riga. Lo usiamo per salvare l'email sempre in minuscolo **in un solo
 punto**, qualunque codice salvi il `Player`: oggi la registrazione, domani la modifica del profilo.
-Così le ricerche per email sono uguaglianze esatte (`existsByEmail`) che usano l'indice `UNIQUE`
-di `email`, e il vincolo `UNIQUE` diventa di fatto case-insensitive.
+Così il vincolo `UNIQUE` su `email` diventa di fatto case-insensitive.
 
 Alternative:
 - **Nel service**: si scrive `toLowerCase` in ogni metodo che salva l'email. Funziona, ma va
@@ -445,6 +444,23 @@ Enum:
   motore né in `game_action`. Il `CHECK` sul tipo, creato da Hibernate con i valori vecchi, va aggiornato a mano
   (`ddl-auto=update` non lo cambia).
 - `GameSetting` — `MASTER_FREE`, `ILLUSIONIST_BLOCK`, `LARGER_ROLE_NUMBER`, `DORKY_SEEN_AS_WOLF` (il veggente vede il dorky da lupo anche fuori dal branco), `WOLVES_KNOW_DORKY` (i lupi vedono il dorky anche fuori dal branco; il dorky non vede i lupi, in un verso solo), `TIE_WOLVES_WIN` (pareggio al secondo ballottaggio: vincono i lupi invece del sorteggio al rogo; la controlla `GameSteps.vote`) (alla creazione: `LARGER_ROLE_NUMBER` e `MASTER_FREE` sono applicate da `GameService`; il loro effetto sul gioco e `ILLUSIONIST_BLOCK` arrivano con lo step 5).
+
+## Email derivata dallo username: `Player.emailFor`
+
+```java
+public static String emailFor(String username) {
+  return username + "@lupus.com";
+}
+```
+
+Gli utenti non danno più un'email: la registrazione e la modifica dello username la calcolano qui.
+Perché: il frontend non deve chiedere un dato che non serve (il login accetta già lo username), e
+lo username è già unico ignorando le maiuscole, quindi anche l'email derivata lo è. Perché cambia
+quando si rinomina: se lo username cambia e l'email restasse la vecchia, un nuovo utente che si
+registra con il vecchio nome otterrebbe la stessa email e il vincolo `UNIQUE` lo bloccherebbe con
+un 500. Per questo `UserService.update` chiama `emailFor` ogni volta che cambia lo username.
+Il `@PrePersist` poi la mette in minuscolo, come per ogni email. Gli account esistenti tengono la
+loro email finché non cambiano nome.
 
 ## Email `null` solo per gli account cancellati
 
