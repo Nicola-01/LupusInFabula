@@ -18,8 +18,8 @@
     "@number-flow/react": "^0.6.2",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.94.0",
-    "radix-ui": "^1.9.1",
+    "lucide-react": "^1.96.0",
+    "radix-ui": "^1.10.0",
     "react": "^19.3.1",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
@@ -33,12 +33,12 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "openapi-typescript": "^7.13.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
