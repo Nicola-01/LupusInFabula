@@ -23,6 +23,7 @@ export type GameTableProps = {
   me?: string;
   actors?: string[]; // glow
   targets?: string[]; // tappable with a dashed outline; when given, the other seats are disabled
+  tappable?: string[]; // when given, exactly these seats take a tap (with onTap), whatever glows
   selected?: string | null;
   counts?: Record<string, number>; // vote counts; a seat listed with 0 shows a 0 badge
   focus?: string[]; // when given, the other seats are dimmed
@@ -36,6 +37,10 @@ export function isTappable(seat: SeatInfo, onTap: GameTableProps["onTap"], actor
   if (actors.includes(seat.username)) return true;
   return targets === undefined ? !seat.dead : targets.includes(seat.username);
 }
+
+/** The arrows in a fixed order (by source): the order of the votes may change, and an element that React moves in the DOM grows again. */
+export const inFixedOrder = (arrows: Arrow[]) =>
+  arrows.toSorted((a, b) => [a.from].flat().join(",").localeCompare([b.from].flat().join(",")));
 
 /** Centre of the round: flame, title, subtitle and the optional node (e.g. a countdown). */
 function Centre({ title, subtitle, centre }: Pick<GameTableProps, "title" | "subtitle" | "centre">) {
@@ -124,7 +129,7 @@ export function GameTable(props: GameTableProps) {
     <div ref={ref} className={cn("tbl-stage", phase === "NIGHT" ? "tbl-night" : "tbl-day")} role="group" aria-label={plural(t, "game.table.label", alive)}>
       <div className="tbl-fire" aria-hidden="true" />
       <Centre title={title} subtitle={subtitle} centre={centre} />
-      <ArrowLayer arrows={tinted} positions={positions} pad={pad} />
+      <ArrowLayer arrows={inFixedOrder(tinted)} positions={positions} pad={pad} />
       {placed.map(({ seat, point }) => (
         <Seat
           key={seat.username}
@@ -138,7 +143,7 @@ export function GameTable(props: GameTableProps) {
           glow={actors.includes(seat.username)}
           target={targets?.includes(seat.username) ?? false}
           selected={selected === seat.username}
-          tappable={isTappable(seat, onTap, actors, targets)}
+          tappable={props.tappable ? !!onTap && props.tappable.includes(seat.username) : isTappable(seat, onTap, actors, targets)}
           interactive={!!onTap}
           faded={focus ? !focus.includes(seat.username) : false}
           onTap={() => onTap?.(seat.username)}

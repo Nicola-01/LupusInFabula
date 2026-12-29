@@ -1,9 +1,7 @@
 package dev.busato.lupus.dto;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
 /** Body of POST /signup. The repeated password is a UI check, not sent. */
 public record SignupRequest(
@@ -13,7 +11,6 @@ public record SignupRequest(
             message =
                 "3-20 letters, digits, - or _, not starting or ending with a symbol, not \"search\"")
         String username,
-    @NotBlank @Email @Size(max = 100) String email,
     @NotBlank
         @Pattern(
             regexp = PASSWORD,

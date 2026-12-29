@@ -150,7 +150,7 @@ class AuthFlowTest {
 
     mockMvc
         .perform(post("/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"user\": \"wolf@test.it\", \"password\": \"Passw0rd!\", \"keepLogged\": true}"))
+            .content("{\"user\": \"wolf-user@lupus.com\", \"password\": \"Passw0rd!\", \"keepLogged\": true}"))
         .andExpect(status().isNoContent())
         .andExpect(cookie().exists("remember-me"))
         .andExpect(cookie().maxAge("remember-me", 30 * 24 * 60 * 60));
@@ -162,7 +162,7 @@ class AuthFlowTest {
 
     mockMvc
         .perform(post("/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"user\": \"WOLF@TEST.IT\", \"password\": \"Passw0rd!\", \"keepLogged\": false}"))
+            .content("{\"user\": \"WOLF-USER@LUPUS.COM\", \"password\": \"Passw0rd!\", \"keepLogged\": false}"))
         .andExpect(status().isNoContent());
   }
 
@@ -172,7 +172,7 @@ class AuthFlowTest {
 
     mockMvc
         .perform(post("/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"user\": \"wolf@test.it\", \"password\": \"Passw0rd!\", \"keepLogged\": false}"))
+            .content("{\"user\": \"wolf-user@lupus.com\", \"password\": \"Passw0rd!\", \"keepLogged\": false}"))
         .andExpect(status().isNoContent())
         .andExpect(cookie().doesNotExist("remember-me"));
   }
@@ -183,7 +183,7 @@ class AuthFlowTest {
     MvcResult login =
         mockMvc
             .perform(post("/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"user\": \"wolf@test.it\", \"password\": \"Passw0rd!\", \"keepLogged\": true}"))
+                .content("{\"user\": \"wolf-user@lupus.com\", \"password\": \"Passw0rd!\", \"keepLogged\": true}"))
             .andExpect(status().isNoContent())
             .andReturn();
     Cookie rememberMe = login.getResponse().getCookie("remember-me");
@@ -228,7 +228,7 @@ class AuthFlowTest {
 
     mockMvc
         .perform(post("/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"user\": \"wolf@test.it\", \"password\": \"Passw0rd!\", \"keepLogged\": false}"))
+            .content("{\"user\": \"wolf-user@lupus.com\", \"password\": \"Passw0rd!\", \"keepLogged\": false}"))
         .andExpect(status().isNoContent());
 
     assertThat(countOf(output, "Login ok: wolf-user") - beforeLogin).isEqualTo(1);
@@ -266,7 +266,7 @@ class AuthFlowTest {
     MvcResult login =
         mockMvc
             .perform(post("/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"user\": \"wolf@test.it\", \"password\": \"Passw0rd!\", \"keepLogged\": true}"))
+                .content("{\"user\": \"wolf-user@lupus.com\", \"password\": \"Passw0rd!\", \"keepLogged\": true}"))
             .andExpect(status().isNoContent())
             .andReturn();
     Cookie rememberMe = login.getResponse().getCookie("remember-me");

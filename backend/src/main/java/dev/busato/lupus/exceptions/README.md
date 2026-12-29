@@ -41,7 +41,7 @@ codice: non le possiamo cambiare. Le trasformiamo in `ProblemDetail` nel `Global
 
 ## Classi
 
-- `AlreadyUsedException` — 409, con il campo (`username`, `email`) che è già usato.
+- `AlreadyUsedException` — 409, con il campo (`username`) che è già usato.
 - `PlayerNotFoundException` — 404, nessun account attivo con quello username.
 - `WrongPasswordException` — 403, `currentPassword` sbagliata in `PUT`/`DELETE /user/me`. È 403 e
   non 401 perché l'utente **è** autenticato: un 401 farebbe credere al frontend che la sessione sia

@@ -92,6 +92,32 @@ public final class Table {
     return pointed || seats.stream().noneMatch(s -> s.alive() && WOLF_SIDE.contains(s.role()));
   }
 
+  /**
+   * The pack at the start of the night of {@code round}, by seat: the seats alive then that are in the pack
+   * (see {@link #inPack}, but as of that night). A seat that died in this round by day was alive that night.
+   */
+  public List<Seat> packAt(int round) {
+    return seats.stream()
+        .filter(s -> aliveAt(s, round) && (CORE_PACK.contains(s.role()) || s.role() == Role.PUPPY
+            || (s.role() == Role.DORKY && dorkyJoinedAt(s, round))))
+        .toList();
+  }
+
+  private static boolean aliveAt(Seat s, int round) {
+    return s.deathRound() == null || s.deathRound() >= round;
+  }
+
+  /** The dorky joined before this night: he pointed at a wolf-side seat in an earlier round, or none was alive that night. */
+  private boolean dorkyJoinedAt(Seat dorky, int round) {
+    boolean pointed = history.stream()
+        .anyMatch(p -> p.actor() == dorky.seat()
+            && p.type() == ActionType.POINT
+            && p.target() != null
+            && p.round() < round
+            && WOLF_SIDE.contains(seat(p.target()).role()));
+    return pointed || seats.stream().noneMatch(s -> aliveAt(s, round) && WOLF_SIDE.contains(s.role()));
+  }
+
   /** Pack members other than the puppy: the core pack and a dorky that joined. */
   private boolean isOtherPackMember(Seat s) {
     return CORE_PACK.contains(s.role()) || (s.role() == Role.DORKY && dorkyJoined(s));

@@ -3,11 +3,12 @@ import { UserToken } from "@/components/lupus";
 import { Badge } from "@/components/ui/badge";
 import { useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
+import { actorsOf } from "@/pages/replay/buildReplay";
 
 type Log = S["LogEntryResponse"];
 
 /** One chronicle line: who, action, on whom, and the private outcome if any. */
-export function LogLine({ log, actors = log.actor ? [log.actor] : [] }: { log: Log; actors?: string[] }) {
+export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: string[] }) {
   const { t } = useI18n();
   const { verbLabel } = useLabels();
   return (
@@ -19,7 +20,7 @@ export function LogLine({ log, actors = log.actor ? [log.actor] : [] }: { log: L
           {i < actors.length - 1 && ","}
         </span>
       ))}
-      <span className="font-lf-heading text-sm text-lf-rubric">{log.type === "VOTE" && actors.length > 1 ? t("verb.VOTE_MANY") : verbLabel[log.type]}</span>
+      <span className="font-lf-heading text-sm text-lf-rubric">{actors.length > 1 && (log.type === "VOTE" || log.type === "MAUL") ? t(log.type === "VOTE" ? "verb.VOTE_MANY" : "verb.MAUL_MANY") : verbLabel[log.type]}</span>
       {log.target && (
         <span className="inline-flex items-center gap-1.5">
           <UserToken username={log.target} size="sm" />

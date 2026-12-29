@@ -783,6 +783,8 @@ components:
           type: array
           items:
             type: string
+        collective:
+          type: boolean
         required:
           type: boolean
         targets:
@@ -809,6 +811,7 @@ components:
           - SLEEP
       required:
       - actors
+      - collective
       - required
       - targets
       - type
@@ -848,6 +851,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ActionOptionResponse"
+        pack:
+          type: array
+          items:
+            type: string
         pending:
           type: array
           items:
@@ -874,6 +881,7 @@ components:
           - EXTRA
       required:
       - actions
+      - pack
       - pending
       - phase
       - plagueReports
@@ -1337,6 +1345,10 @@ components:
           type:
           - string
           - "null"
+        actors:
+          type: array
+          items:
+            type: string
         blocked:
           type:
           - boolean
@@ -1385,6 +1397,7 @@ components:
           - SLEEP
       required:
       - actor
+      - actors
       - blocked
       - phase
       - round
@@ -1799,11 +1812,6 @@ components:
     SignupRequest:
       type: object
       properties:
-        email:
-          type: string
-          format: email
-          maxLength: 100
-          minLength: 0
         password:
           type: string
           minLength: 1
@@ -1813,7 +1821,6 @@ components:
           minLength: 1
           pattern: "^(?!(?i:search)$)(?=.{3,20}$)(?![_.-])(?!.*[_.-]{2})[a-zA-Z0-9_-]+([^._-])$"
       required:
-      - email
       - password
       - username
     StatisticResponse:
@@ -1835,11 +1842,6 @@ components:
         currentPassword:
           type: string
           minLength: 1
-        email:
-          type: string
-          format: email
-          maxLength: 100
-          minLength: 3
         password:
           type: string
           pattern: "^(?=.*\\d)(?=.*[A-Z])(?=.*[a-z])(?=.*[^\\w\\d\\s:])([^\\s]){8,20}$"

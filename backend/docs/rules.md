@@ -54,7 +54,7 @@ Copiate come date. Non modificarle in questo documento.
 - D8: "torna al round precedente" cancella le azioni del round e annulla le morti di quel round.
 - D10: lo stato dei poteri (dorky diventato lupo, unto, carpenter usato, ultimo protetto, poteri "una volta per partita") si ricava dal log delle azioni.
 - Il giorno e' diviso in sottofasi salvate nel backend (voto, ballottaggio, azioni extra): ogni voto e' un'azione salvata quando arriva.
-- MASTER_FREE: ogni giocatore invia la propria azione (confermata = definitiva); prima della conferma la scelta e' solo una bozza condivisa via WebSocket, non salvata. La fase si risolve quando ci sono tutte le azioni previste. I lupi devono accordarsi su bersaglio E su quale lupo attacca. Gioco live: nessun limite al tempo di accordo, salvo il timer.
+- MASTER_FREE: ogni giocatore invia la propria azione (confermata = definitiva); prima della conferma la scelta e' solo una bozza condivisa via WebSocket, non salvata. La fase si risolve quando ci sono tutte le azioni previste. I lupi scelgono insieme, in diretta, quale lupo attacca; poi solo quel lupo conferma attaccante e bersaglio, e gli altri suggeriscono soltanto. Eccezione: se attacca tutto il branco (mazzo senza illusionista e kamikaze, piu' di un lupo che puo' attaccare, nessun esploratore o berserker), tutti devono accordarsi sul bersaglio (regola 43). Gioco live: nessun limite al tempo di accordo, salvo il timer.
 - Timer opzionale (impostazione della partita, durata regolabile, es. 5/10 minuti per fase): alla scadenza la fase si risolve forzatamente, le azioni mancanti = nessuna azione; il master puo' prorogare (+3 min) o farlo scadere subito.
 - Il timer vale anche per le partite con il master, non solo MASTER_FREE.
 - Sottofasi (enum `GameSubPhase` del nuovo backend): `NIGHT`, `VOTE`, `BALLOT_1`, `BALLOT_2`, `EXTRA` (al posto dei numeri 0/1/2 del vecchio codice).
@@ -316,7 +316,7 @@ Convenzioni:
 - Effetto (`GAPRR:952-987`): il bersaglio muore se non e' protetto dal cavaliere, non e' criceto, non e' hobbit. Con hobbit: muore solo se i lupi vivi sono 1 o meno.
 - Attaccante = l'ultimo lupo/cucciolo/esploratore/dorky-lupo trovato tra le azioni con quel bersaglio (`GAPRR:957-966`).
 - Nel PDF (p. 2): i lupi scelgono la preda e poi chi la attacca.
-- **Nuovo motore:** in MASTER_FREE i lupi confermano la coppia (bersaglio, attaccante); la notte si risolve quando tutti i lupi vivi hanno confermato la stessa coppia (sezione 12, MASTER_FREE B).
+- **Nuovo motore:** in MASTER_FREE il lupo che attacca conferma da solo attaccante e bersaglio; gli altri lupi suggeriscono in diretta (bozza) e non confermano. Se attacca tutto il branco (regola 43), tutti i lupi vivi confermano la stessa vittima (sezione 12, MASTER_FREE B).
 
 ### 4.17 Criceto (`hamster`)
 
@@ -646,7 +646,7 @@ Regole:
 - **40. Branco e hobbit:** il branco e' l'insieme dei lupi che si vedono a vicenda (lupo, berserker, esploratore, dorky entrato, e il **cucciolo sempre**, anche quando non puo' attaccare). L'hobbit puo' essere ucciso (branco, esplorazione, furia) solo se il branco vivo a inizio notte ha **un solo** membro. Es.: lupo + cucciolo vivi = 2, hobbit immune.
 - **41. Kamikaze protetto:** contro il `MAUL` il cavaliere lo salva e non esplode nulla. Contro `EXPLORE` o `RAGE` muore anche se protetto, ed esplode: muoiono tutti i visitatori della notte, anche quelli protetti dal cavaliere (es. il veggente protetto che lo ha sondato muore).
 - **42. Furia su un bersaglio immune** (criceto, hobbit con branco > 1): il bersaglio non muore, il berserker muore lo stesso (se non bloccato).
-- **43. Blocco del branco:** il blocco dell'illusionista ferma l'attacco solo se colpisce il lupo che attacca; bloccare un altro lupo del branco non ha effetto (e quel lupo non visita nessuno).
+- **43. Blocco del branco:** il blocco dell'illusionista ferma l'attacco solo se colpisce il lupo che attacca; bloccare un altro lupo del branco non ha effetto (e quel lupo non visita nessuno). **Attacco collettivo:** se il mazzo (il mazzo pubblico, non chi e' vivo o distribuito) non ha illusionista ne' kamikaze, il lupo designato non serve: il branco vivo attacca insieme e conta solo la vittima: tutti i lupi vivi confermano la stessa vittima. Se invece puo' attaccare un solo lupo, o c'e' un esploratore o un berserker, decide il lupo che attacca e solo lui conferma (MASTER_FREE B). L'attaccante salvato in quel caso e' tecnico (il primo lupo vivo per posto che puo' attaccare) e il log mostra tutto il branco di quella notte.
 - **44. Medium su cucciolo e dorky morti:** li vede sempre lupi.
 - **45. Dorky che indica un lupo:** e' nel branco da subito, gia' per il controllo della vittoria di quel mattino.
 - **46. Cucciolo unico lupo dall'inizio** (mazzo senza altri lupi): la prima notte non sbrana, dalla seconda si' (regola 18).
@@ -666,7 +666,7 @@ Regole:
 
 **MASTER_FREE**
 - **A.** Le risposte di veggente, medium e dorky le da' l'app, in privato, **al mattino** (alla risoluzione della notte), cosi' il blocco dell'illusionista e' gia' noto.
-- **B.** I lupi confermano la coppia (bersaglio, attaccante); la notte si risolve quando tutti i lupi vivi hanno confermato la stessa coppia.
+- **B.** Il lupo che attacca conferma da solo attaccante e bersaglio; gli altri lupi vivi suggeriscono in diretta e non confermano. Chi attacca conta anche se e' morto o non distribuito (il mazzo decide, non i ruoli vivi). Se il branco attacca insieme (regola 43), tutti i lupi vivi confermano la stessa vittima, e l'attaccante non si sceglie. Con un timer scaduto: una conferma dell'attaccante vale, altrimenti non si attacca.
 - **C.** Timer scaduto: di giorno chi non ha votato vota a caso tra i bersagli validi; di notte chi non ha agito non fa nulla.
 - **D.** L'unto muore se, parlando, dice "si'" o "no": in MASTER_FREE un giocatore vivo lo segnala e la morte vale se la maggioranza dei vivi conferma. Con il master lo segna il master (sottofase EXTRA).
 - **E.** Peste in EXTRA: se il votato e' un Sam morto, finche' Sam aspetta i vivi possono segnalare l'unto come in VOTE; con la maggioranza muore subito, la vittoria si controlla e la sottofase resta EXTRA. La vendetta di Sam o la richiesta vuota chiudono sempre il giorno; segnalazione e vendetta nella stessa richiesta sono un 400.

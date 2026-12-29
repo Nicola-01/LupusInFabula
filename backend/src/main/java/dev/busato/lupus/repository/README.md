@@ -44,7 +44,7 @@ Optional<Player> findByUsernameIgnoreCaseAndDeletedAtIsNull(String username);
 // SELECT p FROM Player p WHERE lower(p.username) = lower(?1) AND p.deletedAt IS NULL
 // (IgnoreCase ignora maiuscole; IsNull non vuole nessun parametro)
 
-boolean existsByEmail(String email);
+boolean existsByUsernameIgnoreCase(String username);
 ```
 
 Parole chiave: `findBy`, `existsBy`, `countBy`, `deleteBy`, `And`, `Or`, `GreaterThan`,
@@ -187,6 +187,17 @@ Perché `a.subphase IN :subphases` e non `a.subphase >= :from`: le sottofasi son
 "NIGHT" < "VOTE" non è l'ordine di gioco. La lista delle sottofasi da cancellare si calcola in Java, con
 l'ordine dell'enum, e la query riceve solo un `IN`.
 
+## Lock pessimistico: `findByPublicIdForUpdate`
+
+`@Lock(LockModeType.PESSIMISTIC_WRITE)` su una query fa diventare il `SELECT` un `SELECT ... FOR UPDATE`: la riga della partita resta bloccata fino alla fine della transazione. Chi scrive la stessa partita nel frattempo aspetta; quando la prima transazione committa, la seconda legge lo stato aggiornato.
+
+Serve qui perché le conferme di una notte MASTER_FREE arrivano insieme. In READ COMMITTED ogni richiesta vede solo le righe già committate: se sei richieste leggono la notte com'era prima, nessuna vede le conferme delle altre, e la notte non si chiude mai (il bug che ha portato a questo metodo). Con il lock le richieste si mettono in fila sulla partita.
+
+- Usalo solo come **prima** lettura della partita nella transazione (`GameTables.findForUpdate`): se la partita fosse già caricata in precedenza, il contesto di persistenza terrebbe lo stato vecchio.
+- Query semplice, senza `JOIN FETCH`: su PostgreSQL un `FOR UPDATE` con join esterno fallisce.
+- Le letture (GET) restano senza lock: `findByPublicId`.
+- Alternative scartate: il lock ottimistico (`@Version`) risponde con un errore alla seconda richiesta invece di aspettarla, e il frontend dovrebbe ripeterla; un lock in memoria (una `Map` di mutex) non regge con più istanze dell'app.
+
 ## Classi
 
 - `PlayerRepository` — tabella `player`, chiave `UUID id`.
@@ -201,7 +212,6 @@ l'ordine dell'enum, e la query riceve solo un `IN`.
 | Metodo | Query equivalente (JPQL semplificata) | Usato da |
 |---|---|---|
 | `PlayerRepository.existsByUsernameIgnoreCase(String)` | `lower(username) = lower(?)`, restituisce `true`/`false` | `AuthService.signup` (409 prima del `save`) |
-| `PlayerRepository.existsByEmail(String)` | `WHERE email = ?` (esatta, usa l'indice `UNIQUE`) | `AuthService.signup` |
 | `PlayerRepository.findByIdAndDeletedAtIsNull(UUID)` | `WHERE id = ?1 AND deleted_at IS NULL` | `AuthService.session` (account cancellato = 401) |
 | `PlayerRepository.findActiveByLogin(String, String)` | `@Query`: `WHERE (lower(username) = lower(?1) OR email = ?2) AND deleted_at IS NULL` | `PlayerDetailsService` (login per username **o** email, solo account attivi) |
 | `GameRepository.findFirstByMasterIdAndEndedAtIsNull(UUID)` | `WHERE master_id = ? AND ended_at IS NULL ORDER BY ...` con `LIMIT 1` | `AuthService.session` (la partita di cui è master) |
@@ -212,11 +222,8 @@ Due dettagli:
   username né per email. Passa lo stesso valore due volte, ma il secondo è in minuscolo
   (`login, login.toLowerCase(Locale.ROOT)`): il frontend ha un solo campo "utente" che può essere
   username o email.
-- Perché `existsByEmail` e non `existsByEmailIgnoreCase`: `IgnoreCase` diventa `lower(email) = lower(?)`,
-  e Postgres non può usare un indice sulla colonna semplice per una funzione applicata alla colonna:
-  scandisce tutta la tabella. Le email sono salvate in minuscolo dal callback `@PrePersist` di
-  `Player` (vedi `model/README.md`), quindi basta un'uguaglianza esatta e il chiamante passa
-  l'email già in minuscolo. Lo username resta `IgnoreCase` perché viene mostrato come digitato.
+- L'email non si cerca più: è derivata dallo username (`Player.emailFor`, vedi `model/README.md`),
+  quindi il controllo di unicità passa tutto dallo username.
 - `findFirst...` restituisce al massimo una riga. Il nome dice "il primo", ma senza un ordine è
   quello che il database trova per primo: va bene perché un master ha una sola partita aperta
   alla volta (la regola si fa rispettare nel service della creazione partita).
@@ -226,7 +233,6 @@ Due dettagli:
 | Metodo | Cosa fa | Usato da |
 |---|---|---|
 | `PlayerRepository.existsByUsernameIgnoreCaseAndIdNot(String, UUID)` | username usato da **un altro** (anche cancellato) | `UserService.update` |
-| `PlayerRepository.existsByEmailAndIdNot(String, UUID)` | email usata da un altro | `UserService.update` |
 | `PlayerRepository.findByUsernameIgnoreCaseAndDeletedAtIsNull(String)` | account attivo per username | profilo, aggiunta amico |
 | `PlayerRepository.search(String, UUID, Limit)` | `@Query`: ricerca per parte dello username, con la partita in corso | `UserService.search` |
 | `FriendshipRepository.existsByPlayerIdAndFriendId(UUID, UUID)` | già amici? | `FriendService.add` |

@@ -528,8 +528,13 @@ class GameLogFlowTest {
         .andExpect(jsonPath("$.eliminated").value(berserker));
 
     List<Map<String, Object>> wolfView = rows(wolf, game);
+    // no illusionist or kamikaze in the deck: the maul is collective, its actor is the lowest living wolf-capable seat
+    // and the row lists the pack alive that night
     assertThat(ofType(inPhase(wolfView, "NIGHT"), "MAUL")).singleElement()
-        .satisfies(row -> assertThat(row.get("actor")).isEqualTo(berserker));
+        .satisfies(row -> {
+          assertThat(row.get("actor")).isEqualTo(wolf);
+          assertThat((List<String>) row.get("actors")).containsExactlyInAnyOrder(wolf, berserker);
+        });
     assertThat(inPhase(wolfView, "NIGHT")).allMatch(row -> row.get("blocked") == null && row.get("seenWolf") == null);
     assertThat(state(game).getEndedAt()).isNull();
   }

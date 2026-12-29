@@ -23,11 +23,13 @@ import dev.busato.lupus.repository.GameRepository;
 import dev.busato.lupus.repository.PendingActionRepository;
 import dev.busato.lupus.security.PlayerPrincipal;
 import dev.busato.lupus.service.GameUpdatedEvent;
+import dev.busato.lupus.service.MasterFreeService;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -59,16 +61,24 @@ class GameSocketHandlerTest {
   private static final String DRAFT = "{\"type\":\"votes\",\"votes\":{\"alice\":\"bob\",\"carl\":null}}";
   private static final String DRAFT_FROM_MASTER =
       "{\"type\":\"votes\",\"votes\":{\"alice\":\"bob\",\"carl\":null},\"extra\":1,\"other\":{\"x\":2}}";
+  private static final String PACK_DRAFT =
+      "{\"type\":\"pack\",\"draft\":{\"attack\":\"MAUL\",\"actor\":\"Japo\",\"targets\":[\"Nick\"]}}";
+  private static final String PACK_SENT =
+      "{\"type\":\"pack\",\"round\":1,\"sender\":\"aiorT\",\"draft\":{\"attack\":\"MAUL\",\"actor\":\"Japo\",\"targets\":[\"Nick\"]}}";
+  /** Two living pack members of the mocked MASTER_FREE night: aiorT and Japo. */
+  private static final UUID AIORT = UUID.randomUUID();
+  private static final UUID JAPO = UUID.randomUUID();
 
   @Mock private GameRepository gameRepository;
   @Mock private PendingActionRepository pendingActions;
+  @Mock private MasterFreeService masterFree;
 
   private final ObjectMapper mapper = new ObjectMapper();
   private GameSocketHandler handler;
 
   @BeforeEach
   void setUp() {
-    handler = new GameSocketHandler(gameRepository, pendingActions, mapper);
+    handler = new GameSocketHandler(gameRepository, pendingActions, masterFree, mapper);
   }
 
   // ---------- helpers ----------
@@ -459,6 +469,269 @@ class GameSocketHandlerTest {
 
     assertEquals(List.of(json(UPDATE)), received(master));
     assertEquals(List.of(json(UPDATE)), received(p));
+  }
+
+  // ---------- 8. the pack's draft (MASTER_FREE night) ----------
+
+  /** The living pack the mocked service reports: username by player id. */
+  private void stubPack(Map<UUID, String> pack) {
+    when(masterFree.packTonight(any())).thenReturn(pack);
+  }
+
+  /** The night of the pack: a MASTER_FREE game in NIGHT, with aiorT and Japo as the living pack. */
+  private Game packNight() {
+    Game g = masterFreeGame("g1", GamePhase.NIGHT, GameSubPhase.NIGHT);
+    stub(g);
+    stubPack(Map.of(AIORT, "aiorT", JAPO, "Japo"));
+    return g;
+  }
+
+  @Test
+  void pack_memberDraft_sentToTheOtherMemberOnly() throws Exception {
+    packNight();
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    WebSocketSession anonymous = session("a", "g1", null);
+    WebSocketSession outsider = session("o", "g1", loggedAs(UUID.randomUUID()));
+    for (WebSocketSession s : List.of(sender, mate, anonymous, outsider)) connect(s);
+    clearInvocations(sender, mate, anonymous, outsider);
+
+    handler.handleTextMessage(sender, new TextMessage(PACK_DRAFT));
+
+    assertEquals(List.of(json(PACK_SENT)), received(mate));
+    assertEquals(List.of(), received(sender));
+    assertEquals(List.of(), received(anonymous));
+    assertEquals(List.of(), received(outsider));
+  }
+
+  /** A partial draft (only the attack, no actor or victim yet) is relayed, and its nulls are sent as nulls. */
+  @Test
+  void pack_partialDraft_isRelayedWithNulls() throws Exception {
+    packNight();
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(sender);
+    connect(mate);
+    clearInvocations(sender, mate);
+
+    handler.handleTextMessage(sender, new TextMessage("{\"type\":\"pack\",\"draft\":{\"attack\":\"EXPLORE\",\"actor\":null,\"targets\":[]}}"));
+
+    assertEquals(
+        List.of(json("{\"type\":\"pack\",\"round\":1,\"sender\":\"aiorT\",\"draft\":{\"attack\":\"EXPLORE\",\"actor\":null,\"targets\":[]}}")),
+        received(mate));
+  }
+
+  @Test
+  void pack_fromAnonymousOrNonMember_ignored() throws Exception {
+    assertPackNotRelayed(null, PACK_DRAFT);
+    assertPackNotRelayed(loggedAs(UUID.randomUUID()), PACK_DRAFT);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{not json",
+      "{\"type\":\"pack\"}",
+      "{\"type\":\"pack\",\"draft\":\"Japo\"}",
+      "{\"type\":\"pack\",\"draft\":[{\"attack\":\"MAUL\",\"actor\":\"Japo\",\"targets\":[\"Nick\"]}]}",
+      "{\"type\":\"pack\",\"draft\":{\"attack\":\"KILL\",\"actor\":\"Japo\",\"targets\":[\"Nick\"]}}",
+      "{\"type\":\"pack\",\"draft\":{\"attack\":\"MAUL\",\"actor\":1,\"targets\":[\"Nick\"]}}",
+      "{\"type\":\"pack\",\"draft\":{\"attack\":\"MAUL\",\"actor\":\"Japo\",\"targets\":[\"a\",\"b\",\"c\"]}}",
+      "{\"type\":\"pack\",\"draft\":{\"attack\":\"MAUL\",\"actor\":\"Japo\",\"targets\":[null]}}",
+      "{\"type\":\"pack\",\"draft\":{\"attack\":\"MAUL\",\"actor\":\"Japo\",\"targets\":\"Nick\"}}"
+  })
+  void pack_invalidMessage_ignored(String payload) throws Exception {
+    assertPackNotRelayed(loggedAs(AIORT), payload);
+  }
+
+  @Test
+  void pack_lateJoiners_memberGetsTheMatesDraftOnly() throws Exception {
+    packNight();
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    connect(sender);
+    handler.handleTextMessage(sender, new TextMessage(PACK_DRAFT));
+
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(mate);
+    WebSocketSession again = session("r", "g1", loggedAs(AIORT));
+    connect(again);
+    WebSocketSession outsider = session("o", "g1", loggedAs(UUID.randomUUID()));
+    connect(outsider);
+    WebSocketSession anonymous = session("a", "g1", null);
+    connect(anonymous);
+
+    assertEquals(List.of(json(PACK_SENT)), received(mate));
+    assertEquals(List.of(), received(again));
+    assertEquals(List.of(), received(outsider));
+    assertEquals(List.of(), received(anonymous));
+  }
+
+  @Test
+  void pack_draftOfAnotherRound_notSentToLateMate() throws Exception {
+    Game g = packNight();
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    connect(sender);
+    handler.handleTextMessage(sender, new TextMessage(PACK_DRAFT));
+
+    g.setRound(2);
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(mate);
+
+    assertEquals(List.of(), received(mate));
+  }
+
+  @Test
+  void pack_lostWhenRoomEmpties() throws Exception {
+    packNight();
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(sender);
+    connect(mate);
+    handler.handleTextMessage(sender, new TextMessage(PACK_DRAFT));
+
+    handler.afterConnectionClosed(sender, CloseStatus.NORMAL);
+    handler.afterConnectionClosed(mate, CloseStatus.NORMAL);
+
+    WebSocketSession later = session("l", "g1", loggedAs(JAPO));
+    connect(later);
+    assertEquals(List.of(), received(later));
+  }
+
+  /** The pack message is not relayed: the mate gets nothing now or later. */
+  private void assertPackNotRelayed(Authentication senderAuth, String payload) throws Exception {
+    packNight();
+    WebSocketSession sender = session("s", "g1", senderAuth);
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(sender);
+    connect(mate);
+    clearInvocations(sender, mate);
+
+    handler.handleTextMessage(sender, new TextMessage(payload));
+
+    assertEquals(List.of(), received(sender));
+    assertEquals(List.of(), received(mate));
+    WebSocketSession late = session("l", "g1", loggedAs(JAPO));
+    connect(late);
+    assertEquals(List.of(), received(late));
+  }
+
+  // ---------- 9. the vote draft (MASTER_FREE day vote) ----------
+
+  private static final String VOTE_DRAFT = "{\"type\":\"vote\",\"target\":\"Bubis\"}";
+  private static final String VOTE_SENT = "{\"type\":\"vote\",\"round\":1,\"subphase\":\"VOTE\",\"sender\":\"aiorT\",\"target\":\"Bubis\"}";
+  /** What a MASTER_FREE day room sends on connect before any draft: the confirmed votes (none here). */
+  private static final String NO_CONFIRMED_VOTES = "{\"type\":\"votes\",\"votes\":{}}";
+
+  /** The service's answer for aiorT's draft: the username if he may vote for this target, empty otherwise. */
+  private void stubVoter(String target, Optional<String> voter) {
+    when(masterFree.draftVoter(any(), eq(AIORT), eq(target))).thenReturn(voter);
+  }
+
+  @Test
+  void vote_relayedToOthersIncludingAnonymous_notToSender() throws Exception {
+    stub(masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE));
+    stubVoter("Bubis", Optional.of("aiorT"));
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    WebSocketSession anonymous = session("a", "g1", null);
+    for (WebSocketSession s : List.of(sender, mate, anonymous)) connect(s);
+    clearInvocations(sender, mate, anonymous);
+
+    handler.handleTextMessage(sender, new TextMessage(VOTE_DRAFT));
+
+    assertEquals(List.of(json(VOTE_SENT)), received(mate));
+    assertEquals(List.of(json(VOTE_SENT)), received(anonymous));
+    assertEquals(List.of(), received(sender));
+  }
+
+  @Test
+  void vote_refusedByTheService_ignored() throws Exception {
+    // draftVoter is empty by default (not a voter, a spectator, a ballot's candidate...)
+    assertIgnored(masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE), loggedAs(AIORT), VOTE_DRAFT);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{not json",
+      "{\"type\":\"vote\"}",
+      "{\"type\":\"vote\",\"target\":1}",
+      "{\"type\":\"vote\",\"target\":[\"Bubis\"]}"
+  })
+  void vote_missingOrNonStringTarget_ignoredEvenIfTheServiceWouldAccept(String payload) throws Exception {
+    when(masterFree.draftVoter(any(), any(), any())).thenReturn(Optional.of("aiorT"));
+    assertIgnored(masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE), loggedAs(AIORT), payload);
+  }
+
+  @Test
+  void vote_nullTarget_relayedAsNull() throws Exception {
+    stub(masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE));
+    stubVoter(null, Optional.of("aiorT"));
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(sender);
+    connect(mate);
+    clearInvocations(sender, mate);
+
+    handler.handleTextMessage(sender, new TextMessage("{\"type\":\"vote\",\"target\":null}"));
+
+    assertEquals(List.of(json("{\"type\":\"vote\",\"round\":1,\"subphase\":\"VOTE\",\"sender\":\"aiorT\",\"target\":null}")),
+        received(mate));
+  }
+
+  @Test
+  void vote_lateSessionGetsTheDraftOfTheCurrentSubphaseOnly() throws Exception {
+    Game g = masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE);
+    stub(g);
+    stubVoter("Bubis", Optional.of("aiorT"));
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    connect(sender);
+    handler.handleTextMessage(sender, new TextMessage(VOTE_DRAFT));
+
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(mate);
+    WebSocketSession again = session("r", "g1", loggedAs(AIORT));
+    connect(again);
+    assertEquals(List.of(json(NO_CONFIRMED_VOTES), json(VOTE_SENT)), received(mate));
+    assertEquals(List.of(json(NO_CONFIRMED_VOTES)), received(again));
+
+    g.setSubphase(GameSubPhase.BALLOT_1);
+    WebSocketSession later = session("l", "g1", loggedAs(JAPO));
+    connect(later);
+    assertEquals(List.of(json(NO_CONFIRMED_VOTES)), received(later));
+  }
+
+  @Test
+  void vote_lastDraftOfThePlayerReplacesTheOlderOne() throws Exception {
+    stub(masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE));
+    stubVoter("Bubis", Optional.of("aiorT"));
+    stubVoter("Nick", Optional.of("aiorT"));
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    connect(sender);
+    handler.handleTextMessage(sender, new TextMessage(VOTE_DRAFT));
+    handler.handleTextMessage(sender, new TextMessage("{\"type\":\"vote\",\"target\":\"Nick\"}"));
+
+    WebSocketSession late = session("l", "g1", loggedAs(JAPO));
+    connect(late);
+    assertEquals(List.of(json(NO_CONFIRMED_VOTES),
+        json("{\"type\":\"vote\",\"round\":1,\"subphase\":\"VOTE\",\"sender\":\"aiorT\",\"target\":\"Nick\"}")),
+        received(late));
+  }
+
+  @Test
+  void vote_lostWhenRoomEmpties() throws Exception {
+    stub(masterFreeGame("g1", GamePhase.DAY, GameSubPhase.VOTE));
+    stubVoter("Bubis", Optional.of("aiorT"));
+    WebSocketSession sender = session("s", "g1", loggedAs(AIORT));
+    WebSocketSession mate = session("m", "g1", loggedAs(JAPO));
+    connect(sender);
+    connect(mate);
+    handler.handleTextMessage(sender, new TextMessage(VOTE_DRAFT));
+
+    handler.afterConnectionClosed(sender, CloseStatus.NORMAL);
+    handler.afterConnectionClosed(mate, CloseStatus.NORMAL);
+
+    WebSocketSession later = session("l", "g1", loggedAs(JAPO));
+    connect(later);
+    assertEquals(List.of(json(NO_CONFIRMED_VOTES)), received(later));
   }
 
   // ---------- helpers for payload builders ----------

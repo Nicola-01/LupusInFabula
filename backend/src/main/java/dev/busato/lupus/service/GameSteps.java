@@ -12,6 +12,8 @@ import dev.busato.lupus.engine.Insight;
 import dev.busato.lupus.engine.NightResolver;
 import dev.busato.lupus.engine.NightResult;
 import dev.busato.lupus.engine.ResolvedAction;
+import dev.busato.lupus.engine.Roles;
+import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.StakeOutcome;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.engine.VictoryChecker;
@@ -25,6 +27,7 @@ import dev.busato.lupus.model.GamePhase;
 import dev.busato.lupus.model.GamePlayer;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.GameSubPhase;
+import dev.busato.lupus.model.Role;
 import dev.busato.lupus.model.WinFaction;
 import dev.busato.lupus.repository.GameActionRepository;
 import dev.busato.lupus.repository.GamePlayerRepository;
@@ -103,7 +106,7 @@ class GameSteps {
   /** Plays the step of the given subphase with the master's request. */
   PlayResponse step(Board b, GameSubPhase before, PlayRequest request) {
     return switch (before) {
-      case NIGHT -> night(b, actions(b, request.actions()), true);
+      case NIGHT -> night(b, collectiveActors(b, actions(b, request.actions())), true);
       case VOTE, BALLOT_1, BALLOT_2 -> day(b, before, request);
       case EXTRA -> extra(b, actions(b, request.actions()));
     };
@@ -127,6 +130,32 @@ class GameSteps {
     endNight(fresh);
     return respond(
         fresh, names(fresh, result.deaths()), null, List.of(), insightsOf(fresh, result), names(fresh, result.toldBlocked()));
+  }
+
+  /**
+   * Without an illusionist or a kamikaze the pack's maul needs no chosen wolf: every MAUL gets as actor the lowest alive
+   * seat that may maul. None such: the actions stay as they are (validation rejects them). Call before any validation.
+   */
+  static List<Action> collectiveActors(Board b, List<Action> actions) {
+    if (!collectiveMaul(b.game())) return actions;
+    Table table = b.table();
+    Optional<Integer> wolf =
+        table.alive().stream()
+            .filter(s -> Roles.of(s.role()).nightActions(table, s).contains(ActionType.MAUL))
+            .map(Seat::seat)
+            .findFirst();
+    if (wolf.isEmpty()) return actions;
+    return actions.stream()
+        .map(a -> a.type() == ActionType.MAUL ? new Action(wolf.get(), ActionType.MAUL, a.target()) : a)
+        .toList();
+  }
+
+  /**
+   * True if the deck has neither ILLUSIONIST nor KAMIKAZE: the pack's maul is collective, no wolf is chosen. Reads the
+   * public deck, not the living or dealt roles, which would tell the wolves who is dead or in play.
+   */
+  static boolean collectiveMaul(Game game) {
+    return game.getDeck().getOrDefault(Role.ILLUSIONIST, 0) == 0 && game.getDeck().getOrDefault(Role.KAMIKAZE, 0) == 0;
   }
 
   /** Logs every night action, with the flag that tells whether the blocker stopped it and the answer it gave. */

@@ -28,7 +28,7 @@ class PlayerRepositoryTest {
   @Autowired private TestEntityManager entityManager;
 
   @Test
-  void emailIsStoredInLowerCase_soExistsByEmailMatchesExactly() {
+  void emailIsStoredInLowerCase() {
     Player saved =
         playerRepository.save(
             Player.builder().username("mixed-user").email("Mixed@Example.COM").passwordHash("hash").build());
@@ -38,7 +38,7 @@ class PlayerRepositoryTest {
     Player loaded = playerRepository.findById(saved.getId()).orElseThrow();
 
     assertEquals("mixed@example.com", loaded.getEmail());
-    assertTrue(playerRepository.existsByEmail("mixed@example.com"));
+    assertTrue(playerRepository.findActiveByLogin("mixed@example.com", "mixed@example.com").isPresent());
   }
 
   @Test
@@ -101,7 +101,7 @@ class PlayerRepositoryTest {
 
     playerRepository.saveAndFlush(Player.builder().username("new-owner").email("reuse@test.it").passwordHash("hash").build());
 
-    assertTrue(playerRepository.existsByEmail("reuse@test.it"));
+    assertTrue(playerRepository.findActiveByLogin("reuse@test.it", "reuse@test.it").isPresent());
   }
 
   @Test

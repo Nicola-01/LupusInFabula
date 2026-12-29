@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import type { S } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { FACTIONS, Panel, UserToken } from "@/components/lupus";
@@ -5,8 +6,45 @@ import { useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
-/** Result of the last action you sent: deaths, the stake, checks, the winner. Dismissable. */
-export function PlayOutcome({ result: r, onClose }: { result: S["PlayResponse"]; onClose: () => void }) {
+type Result = S["PlayResponse"];
+
+/**
+ * Result of the last step (deaths, the stake, the checks, the winner). Always mounted: it opens and closes in 300 ms (rows 0fr <-> 1fr with the opacity),
+ * so the content below slides instead of jumping. The last result stays rendered while it closes; a new one just replaces it.
+ */
+export function PlayOutcome({ result, onClose }: { result: Result | null; onClose: () => void }) {
+  const [shown, setShown] = useState<Result | null>(result);
+  if (result !== null && result !== shown) setShown(result);
+  const open = result !== null;
+  return (
+    <div
+      inert={!open}
+      className={cn(
+        "-mx-3 grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out motion-reduce:transition-none",
+        open ? "grid-rows-[1fr] opacity-100" : "-mb-4 grid-rows-[0fr] opacity-0", // closed: no gap left by the parent's gap-4
+      )}
+    >
+      {/* the padding keeps the panel's shadow inside the clipped box */}
+      <div className="min-h-0 overflow-hidden">
+        {shown && (
+          <div className="px-3 pt-2 pb-4">
+            <OutcomePanel result={shown} onClose={onClose} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One line of the banner: the icon and the avatar centred on the row; the texts share one baseline (see the group below). */
+function Line({ icon, children, className }: { icon: ReactNode; children: ReactNode; className?: string }) {
+  return <li className={cn("flex items-center gap-2 py-1.5", className)}>{icon}{children}</li>;
+}
+
+/** The texts of a row: one size, one baseline. */
+const TEXT = "flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm";
+
+function OutcomePanel({ result: r, onClose }: { result: Result; onClose: () => void }) {
   const { t } = useI18n();
   const { winnerLabel, stepTitle } = useLabels();
 
@@ -21,51 +59,54 @@ export function PlayOutcome({ result: r, onClose }: { result: S["PlayResponse"];
       </Button>
       <ul className="mt-2 divide-y divide-lf-brass/30">
         {r.winner && (
-          <li className="flex items-center gap-2 py-1.5">
-            <i className="fas fa-crown w-4 text-center text-lf-brass" aria-hidden="true" />
-            <b className="font-lf-heading">{t("game.result.winner", { winner: winnerLabel[r.winner] })}</b>
-          </li>
+          <Line icon={<i className="fas fa-crown w-4 text-center text-lf-brass" aria-hidden="true" />}>
+            <span className={TEXT}>
+              <b className="font-lf-heading">{t("game.result.winner", { winner: winnerLabel[r.winner] })}</b>
+            </span>
+          </Line>
         )}
         {r.deaths.map((name) => (
-          <li key={`d-${name}`} className="flex items-center gap-2 py-1.5">
-            <i className="fas fa-skull w-4 text-center text-lf-wax" aria-hidden="true" />
-            <span className="inline-flex items-center gap-1.5 grayscale">
+          <Line key={`d-${name}`} icon={<i className="fas fa-skull w-4 text-center text-lf-wax" aria-hidden="true" />}>
+            <span className="inline-flex grayscale">
               <UserToken username={name} size="sm" />
-              <b className="line-through decoration-lf-wax">{name}</b>
             </span>
-            <span className="text-xs text-lf-wax">{name === r.eliminated ? t("game.result.stake") : t("game.players.dead")}</span>
-          </li>
+            <span className={TEXT}>
+              <b className="font-lf-heading line-through decoration-lf-wax">{name}</b>
+              <span className="text-lf-wax">{name === r.eliminated ? t("game.result.stake") : t("game.players.dead")}</span>
+            </span>
+          </Line>
         ))}
         {r.deaths.length === 0 && (
-          <li className="flex items-center gap-2 py-1.5 text-lf-ink2">
-            <i className="fas fa-skull w-4 text-center opacity-40" aria-hidden="true" />
-            {t("game.result.noDeaths")}
-          </li>
+          <Line icon={<i className="fas fa-skull w-4 text-center opacity-40" aria-hidden="true" />} className="text-lf-ink2">
+            <span className={TEXT}>{t("game.result.noDeaths")}</span>
+          </Line>
         )}
         {r.eliminated && !r.deaths.includes(r.eliminated) && (
-          <li className="flex items-center gap-2 py-1.5">
-            <i className="fas fa-fire-alt w-4 text-center text-lf-wax" aria-hidden="true" />
+          <Line icon={<i className="fas fa-fire-alt w-4 text-center text-lf-wax" aria-hidden="true" />}>
             <UserToken username={r.eliminated} size="sm" />
-            <span>{t("game.result.eliminated", { name: r.eliminated })}</span>
-          </li>
+            <span className={TEXT}>
+              <span>{t("game.result.eliminated", { name: r.eliminated })}</span>
+            </span>
+          </Line>
         )}
         {r.candidates.length > 0 && (
-          <li className="flex flex-wrap items-center gap-2 py-1.5">
-            <i className="fas fa-balance-scale w-4 text-center text-lf-ink2" aria-hidden="true" />
-            <span className="text-lf-ink2">{t("game.result.runoff")}</span>
-            {r.candidates.map((c) => (
-              <span key={c} className="inline-flex items-center gap-1.5">
-                <UserToken username={c} size="sm" />
-                <b>{c}</b>
-              </span>
-            ))}
-          </li>
+          <Line icon={<i className="fas fa-balance-scale w-4 text-center text-lf-ink2" aria-hidden="true" />} className="flex-wrap">
+            <span className={cn(TEXT, "items-center")}>
+              <span className="text-lf-ink2">{t("game.result.runoff")}</span>
+              {r.candidates.map((c) => (
+                <span key={c} className="inline-flex items-center gap-1.5">
+                  <UserToken username={c} size="sm" />
+                  <b>{c}</b>
+                </span>
+              ))}
+            </span>
+          </Line>
         )}
         {r.insights.map((i, k) => (
           <li key={`i-${i.player}-${i.target}-${k}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1.5">
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-2">
               <UserToken username={i.player} size="sm" />
-              <span className="truncate">
+              <span className={TEXT}>
                 <b>{i.player}</b> <span aria-hidden="true">→</span> <b>{i.target}</b>
               </span>
             </span>
@@ -79,10 +120,11 @@ export function PlayOutcome({ result: r, onClose }: { result: S["PlayResponse"];
           </li>
         ))}
         {r.toldBlocked.length > 0 && (
-          <li className="flex items-center gap-2 py-1.5">
-            <i className="fas fa-ban w-4 text-center text-lf-ink2" aria-hidden="true" />
-            <span>{t("game.result.blocked", { list: r.toldBlocked.join(", ") })}</span>
-          </li>
+          <Line icon={<i className="fas fa-ban w-4 text-center text-lf-ink2" aria-hidden="true" />}>
+            <span className={TEXT}>
+              <span>{t("game.result.blocked", { list: r.toldBlocked.join(", ") })}</span>
+            </span>
+          </Line>
         )}
       </ul>
     </Panel>

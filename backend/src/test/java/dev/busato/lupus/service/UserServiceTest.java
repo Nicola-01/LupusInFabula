@@ -63,7 +63,7 @@ class UserServiceTest {
 
   @Test
   void update_withWrongPassword_isWrongPassword() {
-    UpdateProfileRequest request = new UpdateProfileRequest("Wrong0pass!", "new-wolf", null, null);
+    UpdateProfileRequest request = new UpdateProfileRequest("Wrong0pass!", "new-wolf", null);
 
     assertThrows(WrongPasswordException.class, () -> userService.update(id, request));
     assertEquals("wolf-user", player.getUsername());
@@ -72,7 +72,7 @@ class UserServiceTest {
   @Test
   void update_withUsedUsername_isConflictOnUsername() {
     when(playerRepository.existsByUsernameIgnoreCaseAndIdNot("other-user", id)).thenReturn(true);
-    UpdateProfileRequest request = new UpdateProfileRequest("Passw0rd!", "other-user", null, null);
+    UpdateProfileRequest request = new UpdateProfileRequest("Passw0rd!", "other-user", null);
 
     AlreadyUsedException ex =
         assertThrows(AlreadyUsedException.class, () -> userService.update(id, request));
@@ -80,18 +80,17 @@ class UserServiceTest {
   }
 
   @Test
-  void update_checksEmailInLowerCase() {
-    UpdateProfileRequest request = new UpdateProfileRequest("Passw0rd!", null, "New@Example.COM", null);
+  void update_renameUpdatesTheEmail() {
+    UpdateProfileRequest request = new UpdateProfileRequest("Passw0rd!", "new-wolf", null);
 
     userService.update(id, request);
 
-    verify(playerRepository).existsByEmailAndIdNot("new@example.com", id);
-    assertEquals("new@example.com", player.getEmail());
+    assertEquals("new-wolf@lupus.com", player.getEmail());
   }
 
   @Test
   void update_reEncodesThePassword() {
-    UpdateProfileRequest request = new UpdateProfileRequest("Passw0rd!", null, null, "N3wPassw0rd!");
+    UpdateProfileRequest request = new UpdateProfileRequest("Passw0rd!", null, "N3wPassw0rd!");
 
     userService.update(id, request);
 

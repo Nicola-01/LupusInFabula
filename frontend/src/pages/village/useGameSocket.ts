@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { PackDraft } from "./play/packState";
 
 type Votes = Record<string, string | null>;
 
 /**
  * Live channel of one game (`/gameWS/{publicId}`).
- * Server messages: `{type:"update"}` (reload the game) and `{type:"votes", votes}` (master's draft).
+ * Server messages: `{type:"update"}` (reload the game), `{type:"votes", votes}` (master's draft) and
+ * `{type:"pack", round, sender, draft}` (a pack mate's draft `{attack, actor, targets}`, the other living pack members only).
+ * Client messages: `sendVotes` and `sendPack` (my draft; an empty draft means no choice now).
  */
 export function useGameSocket(
   publicId: string,
-  handlers: { onUpdate: () => void; onVotes: (votes: Votes) => void },
-): { sendVotes: (votes: Votes) => void; connected: boolean } {
+  handlers: { onUpdate: () => void; onVotes: (votes: Votes) => void; onPack: (round: number, sender: string, draft: PackDraft) => void },
+): { sendVotes: (votes: Votes) => void; sendPack: (draft: PackDraft) => void; connected: boolean } {
   // the effect below must not restart the socket when the callbacks change identity
   const handlersRef = useRef(handlers);
   useEffect(() => {
@@ -40,7 +43,7 @@ export function useGameSocket(
       };
 
       ws.onmessage = (e) => {
-        let msg: { type?: unknown; votes?: unknown };
+        let msg: { type?: unknown; votes?: unknown; round?: unknown; sender?: unknown; draft?: unknown };
         try {
           msg = JSON.parse(e.data);
         } catch {
@@ -49,6 +52,14 @@ export function useGameSocket(
         if (msg?.type === "update") handlersRef.current.onUpdate();
         else if (msg?.type === "votes" && typeof msg.votes === "object" && msg.votes !== null)
           handlersRef.current.onVotes(msg.votes as Votes);
+        else if (
+          msg?.type === "pack" &&
+          typeof msg.round === "number" &&
+          typeof msg.sender === "string" &&
+          typeof msg.draft === "object" &&
+          msg.draft !== null
+        )
+          handlersRef.current.onPack(msg.round, msg.sender, msg.draft as PackDraft);
       };
 
       ws.onclose = (e) => {
@@ -74,5 +85,10 @@ export function useGameSocket(
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "votes", votes }));
   }, []);
 
-  return { sendVotes, connected };
+  const sendPack = useCallback((draft: PackDraft) => {
+    const ws = wsRef.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "pack", draft }));
+  }, []);
+
+  return { sendVotes, sendPack, connected };
 }

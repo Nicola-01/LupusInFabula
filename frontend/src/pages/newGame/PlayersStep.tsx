@@ -34,7 +34,7 @@ function Chip({ name, on, onToggle, children }: { name: string; on: boolean; onT
   );
 }
 
-/** "Who's at the fire?": seating ring (drag, tap + arrows, keys) on the left; on the right, the user and friend chips with "Select all", search. */
+/** "Who's at the fire?": seating ring (drag, tap + arrows, keys) on the left; on the right, search, then the user and friend chips with "Select all". */
 export function PlayersStep({ players, setPlayers, friends, me }: Props) {
   const { t } = useI18n();
   const tableRef = useRef<HTMLDivElement>(null);
@@ -107,6 +107,11 @@ export function PlayersStep({ players, setPlayers, friends, me }: Props) {
 
         <div className="flex flex-col gap-5">
           <section className="flex flex-col gap-2">
+            <h3 className="text-sm">{t("newGame.players.addOthers")}</h3>
+            <SearchPlayer seated={players} onAdd={add} onColors={addSearchColors} />
+          </section>
+
+          <section className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-sm">{t("newGame.players.friends")}</h3>
               {friendNames.length > 0 && (
@@ -135,11 +140,6 @@ export function PlayersStep({ players, setPlayers, friends, me }: Props) {
               })}
             </ul>
             {friendNames.length === 0 && <p className="text-[15px] text-lf-ink2">{t("newGame.players.noFriends")}</p>}
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm">{t("newGame.players.addOthers")}</h3>
-            <SearchPlayer seated={players} onAdd={add} onColors={addSearchColors} />
           </section>
         </div>
       </div>

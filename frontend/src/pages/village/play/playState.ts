@@ -1,5 +1,6 @@
 import type { S } from "@/api/types";
 import type { Arrow } from "../table/GameTable";
+import { isPackAttack } from "./packState";
 
 export type Option = S["ActionOptionResponse"];
 export type Options = S["ActionsResponse"];
@@ -7,7 +8,7 @@ export type ActionRequest = S["ActionRequest"];
 export type PlayRequest = S["PlayRequest"];
 
 /** Draft of one action entry; the key is its index in options.actions. */
-export type Pick = { actor: string | null; target: string | null; skip: boolean };
+export type Pick = { actor: string | null; target: string | null; target2?: string | null; skip: boolean };
 export type Picks = Record<number, Pick>;
 /** voter -> target, null = not voted yet. */
 export type Votes = Record<string, string | null>;
@@ -16,11 +17,15 @@ const VOTE_SUBPHASES: string[] = ["VOTE", "BALLOT_1", "BALLOT_2"];
 
 export const isVoteSubphase = (sub: string) => VOTE_SUBPHASES.includes(sub);
 
-/** A decision the player takes in the night/extra form: not the vote, not the plague (own POST). */
-export const isActionEntry = (o: Option) => o.type !== "VOTE" && o.type !== "PLAGUE";
+/** A decision the player takes in the night/extra form. The vote is not one; the plague is one at night only (by day it is the reporter's own POST). */
+export const isActionEntry = (o: Option, subphase: Options["subphase"]) => o.type !== "VOTE" && (o.type !== "PLAGUE" || subphase === "NIGHT");
 
+/** MASTER_FREE: something to send (an action entry, SLEEP and an optional REVENGE included); with none, Confirm stays off. */
+export const hasSendableEntry = (options: Options) => options.actions.some((o) => isActionEntry(o, options.subphase));
+
+// a collective MAUL needs no designated wolf: the first actor stands for the whole pack (the server ignores it)
 const blankPick = (o: Option): Pick => ({
-  actor: o.actors.length === 1 ? o.actors[0] : null,
+  actor: o.collective || o.actors.length === 1 ? o.actors[0] : null,
   target: null,
   skip: false,
 });
@@ -32,14 +37,20 @@ export const pickAt = (options: Options, picks: Picks, i: number): Pick =>
 export function initialPicks(options: Options): Picks {
   const picks: Picks = {};
   options.actions.forEach((o, i) => {
-    if (isActionEntry(o)) picks[i] = blankPick(o);
+    if (isActionEntry(o, options.subphase)) picks[i] = blankPick(o);
   });
   return picks;
 }
 
-export function initialVotes(options: Options): Votes {
+/** One vote per voter the server lists, null at first; a vote already `drafted` stays while its target can still be voted. */
+export function initialVotes(options: Options, drafted: Votes = {}): Votes {
   const voteEntry = options.actions.find((o) => o.type === "VOTE");
-  return Object.fromEntries((voteEntry?.actors ?? []).map((a) => [a, null]));
+  return Object.fromEntries(
+    (voteEntry?.actors ?? []).map((a) => {
+      const target = drafted[a] ?? null;
+      return [a, target !== null && voteEntry?.targets.includes(target) ? target : null];
+    }),
+  );
 }
 
 /** MASTER_FREE: the server lists every voter in the VOTE entry, but you may only send your own vote. */
@@ -48,23 +59,30 @@ export const onlyMyVote = (options: Options, me: string | undefined): Options =>
   actions: options.actions.map((o) => (o.type === "VOTE" ? { ...o, actors: o.actors.filter((a) => a === me) } : o)),
 });
 
-/** Has an actor, and a target when the entry has targets. */
+/** The targets chosen, in order (RAGE has two). */
+const targetsOf = (p: Pick) => [p.target, p.target2].filter((t): t is string => !!t);
+
+/** Has an actor, and a target when the entry has targets (RAGE: two different ones). */
 const entryDone = (o: Option, p: Pick) =>
-  p.actor !== null && (o.targets.length === 0 || p.target !== null);
+  p.actor !== null && (o.targets.length === 0 || (o.type === "RAGE" ? targetsOf(p).length === 2 : p.target !== null));
 
 /** An entry still needs a decision: not chosen, not skipped. */
 const isPending = (options: Options, picks: Picks, i: number) => {
   const o = options.actions[i];
-  if (!isActionEntry(o)) return false;
+  if (!isActionEntry(o, options.subphase)) return false;
   const p = pickAt(options, picks, i);
   return !p.skip && !entryDone(o, p);
 };
 
-/** Request item of an entry, or null when skipped or not fully chosen. */
-function toRequest(o: Option, p: Pick): ActionRequest | null {
-  if (p.skip || p.actor === null) return null;
-  if (o.targets.length === 0) return { actor: p.actor, type: o.type };
-  return p.target === null ? null : { actor: p.actor, type: o.type, target: p.target };
+/** Request rows of an entry (RAGE: one per target), none when skipped or not fully chosen. */
+function toRequests(o: Option, p: Pick, masterFree: boolean): ActionRequest[] {
+  if (p.actor === null) return [];
+  // MASTER_FREE: a sheriff who does not shoot still sends his SHOT, without a target (the server wants a night action)
+  if (masterFree && o.type === "SHOT" && (p.skip || p.target === null)) return [{ actor: p.actor, type: o.type }];
+  if (p.skip) return [];
+  if (o.targets.length === 0) return [{ actor: p.actor, type: o.type }];
+  if (o.type === "RAGE") return targetsOf(p).length === 2 ? targetsOf(p).map((target) => ({ actor: p.actor!, type: o.type, target })) : [];
+  return p.target === null ? [] : [{ actor: p.actor, type: o.type, target: p.target }];
 }
 
 /** Index of the first pending entry at or after `from` (wraps around), null if none. */
@@ -80,11 +98,18 @@ export function nextPendingIndex(options: Options, picks: Picks, from: number): 
 /** Tap on entry `index`: an actor who is not a target becomes the entry's actor; a target is set, tapping it again clears it. */
 export function tapForEntry(options: Options, picks: Picks, index: number, username: string): Picks {
   const o = options.actions[index];
-  if (!o || !isActionEntry(o)) return picks;
+  if (!o || !isActionEntry(o, options.subphase)) return picks;
   const p = pickAt(options, picks, index);
   if (!o.targets.includes(username)) {
-    if (!o.actors.includes(username) || p.actor === username) return picks;
+    // a collective MAUL has no designated wolf to tap
+    if (o.collective || !o.actors.includes(username) || p.actor === username) return picks;
     return { ...picks, [index]: { ...p, actor: username, skip: false } };
+  }
+  if (o.type === "RAGE") {
+    // two different targets: a chosen one is removed, otherwise added (a third replaces the second)
+    const chosen = targetsOf(p);
+    const next = chosen.includes(username) ? chosen.filter((t) => t !== username) : chosen.length < 2 ? [...chosen, username] : [chosen[0], username];
+    return { ...picks, [index]: { ...p, target: next[0] ?? null, target2: next[1] ?? null, skip: false } };
   }
   const target = p.target === username ? null : username;
   return { ...picks, [index]: { ...p, target, skip: false } };
@@ -111,11 +136,10 @@ export function tapForVote(
 }
 
 /** Body of a NIGHT/EXTRA POST: skipped and incomplete optional entries are left out. */
-export function playBody(options: Options, picks: Picks): PlayRequest {
+export function playBody(options: Options, picks: Picks, masterFree = false): PlayRequest {
   const actions: ActionRequest[] = [];
   options.actions.forEach((o, i) => {
-    const req = isActionEntry(o) ? toRequest(o, pickAt(options, picks, i)) : null;
-    if (req) actions.push(req);
+    if (isActionEntry(o, options.subphase)) actions.push(...toRequests(o, pickAt(options, picks, i), masterFree));
   });
   return { actions };
 }
@@ -135,7 +159,7 @@ export function plagueBody(entry: Option, actor: string, target: string): PlayRe
 /** Every required action entry is chosen. */
 export function isReady(options: Options, picks: Picks): boolean {
   return options.actions.every(
-    (o, i) => !isActionEntry(o) || !o.required || entryDone(o, pickAt(options, picks, i)),
+    (o, i) => !isActionEntry(o, options.subphase) || !o.required || entryDone(o, pickAt(options, picks, i)),
   );
 }
 
@@ -161,26 +185,31 @@ export function voteArrows(votes: Votes): Arrow[] {
 
 /** shortcut: every action is drawn "evil" because ActionOptionResponse has no side, upgrade when the table needs good/evil colours. */
 export function pickArrows(options: Options, picks: Picks): Arrow[] {
-  const arrows: Arrow[] = [];
-  options.actions.forEach((o, i) => {
-    const req = isActionEntry(o) ? toRequest(o, pickAt(options, picks, i)) : null;
-    if (req?.target) arrows.push({ from: req.actor, to: req.target, tone: "evil" });
+  return options.actions.flatMap((o, i) => {
+    if (!isActionEntry(o, options.subphase)) return [];
+    const p = pickAt(options, picks, i);
+    if (p.skip) return [];
+    // a collective MAUL: one arrow from each member of the pack
+    const froms = o.collective ? o.actors : p.actor ? [p.actor] : [];
+    return targetsOf(p).flatMap((to) => froms.map((from) => ({ from, to, tone: "evil" as const })));
   });
-  return arrows;
 }
 
-/** MASTER_FREE: what the others confirmed that you may see (the pack's attack at night), as arrows; SLEEP and actions without a target are not drawn. */
+/**
+ * MASTER_FREE: what the others confirmed that you may see, as faint arrows (the pack's attack is drawn by packArrows).
+ * SLEEP and actions without a target are not drawn; your own confirmed rows are not drawn here. A pack choice starts from its sender.
+ */
 export const pendingArrows = (options: Options, me: string | undefined): Arrow[] =>
   options.pending.flatMap((p) =>
-    p.sender === me || p.target === null || p.type === "SLEEP" ? [] : [{ from: p.actor, to: p.target, tone: "evil" as const, faint: true }],
+    p.sender === me || p.target === null || p.type === "SLEEP"
+      ? []
+      : [{ from: isPackAttack(p.type) ? p.sender : p.actor, to: p.target, tone: "evil" as const, faint: true }],
   );
-
-const PACK_ATTACKS: string[] = ["MAUL", "EXPLORE", "RAGE"];
 
 /** MASTER_FREE: you already sent your choice and cannot change it: your vote is among the confirmed ones, or you sent a night action that is not the pack's attack (the pack may change its mind). */
 export function alreadyConfirmed(options: Options, live: Votes, me: string | undefined): boolean {
   if (me === undefined) return false;
   if (isVoteSubphase(options.subphase)) return (live[me] ?? null) !== null;
   const mine = options.pending.filter((p) => p.sender === me);
-  return mine.length > 0 && !mine.some((p) => PACK_ATTACKS.includes(p.type));
+  return mine.length > 0 && !mine.some((p) => isPackAttack(p.type));
 }

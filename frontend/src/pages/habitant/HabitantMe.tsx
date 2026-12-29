@@ -43,7 +43,6 @@ export function HabitantMe() {
         <ProfileHeader
           username={me.username}
           registeredOn={me.registeredOn}
-          email={me.email}
           color={me.color}
           token={<ColorPopover profile={me} onSaved={profile.reload} />}
         />

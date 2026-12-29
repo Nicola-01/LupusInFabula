@@ -8,7 +8,6 @@ import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.Player;
 import dev.busato.lupus.repository.GameRepository;
 import dev.busato.lupus.repository.PlayerRepository;
-import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,13 +31,11 @@ public class AuthService {
   public void signup(SignupRequest request) {
     if (playerRepository.existsByUsernameIgnoreCase(request.username()))
       throw new AlreadyUsedException("username");
-    if (playerRepository.existsByEmail(request.email().toLowerCase(Locale.ROOT)))
-      throw new AlreadyUsedException("email");
 
     playerRepository.save(
         Player.builder()
             .username(request.username())
-            .email(request.email())
+            .email(Player.emailFor(request.username()))
             .passwordHash(passwordEncoder.encode(request.password()))
             .build());
     log.info("Signup: {}", request.username());

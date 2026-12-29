@@ -5,6 +5,7 @@ import { api, ApiError } from "@/api/client";
 import type { S } from "@/api/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
@@ -17,8 +18,20 @@ import { Board, RoundHeader } from "./Board";
 import { MasterCommands } from "./MasterCommands";
 import { MyCard } from "./MyCard";
 import { PlayOutcome } from "./PlayOutcome";
+import { position, stepResult, type Snapshot } from "./stepResult";
 import { ActionBar, SubmitButton } from "./play/ActionBar";
-import { alreadyConfirmed, isVoteSubphase, onlyMyVote, pendingArrows, voteArrows, voteCounts, type Votes } from "./play/playState";
+import { instruction } from "./play/instruction";
+import { InstructionBar } from "./InstructionBar";
+import type { PackAttack, PackDraft } from "./play/packState";
+import {
+  alreadyConfirmed,
+  isVoteSubphase,
+  onlyMyVote,
+  pendingArrows,
+  voteArrows,
+  voteCounts,
+  type Votes,
+} from "./play/playState";
 import { usePlay, type PlayApi } from "./play/usePlay";
 import { PastStep } from "./PastStep";
 import { Secondary } from "./Secondary";
@@ -44,9 +57,12 @@ const cantPlay = (e: unknown) => {
   throw e;
 };
 
-/** Changes whenever the entries the player can act on change: the play form is remounted then. */
-const optionsFingerprint = (o: Options) =>
-  JSON.stringify(o.actions.map((a) => [a.type, a.actors, a.targets]));
+/**
+ * The play form is remounted when this changes: a new step, or other entries to act on (the picks are kept by entry index).
+ * Not by the entries in a vote: the table would be rebuilt and every arrow would grow again; usePlay drops the stale votes there.
+ */
+const formKey = (o: Options) =>
+  `${o.round}-${o.subphase}-${isVoteSubphase(o.subphase) ? "" : JSON.stringify(o.actions.map((a) => [a.type, a.actors, a.targets]))}`;
 
 function Skeletons() {
   return (
@@ -71,7 +87,7 @@ function ActionDock({ floating = false, children }: { floating?: boolean; childr
   );
 }
 
-/** The play form of one round/subphase: header, the table you tap on, the action bar, then `footer`. Remounted when the options change. */
+/** The play form of one round/subphase: header, the instruction line, the table you tap on, the action bar, then `footer`. Remounted when formKey changes. */
 function PlayBoard({
   publicId,
   status,
@@ -81,6 +97,9 @@ function PlayBoard({
   masterFree,
   live,
   onDraftVotes,
+  mateDrafts,
+  sendPack,
+  connected,
   onPlayed,
   footer,
   covered,
@@ -94,42 +113,118 @@ function PlayBoard({
   masterFree: boolean;
   live: Votes;
   onDraftVotes?: (votes: Votes) => void;
+  mateDrafts?: Record<string, PackDraft>;
+  sendPack: (draft: PackDraft) => void;
+  connected: boolean;
   onPlayed: (result: Play) => void;
-  footer: (play: PlayApi, confirmed: boolean) => ReactNode;
+  footer: (play: PlayApi, sent: boolean) => ReactNode;
   covered: boolean;
   corner?: ReactNode;
 }) {
-  const play = usePlay({ publicId, options, masterFree, onDraftVotes, onPlayed });
-  // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft, and the pack mates' confirmations at night
-  // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft (a null draft does not hide your confirmed vote; theirs are faint), and the pack mates' confirmations at night
+  const { t } = useI18n();
+  // card face down: the night hints (glow, targets, arrows, attack choice) would tell the role, so the table is read only; votes are public
+  const hidden = covered && !isVoteSubphase(options.subphase);
+  const play = usePlay({ publicId, options, masterFree, me, hidden, mateDrafts, onDraftVotes, onPlayed });
+  // MASTER_FREE: the pack mates see your draft live. A string, so it is sent only when it changes (a new object at each render) and again after a re-connection
+  const draft = play.packOn ? JSON.stringify(play.myDraft) : null;
+  useEffect(() => {
+    if (connected && draft !== null) sendPack(JSON.parse(draft) as PackDraft);
+  }, [connected, draft, sendPack]);
+  // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft (a null draft does not hide your confirmed vote; theirs are faint)
   const drafted = Object.fromEntries(Object.entries(play.votes).filter(([, t]) => t !== null));
   const all = masterFree && play.isVote ? { ...live, ...drafted } : null;
   const arrows = all
     ? voteArrows(all).map((a) => (a.from === me ? a : { ...a, faint: true }))
-    : masterFree ? [...pendingArrows(options, me), ...play.arrows] : play.arrows;
+    : masterFree && !play.packOn ? [...pendingArrows(options, me), ...play.arrows] : play.arrows;
   // in a vote every votable player shows a count, 0 included
   const counts = { ...(play.isVote ? Object.fromEntries((play.targets ?? []).map((t) => [t, 0])) : {}), ...(all ? voteCounts(all) : play.counts) };
-  const confirmed = masterFree && alreadyConfirmed(options, live, me);
+  const confirmed = masterFree && (play.packOn ? play.packConfirmed : alreadyConfirmed(options, live, me));
+  // card face down: the label only says whether something was sent (for the pack, by the wolf who attacks), so it is the same for everybody
+  const sent = hidden ? !!play.pack?.leadConfirmed || options.pending.some((p) => p.sender === me) : confirmed;
+  const dead = players.find((p) => p.username === me)?.dead ?? false;
+  const line = masterFree
+    ? instruction({
+        dead,
+        night: status.subphase === "NIGHT",
+        hidden,
+        isVote: play.isVote,
+        canVote: play.canVote,
+        confirmed,
+        pack: play.pack && {
+          step: play.pack.step,
+          missing: play.pack.missing,
+          targets: play.pack.targets,
+          double: play.pack.attack === "RAGE",
+          isLead: play.pack.isLead,
+          lead: play.pack.lead,
+          waiting: play.packWaiting,
+        },
+        hasActions: play.hasActions,
+        activeType: play.activeType,
+        plagueReport: play.plagueReport,
+      })
+    : null;
+  const text = line ? t(line.key, line.params) : (play.hint ?? "");
   return (
     <>
       <RoundHeader status={status} />
+      {/* the line that says what to do, right above the table; the master's hint uses it too (tone act) */}
+      <InstructionBar text={text} tone={line?.tone ?? "act"} icon={hidden ? "fa-id-card" : undefined} dead={dead} />
+      {/* the attack of the wolf: normal or its power (MASTER_FREE pack); who chose each one shows under it */}
+      {play.attacks.length > 1 && !hidden && (
+        <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-2">
+          {play.pack?.actor && <p className="font-lf-heading text-base font-bold text-lf-ink">{t("game.attack.by", { wolf: play.pack.actor })}</p>}
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={2}
+            value={play.pack?.attack ?? ""}
+            disabled={play.attackLocked}
+            onValueChange={(v) => {
+              if (v) play.chooseAttack(v as PackAttack);
+            }}
+            aria-label={t("game.attack.label")}
+          >
+            {play.attacks.map((a) => {
+              const who = play.attackBy[a] ?? [];
+              return (
+                <ToggleGroupItem
+                  key={a}
+                  value={a}
+                  size="sm"
+                  className="h-auto flex-col gap-0 rounded-full border-lf-brass px-4 py-1.5 data-[state=on]:bg-lf-brass data-[state=on]:text-lf-ink dark:data-[state=on]:text-lf-paper"
+                >
+                  <span>{a === "MAUL" ? t("game.attack.normal") : t(`action.${a}`)}</span>
+                  {options.pack.length > 1 && who.length > 0 && <span className="text-[10px] font-normal opacity-80">{who.join(", ")}</span>}
+                </ToggleGroupItem>
+              );
+            })}
+          </ToggleGroup>
+        </div>
+      )}
       <Board
         status={status}
         players={players}
         me={me}
         covered={covered}
         corner={corner}
-        play={{
-          actors: play.actors,
-          targets: play.targets,
-          selected: play.selected.actor,
-          arrows,
-          counts,
-          onTap: confirmed ? undefined : play.tap,
-        }}
+        play={
+          hidden
+            ? {}
+            : {
+                actors: play.actors,
+                targets: play.targets,
+                tappable: play.tappable,
+                selected: play.selected.actor,
+                arrows,
+                counts,
+                // the pack may change its mind after confirming: its seats stay tappable
+                onTap: confirmed && !play.packOn ? undefined : play.tap,
+              }
+        }
       />
-      <ActionBar play={play} options={options} masterFree={masterFree} />
-      {footer(play, confirmed)}
+      <ActionBar play={play} options={play.formOptions} masterFree={masterFree} />
+      {footer(play, sent)}
     </>
   );
 }
@@ -145,6 +240,8 @@ export function Village() {
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ key: string; votes: Votes } | null>(null);
+  // the pack mates' live drafts, of one night
+  const [packDrafts, setPackDrafts] = useState<{ round: number; bySender: Record<string, PackDraft> }>({ round: 0, bySender: {} });
   const [lastResult, setLastResult] = useState<Play | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   // the desktop slot under the side panel where the action strip goes (see bottom)
@@ -173,6 +270,11 @@ export function Village() {
   };
   // the player's own role card, face up or down (see MyCard)
   const [cardUp, setCardUp] = useState(false);
+  // loads can overlap (your own POST, a WebSocket update): each gets a number, and an older response never replaces a newer one
+  const loadSeq = useRef(0);
+  const appliedSeq = useRef(0);
+  // what the last applied load showed: the banner is built from two consecutive loads, for everybody
+  const lastSnap = useRef<Snapshot | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -189,6 +291,7 @@ export function Village() {
   const setVotes = (next: Votes) => setDraft({ key: phaseKey, votes: next });
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
       const [status, players, configuration, logs, insights, actions] = await Promise.all([
         api.get<S["GameStatusResponse"]>(`/game/status/${publicId}`),
@@ -202,28 +305,40 @@ export function Village() {
           ? api.get<S["ActionsResponse"]>(`/game/actions/${publicId}`).catch(cantPlay)
           : null,
       ]);
-      if (!mounted.current) return;
+      if (!mounted.current || seq < appliedSeq.current) return;
+      appliedSeq.current = seq;
       setData({ status, players, configuration, logs, insights, actions });
       setLoadError(null);
+      const snap: Snapshot = { status, players, logs };
+      const prev = lastSnap.current;
+      lastSnap.current = snap;
+      if (prev && position(status) < position(prev.status)) setLastResult(null); // the master rewound
+      // a master keeps the result of his own POST: it has the insights and the blocked players
+      else if (prev && !(status.master === me && !status.settings.includes("MASTER_FREE"))) {
+        const result = stepResult(prev, snap);
+        if (result) setLastResult(result);
+      }
     } catch (e) {
       if (!mounted.current) return;
       if (e instanceof ApiError && e.status === 404) setNotFound(true);
       else setLoadError(e instanceof Error ? e.message : String(e));
     }
-  }, [publicId, session]);
+  }, [publicId, session, me]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const { sendVotes, connected } = useGameSocket(publicId, {
+  const { sendVotes, sendPack, connected } = useGameSocket(publicId, {
     onUpdate: () => {
       load();
     },
     onVotes: setVotes,
+    onPack: (round, sender, pack) =>
+      setPackDrafts((prev) => ({ round, bySender: { ...(prev.round === round ? prev.bySender : {}), [sender]: pack } })),
   });
 
-  const steps = data ? buildReplay(data.logs, data.players) : [];
+  const steps = data ? buildReplay(data.logs, data.players, data.status.round) : [];
   // an index past the end (after a reload with fewer steps) means "now"
   const shown = at !== null && at < steps.length ? at : null;
   // the page theme follows the step shown in the storyline
@@ -347,11 +462,11 @@ export function Village() {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-4">
           {steps.length > 0 && <Storyline steps={steps} at={shown} onSelect={setAt} nowLabel={winner ? t("game.story.end") : undefined} now={{ phase: status.phase, round: status.round }} />}
-          {shown !== null && <PastStep steps={steps} at={shown} players={players} me={me} />}
+          {shown !== null && <PastStep steps={steps} at={shown} players={players} me={me} covered={covered} />}
           {/* Activity, not display:none: the play state survives, and the table re-runs its effects when shown again (see useCarriedLook) */}
           <Activity mode={shown !== null ? "hidden" : "visible"}>
           <div className="flex flex-col gap-4">
-          {lastResult && <PlayOutcome result={lastResult} onClose={() => setLastResult(null)} />}
+          <PlayOutcome result={lastResult} onClose={() => setLastResult(null)} />
 
           {winner ? (
             <>
@@ -360,7 +475,7 @@ export function Village() {
             </>
           ) : playing ? (
             <PlayBoard
-              key={`${playing.round}-${playing.subphase}-${optionsFingerprint(playing)}`}
+              key={formKey(playing)}
               publicId={publicId}
               status={status}
               players={players}
@@ -370,14 +485,16 @@ export function Village() {
               covered={covered}
               live={liveVotes}
               onDraftVotes={onDraftVotes}
+              mateDrafts={packDrafts.round === status.round && status.subphase === "NIGHT" ? packDrafts.bySender : undefined}
+              sendPack={sendPack}
+              connected={connected}
               onPlayed={(result) => {
-                // MASTER_FREE: a confirmation that does not close the step returns the same state, nothing to report
-                const moved = result.round !== playing.round || result.subphase !== playing.subphase;
-                if (!masterFree || moved || result.deaths.length > 0 || result.winner) setLastResult(result);
+                // the result of your own POST shows at once (outside MASTER_FREE); in MASTER_FREE the banner comes from the reload, for everybody
+                if (!masterFree) setLastResult(result);
                 load();
               }}
               corner={sheet}
-              footer={(play, confirmed) => bottom(<SubmitButton play={play} options={playing} confirmed={confirmed} className={wide ? undefined : "w-auto px-6"} />)}
+              footer={(play, sent) => bottom(<SubmitButton play={play} options={play.formOptions} confirmed={sent} className={wide ? undefined : "w-auto px-6"} />)}
             />
           ) : (
             <>

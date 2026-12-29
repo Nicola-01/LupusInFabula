@@ -21,8 +21,8 @@ type Get<T> = ReturnType<typeof useGet<T>>;
 const H1 = "font-lf-title text-3xl font-bold sm:text-4xl";
 const ROW_TITLE = "font-lf-heading font-bold text-lf-ink";
 const META = "flex items-center gap-1.5 text-sm font-semibold text-lf-ink";
-// 3 rows (h-20 each) + 2 gaps (gap-2) + 0.5rem, so the fourth row peeks in.
-const BOARD_LIST = "flex max-h-[16.5rem] snap-y snap-mandatory flex-col gap-2 overflow-y-auto pr-1 lf-scroll";
+// 3 rows (min-h-28 on mobile, h-20 from 480px, where text and chips fit side by side) + 2 gaps (gap-2) + 0.5rem, so the fourth row peeks in.
+const BOARD_LIST = "flex max-h-[22.5rem] min-[480px]:max-h-[16.5rem] snap-y snap-mandatory flex-col gap-2 overflow-y-auto pr-1 lf-scroll";
 // Rows the board shows without scrolling; fewer live villages leave room for the user's finished ones.
 const BOARD_ROWS = 3; // rows that fit in BOARD_LIST's max-h
 const FADE = "mask-b-from-80%"; // fades the last visible row: hints that the list scrolls
@@ -41,16 +41,6 @@ function ErrorBox({ message }: { message: string }) {
     <Alert variant="destructive">
       <AlertDescription>{message}</AlertDescription>
     </Alert>
-  );
-}
-
-// Empty-state panel: one line of text plus an action.
-function EmptyState({ children, action }: { children: ReactNode; action: ReactNode }) {
-  return (
-    <Panel className="flex flex-col items-center gap-4 p-6 text-center">
-      <p className="text-lf-ink2">{children}</p>
-      {action}
-    </Panel>
   );
 }
 
@@ -97,19 +87,29 @@ function useRoundText() {
 const META_CHIP =
   "inline-flex items-center gap-1.5 rounded-full border border-lf-brass px-3 py-1 text-sm font-bold font-lf-heading text-lf-ink";
 
-// Round, phase and subphase in a felt pill; `small` for the recent-games aside.
-function PhaseChip({ phase, round, subphase, small }: Round & { small?: boolean }) {
-  const roundText = useRoundText();
+// Winner and round chips of a board row: one fixed width, same text as META. They shrink together on very narrow screens.
+const ROW_CHIP = "inline-flex w-[7.25rem] min-w-0 items-center justify-center gap-1 rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap";
+
+// Round, phase and subphase in a felt pill; `short` ("R5 · Night", the icon tells day from night) for the board rows.
+function PhaseChip({ phase, round, subphase, short }: Round & { short?: boolean }) {
+  const { t } = useI18n();
+  const { subphaseLabel } = useLabels();
+  const full = useRoundText()({ phase, round, subphase });
   const PhaseIcon = phase === "NIGHT" ? Moon : Sun;
+  if (short) {
+    const step = subphase === "BALLOT_1" || subphase === "BALLOT_2" ? t(`home.live.short.${subphase}`) : subphaseLabel[subphase];
+    return (
+      <span title={full} className={cn(ROW_CHIP, "bg-lf-felt text-lf-on-felt")}>
+        <PhaseIcon className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate" aria-hidden="true">{t("home.live.roundShort", { round, step })}</span>
+        <span className="sr-only">{full}</span>
+      </span>
+    );
+  }
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full bg-lf-felt font-bold font-lf-heading text-lf-on-felt",
-        small ? "px-2 py-0.5 text-xs" : "px-3 py-1 text-sm",
-      )}
-    >
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-lf-felt px-3 py-1 text-sm font-bold font-lf-heading text-lf-on-felt">
       <PhaseIcon className="size-3.5" aria-hidden />
-      {roundText({ phase, round, subphase })}
+      {full}
     </span>
   );
 }
@@ -235,11 +235,11 @@ function WinnerChip({ winner }: { winner: NonNullable<Game["winner"]> }) {
   const look = WINNER_LOOK[winner];
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold font-lf-heading"
+      className={ROW_CHIP}
       style={{ backgroundColor: look.color, color: look.ink }}
     >
-      <i className={cn("fas", look.icon)} aria-hidden="true" />
-      {winnerLabel[winner]}
+      <i className={cn("fas shrink-0 text-xs", look.icon)} aria-hidden="true" />
+      <span className="truncate">{winnerLabel[winner]}</span>
     </span>
   );
 }
@@ -247,14 +247,14 @@ function WinnerChip({ winner }: { winner: NonNullable<Game["winner"]> }) {
 // One tile per row: the whole tile is the link to the village; `accent` colours its left edge.
 function BoardRow({ publicId, accent, aside, children }: { publicId: string; accent: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <li className="h-20 shrink-0 snap-start">
+    <li className="shrink-0 snap-start min-[480px]:h-20">
       <Link
         to={`/village/${publicId}`}
-        className="flex h-full items-center gap-3 rounded-sm border border-lf-brass/40 border-l-4 bg-lf-page-stripe/70 px-3 transition-colors hover:bg-lf-hl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="flex min-h-28 flex-col justify-center gap-1.5 rounded-sm border border-lf-brass/40 border-l-4 bg-lf-page-stripe/70 px-3 py-2 transition-colors min-[480px]:h-full min-[480px]:min-h-0 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-start min-[480px]:gap-3 min-[480px]:py-0 hover:bg-lf-hl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         style={{ borderLeftColor: accent }}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
-        {aside && <div className="flex shrink-0 flex-col items-end gap-1">{aside}</div>}
+        <div className="flex min-w-0 flex-col gap-1 min-[480px]:flex-1">{children}</div>
+        {aside && <div className="flex min-w-0 items-center gap-1.5 min-[480px]:shrink-0 min-[480px]:flex-col min-[480px]:items-end min-[480px]:gap-1">{aside}</div>}
       </Link>
     </li>
   );
@@ -262,7 +262,7 @@ function BoardRow({ publicId, accent, aside, children }: { publicId: string; acc
 
 function LiveRow({ game }: { game: Live }) {
   const { t } = useI18n();
-  const chip = <PhaseChip phase={game.phase} round={game.round} subphase={game.subphase} />;
+  const chip = <PhaseChip short phase={game.phase} round={game.round} subphase={game.subphase} />;
   return (
     <BoardRow publicId={game.publicId} accent="var(--lf-felt)" aside={chip}>
       <div className="flex min-w-0 items-center gap-2">
@@ -273,14 +273,14 @@ function LiveRow({ game }: { game: Live }) {
           </Badge>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-lf-ink2">
+      <div className="flex items-center gap-3 text-sm text-lf-ink2">
         {game.master && (
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             <UserToken username={game.master} color={game.masterColor} size="sm" />
-            {game.master}
+            <span className="truncate">{game.master}</span>
           </span>
         )}
-        <span className="flex items-center gap-1.5">
+        <span className="flex shrink-0 items-center gap-1.5">
           <Users className="size-3.5" aria-hidden />
           {plural(t, "home.live.players", game.players)}
         </span>
@@ -296,7 +296,7 @@ function RecentRow({ game }: { game: Game }) {
   const aside = (
     <>
       {game.winner && <WinnerChip winner={game.winner} />}
-      <PhaseChip small phase={game.phase} round={game.round} subphase={game.subphase} />
+      <PhaseChip short phase={game.phase} round={game.round} subphase={game.subphase} />
     </>
   );
   return (
@@ -318,11 +318,12 @@ function RecentRow({ game }: { game: Game }) {
   );
 }
 
+// No button here: the welcome panel above already has it.
 function NoGamesBoard() {
   const { t } = useI18n();
   return (
     <BoardPanel title={t("home.section.live")}>
-      <EmptyState action={<StartButton />}>{t("home.live.empty")}</EmptyState>
+      <p className="py-4 text-center text-lf-ink2">{t("home.live.empty")}</p>
     </BoardPanel>
   );
 }

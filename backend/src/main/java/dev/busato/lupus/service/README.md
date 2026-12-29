@@ -71,15 +71,13 @@ Quando un service dipende da un repository, si usa `@Mock` per il repository.
 public void signup(SignupRequest request) {
   if (playerRepository.existsByUsernameIgnoreCase(request.username()))
     throw new AlreadyUsedException("username");
-  if (playerRepository.existsByEmail(request.email().toLowerCase(Locale.ROOT)))
-    throw new AlreadyUsedException("email");
   ...
-  playerRepository.save(Player.builder()...passwordHash(passwordEncoder.encode(request.password())).build());
+  playerRepository.save(Player.builder().username(...).email(Player.emailFor(request.username()))...passwordHash(passwordEncoder.encode(request.password())).build());
 }
 ```
 
-Il controllo `existsBy...` prima del `save` dà il 409 con il campo giusto. L'email va minuscola
-prima della ricerca, perché il callback di `Player` la minuscolizza solo al salvataggio. Ma non basta da solo:
+Il controllo `existsBy...` prima del `save` dà il 409 con il campo giusto. L'email non arriva dal
+client: è `username@lupus.com`, quindi l'unicità dello username la copre. Ma non basta da solo:
 se due richieste identiche arrivano nello stesso istante, entrambe passano il controllo e la
 seconda `save` viola il vincolo `UNIQUE` del database. Oggi quella violazione diventa un 500
 generico (`GlobalExceptionHandler.handleUnexpected`); è un caso raro che si può trasformare in 409
@@ -535,6 +533,10 @@ partite con master quella scelta spetta al master. Il backend tiene solo la scad
 peste durante il voto non lo riavvia. Il WebSocket (step 6) manderà un aggiornamento solo quando la
 scadenza cambia, non a ogni secondo: il conto alla rovescia è locale al frontend.
 
+## Scritture concorrenti sulla stessa partita: il lock
+
+Ogni scrittura su una partita in corso (`GamePlayService.play` e `GameCommandService.command`, che copre anche il timer e il TIMEOUT) parte con `GameTables.findForUpdate`: il lock pessimistico sulla riga della partita (spiegato in `repository/README.md`). Così due conferme arrivate insieme si eseguono una dopo l'altra, e la seconda vede la notte aggiornata dalla prima. Le letture (`options`, `log`, insight, GET) restano senza lock. Il test è `MasterFreeConcurrencyFlowTest`: sei conferme e poi sei voti inviati nello stesso istante, senza `@Transactional`.
+
 ## Comandi del master: `GameCommandService`
 
 `POST /game/status/{publicId}` (solo master) esegue un comando fuori dai passi di gioco. Ogni comando
@@ -581,9 +583,9 @@ ricalcolano dai voti rimasti, come già fa `GamePlayService`.
   l'evento. Gestisce anche la peste di giorno (`dayPlague`).
 - `GameUpdatedEvent` — `record` con `publicId` della partita, pubblicato a ogni cambio di stato
   (azione, sottofase, fine partita). Nessun listener per ora.
-- `AuthService` — registrazione (controlla username ed email, salva l'hash BCrypt) e lettura della
+- `AuthService` — registrazione (controlla lo username, email generata dallo username, salva l'hash BCrypt) e lettura della
   sessione (utente + publicId della partita di cui è master, se c'è).
-- `UserService` — profilo proprio e degli altri, modifica (username, email, password), cancellazione
+- `UserService` — profilo proprio e degli altri, modifica (username, con l'email che lo segue, password), cancellazione
   (soft delete con email liberata), ricerca.
 - `FriendService` — lista (con partite in comune), aggiunta e rimozione degli amici.
 - `RoleService` — tutti i `Role` raggruppati per `RoleType` in un `EnumMap` (mappa ottimizzata
@@ -604,16 +606,36 @@ ricalcolano dai voti rimasti, come già fa `GamePlayService`.
 
 ## MASTER_FREE: `GameSteps`, `MasterFreeService`, `GamePlayService`
 
+**Peste di notte.** `options` mostra la `PLAGUE` a tutti i vivi (segnalazione) solo di giorno e in EXTRA. Di notte è l'unzione dello spargitore: solo lui la riceve, e può ungere se stesso.
+
 I passi del gioco (notte, voto, rogo, peste, EXTRA, chiusura del giorno) stanno in `GameSteps`, un
 `@Component` senza transazione proprio: lo usano sia il master (`GamePlayService`) sia MASTER_FREE
 (`MasterFreeService`). Così la regola c'è una volta sola. `GamePlayService.play` smista: partita con
 master → passi del master; MASTER_FREE → `MasterFreeService.play`.
 
+**Il branco in diretta.** `MasterFreeService.packTonight(game)` dà il branco vivo di una notte MASTER_FREE
+(username per id giocatore), e mappa vuota in ogni altro momento. Il `GameSocketHandler` lo usa per decidere a chi
+inoltrare la bozza del branco (il socket non conosce il branco da solo). È `readOnly`: legge solo.
+
 **Bozze e conferme.** In MASTER_FREE una POST è una conferma: resta in `pending_action` e non cambia il
 gioco finché il passo non è completo. Fuori dal branco è definitiva (un secondo invio: 409). Nel
 branco chi attacca può cambiare idea: ogni membro vivo sostituisce la sua conferma precedente.
 
-**Accordo del branco.** Se il branco può attaccare, la notte si risolve solo quando **tutti** i membri
+**Attacco collettivo (`collectiveMaul`, `collectiveActors`).** Se nel **mazzo** pubblico (`Game.deck`) non ci sono
+illusionista né kamikaze, il `MAUL` non ha bisogno di un lupo scelto: `collectiveActors` sostituisce l'attaccante di
+ogni `MAUL` con il primo lupo vivo per posto che può attaccare, prima di qualunque validazione o confronto. Così il
+master e MASTER_FREE usano la stessa regola e le righe salvate hanno un attore tecnico (una sola riga per attacco).
+Il mazzo, e non i ruoli vivi o distribuiti: altrimenti i lupi saprebbero chi è morto. Se nessun lupo può attaccare la
+lista resta com'è e la validazione la rifiuta.
+
+**Chi decide l'attacco (`attackerDecides`).** Di norma il lupo che attacca decide da solo: il branco sceglie in diretta
+chi attacca (bozze), poi solo lui conferma attaccante e vittima; gli altri lupi non confermano mai (`confirmPack`: un
+`actor` diverso da sé è 400, un secondo attacco mentre ce n'è uno è 409). Il branco intero conferma la vittima solo
+quando l'attacco è collettivo: mazzo senza illusionista e kamikaze, più di un lupo che può attaccare, nessun esploratore
+o berserker. Il mazzo, e non i ruoli vivi, decide anche qui. Con il timer conta una conferma dell'attaccante.
+
+**Accordo del branco.** Se il branco può attaccare, con `attackerDecides` basta la conferma di un attacco (`packAgreed`):
+il lupo che attacca. Nel branco intero (`attackerDecides` falso) la notte si risolve solo quando **tutti** i membri
 vivi (cucciolo compreso) hanno mandato la stessa coppia (tipo, attaccante, vittima). Il confronto usa
 un insieme di stringhe per membro (`shapeOf`), così l'ordine delle righe non conta. Il controllo di
 "può attaccare" è `NightResolver.packMayAttack`, la validazione di ogni azione è `NightResolver.checkAction`:
@@ -657,6 +679,9 @@ dati (la scelta resta offerta, il 409 avvisa).
 ## Statistiche e log (`StatisticService`, `GameViewService.log`)
 
 **Log della partita.** `GameViewService.log` restituisce le righe in ordine di replay (round, poi inserimento).
+La tabella (`GameTables.of`) si costruisce sempre, anche per il master: serve a `actors`. Una riga `MAUL` di un attacco
+collettivo elenca il branco vivo di quella notte (`Table.packAt(round)`), le altre righe il solo attore; con l'attore
+nascosto la lista è vuota. La visibilità delle righe non cambia.
 Il master (partita con master) e chiunque a partita finita vedono tutto, anche `blocked` e `seenWolf`. Gli altri
 vedono le righe di giorno (il giorno la peste non mostra l'untore, `actor` null), le notti solo se sono
 dell'attore stesso o di entrambi nel branco (`RoleVisibility.seesNightAction`); `blocked` e `seenWolf` sono sempre

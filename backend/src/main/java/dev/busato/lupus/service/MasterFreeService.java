@@ -20,14 +20,19 @@ import dev.busato.lupus.exceptions.InvalidActionException;
 import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePlayer;
+import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.GameSubPhase;
 import dev.busato.lupus.model.PendingAction;
+import dev.busato.lupus.model.Player;
 import dev.busato.lupus.model.Role;
 import dev.busato.lupus.repository.PendingActionRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -72,27 +77,80 @@ public class MasterFreeService {
   public ActionsResponse options(Game game, UUID me) {
     GameSteps.Board b = steps.board(game);
     if (game.getEndedAt() != null) {
-      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of());
+      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of(), List.of());
     }
     Table table = b.table();
     Seat mine = table.seat(b.seated(me).getSeat());
     GameSubPhase subphase = game.getSubphase();
     List<PendingAction> rows = rows(b);
+    boolean collective = GameSteps.collectiveMaul(game) && !attackerDecides(game, table);
     List<ActionOptionResponse> actions =
         subphase == GameSubPhase.NIGHT && sleeps(table, mine)
-            ? List.of(new ActionOptionResponse(ActionType.SLEEP, GameSteps.names(b, List.of(mine.seat())), List.of(), true))
+            ? List.of(new ActionOptionResponse(ActionType.SLEEP, GameSteps.names(b, List.of(mine.seat())), List.of(), true, false))
             : ActionOptions.of(table, subphase, game.getEliminatedSeat(), steps.candidates(b, subphase)).stream()
-                .map(o -> o.type() == ActionType.PLAGUE ? anyLivingReports(o, table, mine) : o)
+                .map(o -> o.type() == ActionType.PLAGUE && subphase != GameSubPhase.NIGHT ? anyLivingReports(o, table, mine) : o)
                 .filter(o -> offeredTo(o, table, mine) && (o.type() != ActionType.PLAGUE || !o.targets().isEmpty()))
-                .map(o -> new ActionOptionResponse(o.type(), GameSteps.names(b, o.actors()), GameSteps.names(b, o.targets()), o.required()))
+                .map(o -> new ActionOptionResponse(
+                    o.type(),
+                    GameSteps.names(b, o.actors()),
+                    GameSteps.names(b, o.targets()),
+                    o.required(),
+                    o.type() == ActionType.MAUL && collective))
                 .toList();
     boolean seesPack = mine.alive() && table.inPack(mine);
+    List<String> pack =
+        subphase == GameSubPhase.NIGHT && seesPack && NightResolver.packMayAttack(table)
+            ? GameSteps.names(b, table.alive().stream().filter(table::inPack).map(Seat::seat).toList())
+            : List.of();
     List<PendingResponse> pending =
         rows.stream()
             .filter(r -> r.getSender().getSeat() == mine.seat() || (seesPack && packMember(table, r.getSender())))
             .map(r -> pendingResponse(b, r))
             .toList();
-    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, actions, pending, plagueReports(b, rows, table));
+    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, actions, pending, plagueReports(b, rows, table), pack);
+  }
+
+  /** The living pack of a running MASTER_FREE night, username by player id: who shares the live attack draft. Empty in any other moment. */
+  @Transactional(readOnly = true)
+  public Map<UUID, String> packTonight(Game game) {
+    if (game.getEndedAt() != null || game.getSubphase() != GameSubPhase.NIGHT || !game.getSettings().contains(GameSetting.MASTER_FREE)) {
+      return Map.of();
+    }
+    GameSteps.Board b = steps.board(game);
+    Table table = b.table();
+    return table.alive().stream()
+        .filter(table::inPack)
+        .map(s -> b.bySeat().get(s.seat()).getPlayer())
+        .collect(Collectors.toMap(Player::getId, Player::getUsername));
+  }
+
+  /**
+   * The live draft of a vote (rules.md I): the username of {@code me} if he may vote in the step open now for
+   * {@code target} (a username, null = no choice yet), empty otherwise. Nothing is saved: the POST still decides.
+   */
+  @Transactional(readOnly = true)
+  public Optional<String> draftVoter(Game game, UUID me, String target) {
+    GameSubPhase step = game.getSubphase();
+    if (game.getEndedAt() != null
+        || !game.getSettings().contains(GameSetting.MASTER_FREE)
+        || (step != GameSubPhase.VOTE && step != GameSubPhase.BALLOT_1 && step != GameSubPhase.BALLOT_2)) {
+      return Optional.empty();
+    }
+    GameSteps.Board b = steps.board(game);
+    // not `seated(me)`: that one throws, and a spectator's draft is only ignored
+    Optional<GamePlayer> sender = b.bySeat().values().stream().filter(gp -> gp.getPlayer().getId().equals(me)).findFirst();
+    if (sender.isEmpty()) return Optional.empty();
+    Table table = b.table();
+    List<Integer> candidates = steps.candidates(b, step);
+    int seat = sender.get().getSeat();
+    if (!DayResolver.voters(table, step, candidates).contains(seat)) return Optional.empty();
+    if (target != null) {
+      Integer targetSeat = b.seatOf().get(target.toLowerCase(Locale.ROOT));
+      if (targetSeat == null || targetSeat == seat || !DayResolver.targets(table, step, candidates).contains(targetSeat)) {
+        return Optional.empty();
+      }
+    }
+    return Optional.of(sender.get().getPlayer().getUsername());
   }
 
   /**
@@ -157,20 +215,50 @@ public class MasterFreeService {
     save(b, sender, actions.get(0));
   }
 
-  /** The pack's attack from a living member: replaces his previous attack, so the pack can change its mind. */
-  private void confirmPack(GameSteps.Board b, GamePlayer sender, List<Action> actions) {
+  /**
+   * The pack's attack from a living member. Whole-pack attack (attackerDecides false): every member sends the same victim,
+   * the actor is replaced by the collective one, and he may change his mind. Attacker decides: only the wolf that attacks
+   * confirms; the others only draft. The attacker may replace his own attack while the night is open.
+   */
+  private void confirmPack(GameSteps.Board b, GamePlayer sender, List<Action> sent) {
     Table table = b.table();
     Seat me = table.seat(sender.getSeat());
     if (!me.alive() || !table.inPack(me)) {
       throw new InvalidActionException("Only a living pack member can confirm the pack's attack");
     }
-    if (actions.stream().anyMatch(a -> !PACK_ATTACKS.contains(a.type()))) {
+    if (sent.stream().anyMatch(a -> !PACK_ATTACKS.contains(a.type()))) {
       throw new InvalidActionException("The pack's attack cannot be mixed with other actions");
+    }
+    boolean decides = attackerDecides(b.game(), table);
+    List<Action> actions = decides ? sent : GameSteps.collectiveActors(b, sent);
+    if (decides) {
+      // shortcut: the server does not check that the pack agreed on the attacker (the choice is only a live draft); store the choices if wolves abuse it
+      if (actions.stream().anyMatch(a -> a.actor() != sender.getSeat())) {
+        throw new InvalidActionException("Only the wolf that attacks can confirm the attack");
+      }
+      if (rows(b).stream().anyMatch(r -> PACK_ATTACKS.contains(r.getType()) && r.getSender().getSeat() != sender.getSeat())) {
+        throw new ConflictException("Another wolf already confirmed the attack");
+      }
     }
     actions.forEach(a -> NightResolver.checkAction(table, a));
     NightResolver.checkAtMostOneAttack(actions);
     pendingActions.deleteAll(rows(b).stream().filter(r -> r.getSender().getSeat() == sender.getSeat()).toList());
     actions.forEach(a -> save(b, sender, a));
+  }
+
+  /**
+   * True unless the whole pack attacks (rules.md MASTER_FREE B): the deck is collective, more than one living seat may
+   * attack tonight, and none of them has an explore or a rage. Then every member agrees on the victim.
+   */
+  private static boolean attackerDecides(Game game, Table table) {
+    if (!GameSteps.collectiveMaul(game)) return true;
+    List<Set<ActionType>> attacks =
+        table.alive().stream()
+            .map(s -> Roles.of(s.role()).nightActions(table, s))
+            .filter(actions -> actions.stream().anyMatch(PACK_ATTACKS::contains))
+            .toList();
+    boolean alternatives = attacks.stream().anyMatch(a -> a.contains(ActionType.EXPLORE) || a.contains(ActionType.RAGE));
+    return attacks.size() <= 1 || alternatives;
   }
 
   /** Every living seat outside the pack has confirmed (its action, or SLEEP), and the pack agrees (if it can attack). */
@@ -181,12 +269,16 @@ public class MasterFreeService {
         table.alive().stream()
             .filter(s -> !table.inPack(s) || !NightResolver.packMayAttack(table))
             .allMatch(s -> rows.stream().anyMatch(r -> r.getSender().getSeat() == s.seat()));
-    return ownDone && packAgreed(table, rows);
+    return ownDone && packAgreed(b.game(), table, rows);
   }
 
-  /** True if the pack has nothing to agree on, or every living member sent the same attack (rules.md MASTER_FREE B). */
-  private static boolean packAgreed(Table table, List<PendingAction> rows) {
+  /**
+   * True if the pack has nothing to agree on. Attacker decides: one confirmed attack is enough. Whole pack: every living
+   * member sent the same attack (rules.md MASTER_FREE B).
+   */
+  private static boolean packAgreed(Game game, Table table, List<PendingAction> rows) {
     if (!NightResolver.packMayAttack(table)) return true;
+    if (attackerDecides(game, table)) return rows.stream().anyMatch(r -> isPackAttack(table, r));
     List<Set<String>> shapes = table.alive().stream().filter(table::inPack).map(s -> shapeOf(rows, s.seat())).toList();
     return !shapes.isEmpty() && shapes.stream().allMatch(shape -> !shape.isEmpty() && shape.equals(shapes.get(0)));
   }
@@ -209,7 +301,7 @@ public class MasterFreeService {
         .map(MasterFreeService::toAction)
         .forEach(actions::add);
     List<PendingAction> packRows = rows.stream().filter(r -> isPackAttack(table, r)).toList();
-    if (!packRows.isEmpty() && packAgreed(table, rows)) {
+    if (!packRows.isEmpty() && packAgreed(b.game(), table, rows)) {
       // once agreed every living member holds the same attack: the rows of one of them are the attack
       int agreed = packRows.get(0).getSender().getSeat();
       packRows.stream()

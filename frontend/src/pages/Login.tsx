@@ -40,7 +40,7 @@ export function Login() {
   }
 
   return (
-    <Card className="mx-auto mt-6 min-h-[34rem] w-full max-w-md md:mt-12">
+    <Card className="mx-auto mt-6 w-full max-w-md md:mt-12">
       <CardHeader className="text-center">
         <h1 className="font-lf-title text-3xl font-bold">Lupus in Fabula</h1>
         <Ornament className="mx-auto max-w-xs" />
@@ -83,14 +83,16 @@ export function Login() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" className="mt-auto w-full" disabled={submitting}>
+          <Button type="submit" className="w-full" disabled={submitting}>
             {t("auth.login.submit")}
           </Button>
         </CardContent>
       </form>
-      <CardFooter className="justify-center gap-1 text-sm">
+      <CardFooter className="flex-col gap-2 text-sm">
         <span className="text-lf-ink2">{t("auth.login.noAccount")}</span>
-        <Link to="/signup" className="underline underline-offset-4">{t("auth.login.signupLink")}</Link>
+        <Button asChild variant="outline" className="w-full">
+          <Link to="/signup">{t("auth.login.signupLink")}</Link>
+        </Button>
       </CardFooter>
     </Card>
   );

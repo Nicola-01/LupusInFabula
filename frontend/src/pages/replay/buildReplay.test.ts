@@ -7,6 +7,7 @@ type Player = S["GamePlayerResponse"];
 
 const log = (round: number, subphase: Log["subphase"], type: Log["type"], actor: string): Log => ({
   actor,
+  actors: [actor],
   blocked: null,
   phase: subphase === "NIGHT" ? "NIGHT" : "DAY",
   round,
@@ -80,6 +81,39 @@ describe("buildReplay", () => {
   it("returns [] for empty input", () => {
     expect(buildReplay([], [])).toEqual([]);
   });
+
+  it("adds an empty VOTE step for a skipped day of a past round", () => {
+    const logs = [log(1, "NIGHT", "SLEEP", "a"), log(1, "NIGHT", "MAUL", "b"), log(2, "NIGHT", "SLEEP", "c")];
+    const steps = buildReplay(logs, [], 2);
+    expect(steps.map((s) => [s.round, s.subphase])).toEqual([
+      [1, "NIGHT"],
+      [1, "VOTE"],
+      [2, "NIGHT"],
+    ]);
+    expect(steps[1]).toEqual({ round: 1, subphase: "VOTE", logs: [], deaths: [] });
+  });
+
+  it("adds the skipped VOTE step when only the first night is recorded", () => {
+    const logs = [log(1, "NIGHT", "SLEEP", "a")];
+    const steps = buildReplay(logs, [], 2);
+    expect(steps.map((s) => [s.round, s.subphase])).toEqual([
+      [1, "NIGHT"],
+      [1, "VOTE"],
+    ]);
+  });
+
+  it("does not duplicate a recorded VOTE step of a past round", () => {
+    const logs = [log(1, "VOTE", "VOTE", "a")];
+    const steps = buildReplay(logs, [], 2);
+    expect(steps.map((s) => [s.round, s.subphase])).toEqual([[1, "VOTE"]]);
+    expect(steps[0].logs).toHaveLength(1);
+  });
+
+  it("adds no VOTE step in the first round", () => {
+    const logs = [log(1, "NIGHT", "SLEEP", "a")];
+    const steps = buildReplay(logs, [], 1);
+    expect(steps.map((s) => [s.round, s.subphase])).toEqual([[1, "NIGHT"]]);
+  });
 });
 
 describe("tablePhase", () => {
@@ -103,7 +137,7 @@ describe("stepArrows", () => {
 
   it("skips rows without an actor or a target", () => {
     const noTarget = log(1, "NIGHT", "SLEEP", "ann");
-    const noActor = { ...log(1, "NIGHT", "MAUL", "x"), actor: null, target: "bob" };
+    const noActor = { ...log(1, "NIGHT", "MAUL", "x"), actor: null, actors: [], target: "bob" };
     expect(stepArrows([noTarget, noActor])).toEqual([]);
   });
 });

@@ -133,8 +133,7 @@ Esempio di richiesta (la versione reale è in `SignupRequest`):
 ```java
 public record SignupRequest(
     @NotBlank @Size(max = 20) String username,
-    @NotBlank @Email String email,
-    @NotBlank @Size(min = 8) String password) {}
+    @NotBlank @Size(min = 8) String password) {}  // niente email: il service la genera dallo username
 ```
 
 ### Regole con `@Pattern` e messaggio proprio
@@ -172,7 +171,7 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
 - `ActionsResponse` — `GET /game/actions/{publicId}`: `round`, `phase`, `subphase` e la lista
   `actions`. Vuota se la partita è finita.
 
-- `SignupRequest` — `POST /signup`: username, email, password, con le regole sopra.
+- `SignupRequest` — `POST /signup`: username, password, con le regole sopra. L'email non si invia: un `email` nel JSON viene ignorato da Jackson.
 - `LoginRequest` — `POST /login`: `user` (username **o** email), `password`, `keepLogged` (resta
   loggato 30 giorni con il cookie remember-me; può essere omesso = false, per questo è un `Boolean`
   e non un `boolean` primitivo: Jackson 3 fallisce su un primitivo mancante). Nessuna regola di formato: chi sbaglia la password
@@ -188,8 +187,8 @@ verrebbe inviato in chiaro in più. Il frontend confronta i due campi prima di i
   `@JsonInclude(JsonInclude.Include.NON_NULL)`: quando è `null` (profilo di un altro utente) il
   campo **non compare** nel JSON, invece di valere `null`. A differenza di `gamemaster`, qui
   l'assenza è il messaggio: "questo dato non è per te".
-- `UpdateProfileRequest` — `PUT /user/me`: `currentPassword` obbligatoria, `username`, `email`,
-  `password` facoltativi (`null` = non cambia). Le regole sono quelle di `SignupRequest`
+- `UpdateProfileRequest` — `PUT /user/me`: `currentPassword` obbligatoria, `username`, `password`
+  facoltativi (`null` = non cambia). Cambiando lo username cambia anche l'email (`username@lupus.com`). Le regole sono quelle di `SignupRequest`
   (`@Pattern(regexp = SignupRequest.USERNAME)`): `@Pattern` ed `@Email` considerano valido un
   `null`, quindi un campo omesso passa e uno presente deve essere corretto.
 - `DeleteAccountRequest` — `DELETE /user/me`: `currentPassword`.
@@ -260,6 +259,10 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
   `plagueReports` (per ogni unto: quante segnalazioni e quante ne servono). Nelle partite con master
   le due liste sono vuote, non `null`.
 - `PendingResponse` e `PlagueReportResponse` usano nomi utente, non posti, come le altre risposte.
+- `ActionsResponse.pack`: i lupi vivi (nomi, per posto) quando il viewer è un membro vivo del branco e il branco può
+  attaccare: serve a mostrare chi manca all'accordo. Altrimenti `[]`, e sempre `[]` nelle partite con master.
+- `ActionOptionResponse.collective`: `true` solo sull'opzione `MAUL` in un attacco collettivo (mazzo senza illusionista
+  né kamikaze). In quel caso l'`actor` inviato è ignorato dal server, ma resta obbligatorio nel JSON.
 
 ## Risposte private: `InsightsResponse`
 
@@ -273,5 +276,7 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 ## Log e statistiche
 
 - `LogEntryResponse`: una riga del log. `actor`, `blocked` e `seenWolf` sono null quando non si possono vedere.
+  `actors` è la lista degli attori: il branco vivo di quella notte per un `MAUL` collettivo, altrimenti il solo
+  `actor`; vuota quando l'attore è nascosto. Il campo `actor` di un attacco collettivo è solo tecnico.
 - `UserGameResponse`: una partita finita di un giocatore, con i round, i posti al tavolo (`players`), il suo ruolo e se ha vinto (un pareggio non è mai una vittoria).
 - `RoleStatResponse` e `StatisticResponse`: partite giocate e vinte per ruolo, e partite da master.

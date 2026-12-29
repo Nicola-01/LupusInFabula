@@ -2,7 +2,7 @@
 export const en = {
   "auth.networkError": "Network error, please try again",
   "auth.login.title": "Login",
-  "auth.login.user": "Username or email",
+  "auth.login.user": "Username",
   "auth.login.password": "Password",
   "auth.login.keepLogged": "Keep me logged in",
   "auth.login.submit": "Login",
@@ -11,7 +11,6 @@ export const en = {
   "auth.signup.title": "Sign up",
   "auth.signup.username": "Username",
   "auth.signup.usernameHint": "3–20 characters: letters, numbers, _ and -",
-  "auth.signup.email": "Email",
   "auth.signup.password": "Password",
   "auth.signup.repeat": "Repeat password",
   "auth.signup.mismatch": "Passwords do not match",
@@ -34,7 +33,7 @@ export const en = {
 export const it: Record<keyof typeof en, string> = {
   "auth.networkError": "Errore di rete, riprova",
   "auth.login.title": "Accedi",
-  "auth.login.user": "Username o email",
+  "auth.login.user": "Username",
   "auth.login.password": "Password",
   "auth.login.keepLogged": "Resta collegato",
   "auth.login.submit": "Accedi",
@@ -43,7 +42,6 @@ export const it: Record<keyof typeof en, string> = {
   "auth.signup.title": "Registrati",
   "auth.signup.username": "Username",
   "auth.signup.usernameHint": "3–20 caratteri: lettere, numeri, _ e -",
-  "auth.signup.email": "Email",
   "auth.signup.password": "Password",
   "auth.signup.repeat": "Ripeti password",
   "auth.signup.mismatch": "Le password non coincidono",

@@ -17,7 +17,6 @@ export function Signup() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -35,7 +34,7 @@ export function Signup() {
     setError(null);
     setFieldErrors({});
     try {
-      await api.post("/signup", { username, email, password });
+      await api.post("/signup", { username, password });
       await refresh();
       toast.success(t("auth.signup.welcome", { name: username }));
       navigate("/");
@@ -51,7 +50,7 @@ export function Signup() {
   }
 
   return (
-    <Card className="mx-auto mt-6 min-h-[34rem] w-full max-w-md md:mt-12">
+    <Card className="mx-auto mt-6 w-full max-w-md md:mt-12">
       <CardHeader className="text-center">
         <h1 className="font-lf-title text-3xl font-bold">Lupus in Fabula</h1>
         <Ornament className="mx-auto max-w-xs" />
@@ -74,19 +73,6 @@ export function Signup() {
               {t("auth.signup.usernameHint")}
             </p>
             {fieldErrors.username && <p className="text-sm text-destructive">{fieldErrors.username}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">{t("auth.signup.email")}</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {fieldErrors.email && <p className="text-sm text-destructive">{fieldErrors.email}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">{t("auth.signup.password")}</Label>
@@ -120,7 +106,7 @@ export function Signup() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" className="mt-auto w-full" disabled={submitting}>
+          <Button type="submit" className="w-full" disabled={submitting}>
             {t("auth.signup.submit")}
           </Button>
         </CardContent>

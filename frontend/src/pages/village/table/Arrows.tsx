@@ -1,24 +1,26 @@
 import { useId, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import type { Arrow } from "./GameTable";
-import { bentArrow, centroid, type Point } from "./geometry";
+import { bentArrow, centroid, pathData, type Point, quadCubics, selfLoop, shrink } from "./geometry";
 
 const TONES: Arrow["tone"][] = ["evil", "good", "ink", "stealer", "neutral"];
 // How far the marker tip goes past the path end: (10 - refX) * markerWidth / 10 * stroke-width (0.55, table.css).
 const HEAD_TIP = (2 * 4 * 0.55) / 10;
 
 /**
- * SVG path for one arrow (`d`) and the stub it grows from (`d0`: same commands, end just past the start, towards the bend),
- * or null when a username is not on the table. Every arrow bends, so a -> b and b -> a never overlap.
+ * SVG path for one arrow (`d`) and the stub it grows from (`d0`: the same curve at 5% of its size),
+ * or null when a username is not on the table. Every arrow bends, so a -> b and b -> a never overlap; a seat pointing at itself gets a round loop (selfLoop).
  */
 function arrowPath(arrow: Arrow, positions: Map<string, Point>, pad: number): { d: string; d0: string } | null {
-  const froms = (Array.isArray(arrow.from) ? arrow.from : [arrow.from]).map((n) => positions.get(n)).filter((p): p is Point => !!p);
+  const names = Array.isArray(arrow.from) ? arrow.from : [arrow.from];
+  const froms = names.map((n) => positions.get(n)).filter((p): p is Point => !!p);
   const to = positions.get(arrow.to);
   if (froms.length === 0 || !to) return null;
-  // A centroid of several seats is not a token: start right there. The tip sits HEAD_TIP past the path end.
-  const { x1, y1, cx, cy, x2, y2 } = bentArrow(centroid(froms), to, froms.length === 1 ? pad : 0, pad + HEAD_TIP);
-  const ex = x1 + (cx - x1) * 0.05, ey = y1 + (cy - y1) * 0.05;
-  return { d: `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`, d0: `M${x1} ${y1} Q${x1} ${y1} ${ex} ${ey}` };
+  // The tip sits HEAD_TIP past the path end. A centroid of several seats is not a token: start right there.
+  const points = names.length === 1 && names[0] === arrow.to
+    ? selfLoop(to, pad + HEAD_TIP)
+    : quadCubics(bentArrow(centroid(froms), to, froms.length === 1 ? pad : 0, pad + HEAD_TIP));
+  return { d: pathData(points), d0: pathData(shrink(points, 0.05)) };
 }
 
 /** Arrowhead marker for one tone; its fill comes from the tbl-head-<tone> class. */

@@ -63,7 +63,7 @@ class UserFlowTest {
         .perform(get("/user/me").session(session))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.username").value("wolf-user"))
-        .andExpect(jsonPath("$.email").value("wolf@test.it"));
+        .andExpect(jsonPath("$.email").value("wolf-user@lupus.com")); // the body email was ignored
   }
 
   @Test
@@ -136,7 +136,7 @@ class UserFlowTest {
             .content("{\"currentPassword\": \"%s\"}".formatted(PASSWORD)))
         .andExpect(status().isNoContent());
 
-    assertThat(login("wolf@test.it", PASSWORD)).isEqualTo(401);
+    assertThat(login("wolf-user@lupus.com", PASSWORD)).isEqualTo(401);
     mockMvc
         .perform(post("/signup").with(csrf()).contentType(MediaType.APPLICATION_JSON)
             .content("{\"username\": \"other-user\", \"email\": \"wolf@test.it\", \"password\": \"%s\"}".formatted(PASSWORD)))
@@ -146,6 +146,31 @@ class UserFlowTest {
             .content("{\"username\": \"wolf-user\", \"email\": \"third@test.it\", \"password\": \"%s\"}".formatted(PASSWORD)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.field").value("username"));
+  }
+
+  @Test
+  void renameUpdatesTheEmail() throws Exception {
+    MockHttpSession session = signup("wolf-user", "wolf@test.it");
+
+    mockMvc
+        .perform(put("/user/me").with(csrf()).session(session).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"currentPassword\": \"%s\", \"username\": \"new-wolf\"}".formatted(PASSWORD)))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/user/me").session(session))
+        .andExpect(jsonPath("$.email").value("new-wolf@lupus.com"));
+  }
+
+  @Test
+  void oldUsernameIsFreeAfterRename() throws Exception {
+    MockHttpSession session = signup("wolf-user", "wolf@test.it");
+    mockMvc
+        .perform(put("/user/me").with(csrf()).session(session).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"currentPassword\": \"%s\", \"username\": \"new-wolf\"}".formatted(PASSWORD)))
+        .andExpect(status().isOk());
+
+    signup("wolf-user", "again@test.it"); // 201: the old email wolf-user@lupus.com was moved away by the rename
   }
 
   @Test

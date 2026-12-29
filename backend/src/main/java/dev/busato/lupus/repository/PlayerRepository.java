@@ -15,11 +15,7 @@ public interface PlayerRepository extends JpaRepository<Player, UUID> {
 
   boolean existsByUsernameIgnoreCase(String username);
 
-  boolean existsByEmail(String email);
-
   boolean existsByUsernameIgnoreCaseAndIdNot(String username, UUID id);
-
-  boolean existsByEmailAndIdNot(String email, UUID id);
 
   Optional<Player> findByIdAndDeletedAtIsNull(UUID id);
 

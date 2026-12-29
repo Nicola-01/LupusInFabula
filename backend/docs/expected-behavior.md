@@ -402,3 +402,71 @@ Le partite di altri utenti non compaiono.
 - `POST /login` e `POST /signup` invariati (non intercettati dal forward). `GET /api/village/{id}` e le altre API invariate.
 - Rotta sconosciuta (`GET /nope`) → 404 `ProblemDetail`.
 - Ogni risposta ha `X-Frame-Options: SAMEORIGIN` (non `DENY`): `GET /backgrounds/x.html` (o qualunque URL) → header `SAMEORIGIN`.
+
+## 23. Email generata dallo username — `testato` (`UserFlowTest`, `AuthFlowTest`, `AuthServiceTest`, `UserServiceTest`, `PlayerRepositoryTest`)
+- `POST /signup` `{"username","password"}` (senza email) → 201; l'account ha email `<username>@lupus.com` in minuscolo
+  (`Wolf-User` → `wolf-user@lupus.com`); `GET /user/me` la restituisce.
+- Un campo `email` nel body di `/signup` viene ignorato: 201, l'email è comunque `<username>@lupus.com`.
+- `PUT /user/me` con un nuovo `username` (e `currentPassword`) → 200; l'email diventa `<nuovo>@lupus.com`.
+- Dopo il cambio, il vecchio username è libero: `POST /signup` con il vecchio nome → 201.
+- Login per email: `wolf-user@lupus.com` funziona (anche in maiuscolo); la vecchia email di un account rinominato non funziona più.
+- Account esistenti: tengono la loro email finché non cambiano username (nessuna migrazione).
+- Cambiare solo la password non cambia l'email.
+- `GET /user/{username}` (profilo altrui) resta senza `email`; `PUT /user/me` con `email` nel body: il campo viene ignorato.
+
+## 24. Bozza dell'attacco del branco in diretta (MASTER_FREE) — `da testare` (base in `GameSocketHandlerTest`, `GameSocketFlowTest`)
+- Solo in MASTER_FREE, di notte (`NIGHT`), partita non finita: il branco vivo (`packTonight`) condivide la bozza. Fuori da questo, il messaggio è ignorato.
+- Client → server: `{"type":"pack","draft":{"attack":"MAUL","actor":"Japo","targets":["Nick"]}}`. `attack` è `null` o assente, oppure `MAUL`, `EXPLORE`, `RAGE`; `actor` è `null` o assente, oppure una stringa; `targets` è un array di al più 2 stringhe (`[]` = nessun bersaglio per ora).
+- Server → altri membri vivi del branco: `{"type":"pack","round":1,"sender":"aiorT","draft":{"attack":"MAUL","actor":"Japo","targets":["Nick"]}}`.
+  Il `sender` e il `round` li mette il server (il mittente non può falsificarli). Il `draft` è ricomposto dal server con i tre campi sempre presenti: i `null` restano `null` (es. `{"attack":"EXPLORE","actor":null,"targets":[]}`).
+- Una bozza parziale (solo l'attacco, o nessun actor e nessun bersaglio) è accettata e inoltrata così com'è.
+- Mai al mittente, mai agli anonimi, mai ai non membri, mai ai morti (non sono nel branco).
+- Ignorati senza risposta né chiusura (la connessione resta aperta, nessuno riceve nulla): mittente anonimo o non membro;
+  `draft` non oggetto (anche un array o una stringa); `attack` diverso da `MAUL`/`EXPLORE`/`RAGE`/`null`; `actor` non stringa e non `null`;
+  `targets` assente, non array, con più di 2 elementi o con elementi non stringa (anche `null`); JSON rotto; `type` diverso da `pack`.
+- Un membro vivo che si connette durante la notte riceve la bozza degli altri membri (stesso round, ancora nel branco); non riceve la propria.
+  Un non membro o un anonimo non riceve nulla.
+- La bozza non è una conferma: la POST resta l'unica conferma (nessun cambiamento in `pending` o nella notte).
+- Nuova bozza dello stesso membro: sostituisce la precedente (per il client che entra dopo).
+- Stanza vuota (tutti disconnessi): le bozze del branco spariscono; chi entra dopo non riceve nulla.
+- Test di integrazione (`GameSocketFlowTest`): partita MASTER_FREE con 2 WOLF, 1 SEER, 5 FARMER; `wolf1` manda la bozza
+  `{"attack":"MAUL","actor":"wolf2","targets":[...]}` → `wolf2` riceve il messaggio esatto (round 1, sender `wolf1`), `wolf1`, il veggente e l'anonimo non
+  ricevono nulla; poi il veggente manda la bozza → `wolf2` non riceve nulla.
+- Test unitari (`GameSocketHandlerTest`): bozza parziale con `null` accettata e inoltrata con i `null`; attacco non valido, tre `targets`, `draft` come array: ignorati.
+
+## 25. Attacco collettivo del branco — `da testare` (base in `MasterFreeFlowTest`, `MasterFreeEdgeFlowTest`, `TableTest`, `GameLogFlowTest`, `GameSocketHandlerTest`)
+Regole in `rules.md` (regola 43, MASTER_FREE B). Il mazzo pubblico decide: senza `ILLUSIONIST` e senza `KAMIKAZE` con conteggio > 0 l'attacco è **collettivo**. Ma è di tutto il branco solo se, oltre al mazzo, più di un seat vivo può attaccare e nessuno ha `EXPLORE` o `RAGE` (sezione 27 per il resto).
+- `ActionOptionResponse.collective` (`GET /game/actions`, partita con master e MASTER_FREE): `true` sull'opzione `MAUL` quando il mazzo è collettivo **e** l'attacco è del branco intero; `false` su tutto il resto. Vale anche se il kamikaze è morto o non distribuito, perché conta il mazzo.
+- MASTER_FREE, attacco del branco intero (mazzo collettivo, due lupi normali vivi): due lupi con `actor` diverso e la stessa vittima → la notte si risolve (VOTE). Il server sostituisce l'`actor` con il primo lupo vivo per posto che può attaccare; la riga salvata è quella. Un lupo solo con la stessa vittima non basta: l'altro deve confermare.
+- `ActionsResponse.pack`: per un membro vivo del branco, di notte in MASTER_FREE e finché il branco può attaccare, i lupi vivi per posto (anche il cucciolo e il dorky entrato). Per tutti gli altri (veggente, passante, morto, anonimo), giorno, notte senza attacco possibile e partite con master: `[]`.
+- `LogEntryResponse.actors`: una riga `MAUL` in attacco collettivo → il branco vivo all'inizio di quella notte (`Table.packAt`), per posto. Ogni altra riga → l'attore singolo. Se l'attore è nascosto (per esempio la peste di giorno) → `[]`.
+  Visibilità delle righe invariata: un passante non vede nessuna riga di notte (`publicLog`).
+  Limite noto: con l'attaccante che decide (sezione 27) la riga `MAUL` del mazzo collettivo mostra ancora tutto il branco, perché il log non ricalcola la regola per la notte passata.
+- `Table.packAt(round)`: alla notte di `round` sono nel branco i lupi, il berserker, l'esploratore e il cucciolo vivi; il dorky se ha indicato un seat del branco (lupo, berserker, esploratore, cucciolo) in un round **precedente**, o se nessuno di questi era vivo a inizio di quella notte. Un lupo morto di notte o di giorno nel suo round di morte è nel branco per la notte di quel round, e fuori dopo.
+- WebSocket: la bozza parziale di un lupo (`{"attack":"MAUL","actor":null,"targets":[]}`) è inoltrata; `attack` fuori dai tre valori, tre `targets`, o `draft` come array: ignorati (sezione 24).
+- Le partite già salvate: le loro righe si leggono con la stessa regola (`packAt` usa solo le morti e lo storico già scritti).
+
+## 26. Peste di notte: solo lo spargitore, anche su se stesso — `da testare` (base in `MasterFreeFlowTest`)
+- Di notte la `PLAGUE` è l'unzione dello spargitore (il suo solo potere notturno). Nessun altro la vede: il veggente ha solo `INVESTIGATE`, il lupo solo `MAUL`.
+- `GET /game/actions` dello spargitore: `PLAGUE` con `actors` = solo lui, e `targets` che include lui stesso (può ungere se stesso).
+- Lo spargitore che si unge da solo (`PLAGUE` con actor e target = sé) è accettato; la notte attende gli altri.
+- Di giorno e in EXTRA la segnalazione resta a tutti i vivi (`actors` = tutti i vivi, non se stessi come bersaglio): invariato.
+
+## 27. Il lupo che attacca decide da solo — `da testare` (base in `MasterFreeFlowTest`, `MasterFreeEdgeFlowTest`)
+Regole in `rules.md` (MASTER_FREE B, regola 43). Il branco sceglie insieme in diretta **chi** attacca (bozze, sezione 24); poi solo quel lupo conferma attaccante e bersaglio. Gli altri lupi non confermano mai (un loro POST con `actor` diverso da sé è 400). `attackerDecides` è falso solo per l'attacco del branco intero (sezione 25).
+- Mazzo con kamikaze (o illusionista), due lupi vivi: il lupo che attacca manda `MAUL` con `actor` = sé. La notte si risolve quando anche gli altri non di branco hanno confermato (veggente, farmers con `SLEEP`). Il secondo lupo non deve confermare.
+- Un lupo che indica un altro lupo come `actor`: 400 ("Only the wolf that attacks can confirm the attack").
+- Un secondo lupo mentre il primo ha un attacco in corso (anche con `actor` = sé): 409 ("Another wolf already confirmed the attack"). Il primo lupo sostituisce il proprio attacco finché la notte è aperta (come prima).
+- Esploratore vivo, mazzo collettivo, con un altro lupo: l'esploratore da solo fa `EXPLORE` (la notte si risolve), e da solo fa `MAUL` con la riga salvata che ha `actor` = esploratore; il lupo, se conferma con `actor` = esploratore, è 400.
+- Mazzo collettivo, due lupi normali: il branco intero, quindi vale la sezione 25 (entrambi servono).
+- Lupo più cucciolo che non può attaccare: il lupo da solo basta, la notte si risolve; il POST del cucciolo (con `actor` = lupo o = sé) è 400.
+- Timer: con l'attaccante confermato la notte si chiude con la sua vittima; senza, il timer chiude la notte senza attacco (nessuna morte per il branco).
+- `pending` mostra le conferme a tutto il branco vivo (come prima): la riga dell'attaccante è visibile agli altri lupi.
+- Limite noto (comment nel codice): il server non verifica che il branco sia d'accordo su chi attacca; la scelta resta una bozza. Vedi `shortcut:` in `MasterFreeService.confirmPack`.
+
+## 28. Scritture concorrenti sulla stessa partita (lock) — `da testare` (base in `MasterFreeConcurrencyFlowTest`)
+Le scritture su una partita in corso (`POST /game/actions/{id}`, `POST /game/status/{id}`) prendono il lock pessimistico sulla riga della partita (`GameRepository.findByPublicIdForUpdate`): due richieste sulla stessa partita si eseguono una dopo l'altra. Le letture (GET) non prendono il lock. Test senza `@Transactional`: ogni richiesta committa da sola.
+- Partita MASTER_FREE con sei posti (lupo, veggente, quattro contadini; il master è uno dei sei). Le sei conferme della notte (veggente `INVESTIGATE`, lupo `MAUL` su un contadino, contadini `SLEEP`) inviate nello stesso istante: tutte `200`, e poi `GET /game/actions` dà `subphase` = `VOTE`.
+- Subito dopo, i sei voti del giorno inviati nello stesso istante (il morto vota): tutti `200`, tre voti al lupo e tre al veggente, quindi pareggio: `subphase` = `BALLOT_1`.
+- Senza il lock la prima prova fallisce: la partita resta in `NIGHT` (`expected "VOTE" but was "NIGHT"`).
+- `GameCommandService.command` (timer, TIMEOUT, rewind, skip, fine) e `GamePlayService.play` usano il lock; `GET /game/actions`, `GET /game/log` e gli insight no.
