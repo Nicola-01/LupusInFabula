@@ -42,27 +42,97 @@ export function tablePhase(subphase: Subphase): "NIGHT" | "DAY" {
   return subphase === "NIGHT" ? "NIGHT" : "DAY";
 }
 
+/** Usernames the plague killed by day (a night PLAGUE row only anoints). */
+export const plagueVictims = (logs: Log[]): Set<string> =>
+  new Set(logs.flatMap((log) => (log.type === "PLAGUE" && log.phase === "DAY" && log.target ? [log.target] : [])));
+
 /** Who acted in a row: the whole pack for a collective MAUL, otherwise the single actor; none when hidden. */
 export const actorsOf = (log: Log): string[] => (log.actors.length > 0 ? log.actors : log.actor ? [log.actor] : []);
 
-/** Arrows of one step: votes as ink arrows voter -> target, other actions as evil arrows, one per actor. Rows without a target are skipped. */
+/** Arrows of one step: votes as ink arrows voter -> target, other actions as evil arrows, one per actor. Rows without a target, day plagues and last chances are skipped. */
 export function stepArrows(logs: Log[]): Arrow[] {
   return logs.flatMap((log) => {
     const target = log.target;
-    if (!target) return [];
+    // a day PLAGUE row is a death told by the mask: its actor is always the spreader, even when he is the one who died
+    // a LAST_CHANCE row always targets the carpenter himself
+    if (!target || log.type === "LAST_CHANCE" || (log.type === "PLAGUE" && log.phase === "DAY")) return [];
     const tone = log.type === "VOTE" ? ("ink" as const) : ("evil" as const);
     return actorsOf(log).map((from) => ({ from, to: target, tone }));
   });
 }
 
-/** Players as they were at the end of step i: deaths after it are undone. */
+/** The nearest alive seat on each side of `name` (circular, the dead skipped). Mirrors DayResolver.nearestAlive. */
+function nearestAlive(seats: Player[], alive: Set<string>, name: string): string[] {
+  const n = seats.length;
+  const index = seats.findIndex((p) => p.username === name);
+  const found: string[] = [];
+  for (const step of [-1, 1]) {
+    for (let k = 1; k < n; k++) {
+      const candidate = seats[(index + k * step + n) % n].username;
+      if (alive.has(candidate)) {
+        found.push(candidate);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/** The anointed alive at the end of step i, in seat order. Mirrors DayResolver.anointedToday, replayed step by step. */
+export function anointedAt(players: Player[], steps: ReplayStep[], i: number): string[] {
+  if (!steps[i]) return [];
+  const { round: r, subphase } = steps[i];
+  const seats = [...players].sort((a, b) => a.seat - b.seat);
+  // dead since the previous night, or killed in this round's night: not alive at dawn
+  const deadAtDawn = (p: Player) => p.deathRound !== null && (p.deathRound < r || (p.deathRound === r && p.deathSubphase === "NIGHT"));
+  const alive = new Set(seats.filter((p) => !deadAtDawn(p)).map((p) => p.username));
+  const anointed = new Set<string>();
+
+  // the night's last PLAGUE that was not blocked
+  let nightTarget: string | null = null;
+  for (const log of steps.find((s) => s.round === r && s.subphase === "NIGHT")?.logs ?? []) {
+    if (log.type === "PLAGUE" && log.phase === "NIGHT" && log.blocked !== true) nightTarget = log.target;
+  }
+  if (nightTarget !== null && alive.has(nightTarget)) anointed.add(nightTarget);
+
+  for (const step of steps.slice(0, i + 1)) {
+    if (step.round !== r || step.subphase === "NIGHT") continue;
+    if (step.subphase === "EXTRA") {
+      // the stake victims die before the EXTRA plagues: they do not pass the plague on
+      const plagued = step.logs.filter((log) => log.type === "PLAGUE").map((log) => log.target);
+      for (const name of step.deaths) if (!plagued.includes(name)) alive.delete(name);
+    }
+    for (const log of step.logs) {
+      if (log.type !== "PLAGUE" || !log.target || !seats.some((p) => p.username === log.target)) continue;
+      alive.delete(log.target);
+      for (const name of nearestAlive(seats, alive, log.target)) anointed.add(name);
+    }
+  }
+
+  // whoever is dead at the end of step i is no longer anointed (not alive)
+  const deadAtEnd = (p: Player) =>
+    p.deathRound !== null && (p.deathRound < r || (p.deathRound === r && p.deathSubphase !== null && rank(p.deathSubphase) <= rank(subphase)));
+  return seats.filter((p) => anointed.has(p.username) && !deadAtEnd(p)).map((p) => p.username);
+}
+
+/** The anointed of step i who were not anointed in step i-1 of the same round (all of them at the first step of a round). */
+export function newlyAnointed(players: Player[], steps: ReplayStep[], i: number): string[] {
+  const now = anointedAt(players, steps, i);
+  if (i === 0 || steps[i - 1].round !== steps[i].round) return now;
+  const before = new Set(anointedAt(players, steps, i - 1));
+  return now.filter((name) => !before.has(name));
+}
+
+/** Players as they were at the end of step i: deaths after it are undone; `anointed` is the plague's state then. */
 export function playersAt(players: Player[], steps: ReplayStep[], i: number): Player[] {
+  const anointed = new Set(anointedAt(players, steps, i));
   return players.map((p) => {
     const at =
       p.deathRound !== null && p.deathSubphase !== null
         ? steps.findIndex((s) => s.round === p.deathRound && s.subphase === p.deathSubphase)
         : -1;
-    return at !== -1 && at <= i ? p : { ...p, dead: false, deathPhase: null, deathRound: null, deathSubphase: null };
+    const base = at !== -1 && at <= i ? p : { ...p, dead: false, deathPhase: null, deathRound: null, deathSubphase: null };
+    return { ...base, anointed: anointed.has(p.username) };
   });
 }
 

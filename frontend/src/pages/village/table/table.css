@@ -193,6 +193,31 @@
   transform-box: fill-box;
   transform-origin: center;
 }
+/* A plague death (PlagueMask.tsx PlagueDeath): the final state, also on page load and with reduced motion. */
+.tbl-plague-dead {
+  filter: saturate(0.35) brightness(0.8);
+}
+.tbl-plague-dead-mask,
+.tbl-plague-puff {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tbl-plague-lit {
+  opacity: 0;
+}
+/* The puffs of a death: over the whole stage, so they pass under the seats. */
+.tbl-plague-spread {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.tbl-plague-puff {
+  opacity: 0;
+  filter: blur(0.6px);
+}
 /* The mask as the report button of a day plague report (PlagueReport.tsx): the button sits over the token, the mask's centre is the token's centre. */
 .tbl-plague-report {
   position: absolute;
@@ -311,6 +336,31 @@
   .tbl-plague-eyes {
     animation: tbl-plague-blink 4s infinite;
   }
+  /* A death seen on the table (PlagueDeath, dying): the mask slides to the other side of the token, the eyes go out, the token greys. */
+  .tbl-plague-dying .tbl-plague-dead-mask {
+    animation: tbl-plague-cover 0.9s cubic-bezier(0.5, 0, 0.3, 1.25) both;
+  }
+  .tbl-plague-dying .tbl-plague-lit {
+    animation: tbl-plague-lit 1.6s ease-in 0.3s both;
+  }
+  .tbl-plague-dying .tbl-plague-shut {
+    animation: tbl-plague-shut 0.3s 1.8s both;
+  }
+  .tbl-plague-dying {
+    animation: tbl-plague-gray 1s ease-in 1.9s both;
+  }
+  /* The seat stays full while it dies, then fades to the opacity of the dead. */
+  :has(> .tbl-seat > .tbl-plague-dying) {
+    animation: tbl-plague-fade 1s ease-in 1.9s both;
+  }
+  /* The green puffs to the anointed neighbours (PlagueSpread). */
+  .tbl-plague-spread .tbl-plague-puff {
+    animation: tbl-plague-go 1s cubic-bezier(0.5, 0, 0.6, 1) var(--d) both;
+  }
+  /* A neighbour's mask pops in (PlagueMask, caught). `scale`, not `transform`: the token keeps its translate. */
+  .tbl-plague-caught {
+    animation: tbl-plague-caught 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) 2.4s both;
+  }
   .tbl-arrow {
     animation: tbl-march 1.2s linear infinite;
     transition: d 500ms ease-in-out, opacity 300ms;
@@ -387,5 +437,60 @@
   }
   47% {
     opacity: 0.1;
+  }
+}
+@keyframes tbl-plague-cover {
+  /* starts as the living mask (beak right) and turns while it slides */
+  from {
+    transform: translate(29px, 0) scale(-1, 1);
+  }
+}
+@keyframes tbl-plague-lit {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.2;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes tbl-plague-shut {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tbl-plague-fade {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes tbl-plague-gray {
+  from {
+    filter: none;
+  }
+}
+@keyframes tbl-plague-go {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(var(--x), var(--y)) scale(1.2);
+    opacity: 0;
+  }
+}
+@keyframes tbl-plague-caught {
+  from {
+    opacity: 0;
+    scale: 0.3;
   }
 }

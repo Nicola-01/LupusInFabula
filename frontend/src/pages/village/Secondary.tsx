@@ -47,6 +47,7 @@ export function Secondary({
   insights,
   logs,
   players,
+  allPlayers,
   me,
   commands,
   covered = false,
@@ -55,6 +56,8 @@ export function Secondary({
   insights: S["InsightsResponse"] | null;
   logs: S["LogEntryResponse"][];
   players: S["GamePlayerResponse"][];
+  /** the full, un-rewound players: the actions need the whole game, the past step's `players` is rewound */
+  allPlayers: S["GamePlayerResponse"][];
   me?: string;
   /** Kept for callers: the master section is shown whenever `commands` is set. */
   isMaster: boolean;
@@ -66,7 +69,7 @@ export function Secondary({
   const deckTotal = Object.values(deck).reduce((sum, n) => sum + n, 0);
   // accordion: only Actions starts open, and opening one section folds the others
   const [openIds, setOpenIds] = useState<string[]>(["private"]);
-  const rows = insights ? actionRows(logs, insights, players) : null;
+  const rows = insights ? actionRows(logs, insights, allPlayers) : null;
   const toggle = (id: string) => setOpenIds((cur) => (cur.includes(id) ? [] : [id]));
   const sec = (id: string) => ({ open: openIds.includes(id), onToggle: () => toggle(id) });
 

@@ -9,7 +9,7 @@ import { PlagueMask } from "./PlagueMask";
  * The plague mask of an anointed seat as a button: it opens the report (day). Progress in the popover (MASTER_FREE: a meter of the
  * reports needed), or the master's note when the master decides. Sits beside the token button, never inside it.
  */
-export function PlagueReport({ username, target, sending, onReport }: { username: string; target: PlagueTarget; sending: boolean; onReport: () => void }) {
+export function PlagueReport({ username, target, sending, onReport, caught, table }: { username: string; target: PlagueTarget; sending: boolean; onReport: () => void; caught: boolean; table: string }) {
   const { t } = useI18n();
   const { reports, needed, mine } = target;
   const open = t("game.plague.open", { name: username });
@@ -18,7 +18,7 @@ export function PlagueReport({ username, target, sending, onReport }: { username
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" className="tbl-plague-report" aria-label={label}>
-          <PlagueMask />
+          <PlagueMask username={username} table={table} caught={caught} />
           {reports > 0 && needed !== null && (
             <span className="tbl-plague-count" aria-hidden="true">
               {reports}/{needed}

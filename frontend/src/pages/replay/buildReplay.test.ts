@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "@/api/types";
-import { ballotCandidates, buildReplay, playersAt, stepArrows, stepCounts, tablePhase } from "./buildReplay";
+import { anointedAt, ballotCandidates, buildReplay, newlyAnointed, plagueVictims, playersAt, stepArrows, stepCounts, tablePhase } from "./buildReplay";
 
 type Log = S["LogEntryResponse"];
 type Player = S["GamePlayerResponse"];
@@ -117,6 +117,15 @@ describe("buildReplay", () => {
   });
 });
 
+describe("plagueVictims", () => {
+  it("takes the targets of the day PLAGUE rows, not of the night ones", () => {
+    const day = { ...log(1, "VOTE", "PLAGUE", "d"), target: "a" };
+    const night = { ...log(1, "NIGHT", "PLAGUE", "d"), target: "b" };
+    const noTarget = { ...log(1, "VOTE", "PLAGUE", "d"), target: null };
+    expect(plagueVictims([day, night, noTarget])).toEqual(new Set(["a"]));
+  });
+});
+
 describe("tablePhase", () => {
   it("is night only for the night subphase", () => {
     expect(tablePhase("NIGHT")).toBe("NIGHT");
@@ -140,6 +149,17 @@ describe("stepArrows", () => {
     const noTarget = log(1, "NIGHT", "SLEEP", "ann");
     const noActor = { ...log(1, "NIGHT", "MAUL", "x"), actor: null, actors: [], target: "bob" };
     expect(stepArrows([noTarget, noActor])).toEqual([]);
+  });
+
+  it("draws no arrow for a day plague (a death, not a choice), but keeps the night anointing", () => {
+    const night = { ...log(2, "NIGHT", "PLAGUE", "spreader"), target: "ann" };
+    const day = { ...log(2, "VOTE", "PLAGUE", "spreader"), target: "ann" };
+    const self = { ...log(2, "VOTE", "PLAGUE", "spreader"), target: "spreader" };
+    expect(stepArrows([night, day, self])).toEqual([{ from: "spreader", to: "ann", tone: "evil" }]);
+  });
+
+  it("draws no arrow for the carpenter's last chance (the target is always himself)", () => {
+    expect(stepArrows([{ ...log(1, "EXTRA", "LAST_CHANCE", "carp"), target: "carp" }])).toEqual([]);
   });
 });
 
@@ -191,5 +211,86 @@ describe("ballotCandidates", () => {
 
   it("with places 1 takes everyone tied at the top", () => {
     expect(ballotCandidates({ a: 4, b: 4, c: 1 }, 1).sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("anointedAt", () => {
+  // five seats a..e in a circle; `deaths` maps a username to its death
+  const five = (deaths: Record<string, { round: number; subphase: Player["deathSubphase"] }> = {}) =>
+    ["a", "b", "c", "d", "e"].map((name, i) => player(i + 1, name, deaths[name]));
+  const plague = (round: number, subphase: Log["subphase"], target: string, extra: Partial<Log> = {}): Log => ({ ...log(round, subphase, "PLAGUE", "d"), target, ...extra });
+
+  it("anoints the night target, alive at the end of the night", () => {
+    const logs = [plague(1, "NIGHT", "a")];
+    const players = five();
+    const steps = buildReplay(logs, players);
+    expect(anointedAt(players, steps, 0)).toEqual(["a"]);
+  });
+
+  it("a blocked night plague anoints nobody", () => {
+    const logs = [plague(1, "NIGHT", "a", { blocked: true })];
+    const players = five();
+    expect(anointedAt(players, buildReplay(logs, players), 0)).toEqual([]);
+  });
+
+  it("a night target killed the same night is not anointed", () => {
+    const logs = [plague(1, "NIGHT", "a")];
+    const players = five({ a: { round: 1, subphase: "NIGHT" } });
+    expect(anointedAt(players, buildReplay(logs, players), 0)).toEqual([]);
+  });
+
+  it("contagion goes to both neighbours, skipping a dead seat and wrapping around the table", () => {
+    // b (seat 2) dies at night; a is anointed, then dies at the vote: e (wrap) and c (past b) are anointed
+    const logs = [{ ...log(1, "NIGHT", "MAUL", "d"), target: "b" }, plague(1, "NIGHT", "a"), plague(1, "VOTE", "a")];
+    const players = five({ b: { round: 1, subphase: "NIGHT" }, a: { round: 1, subphase: "VOTE" } });
+    const steps = buildReplay(logs, players);
+    expect(anointedAt(players, steps, 1)).toEqual(["c", "e"]);
+  });
+
+  it("two PLAGUE rows in one step chain: the second victim passes the plague on", () => {
+    // a anointed at night; at the vote a dies (passes to b and e), then b dies (passes to c; a is dead)
+    const logs = [plague(1, "NIGHT", "a"), plague(1, "VOTE", "a"), plague(1, "VOTE", "b")];
+    const players = five({ a: { round: 1, subphase: "VOTE" }, b: { round: 1, subphase: "VOTE" } });
+    const steps = buildReplay(logs, players);
+    expect(anointedAt(players, steps, 1)).toEqual(["c", "e"]);
+  });
+
+  it("an EXTRA stake victim is not a neighbour of the EXTRA plague", () => {
+    // b is voted out in EXTRA; a (anointed) dies to an EXTRA plague: the plague passes to c and e, not to b
+    const logs = [plague(1, "NIGHT", "a"), plague(1, "EXTRA", "a")];
+    const players = five({ a: { round: 1, subphase: "EXTRA" }, b: { round: 1, subphase: "EXTRA" } });
+    const steps = buildReplay(logs, players);
+    expect(anointedAt(players, steps, 1)).toEqual(["c", "e"]);
+  });
+
+  it("a new round starts clean", () => {
+    const logs = [plague(1, "NIGHT", "a"), log(2, "NIGHT", "SLEEP", "c")];
+    const players = five();
+    const steps = buildReplay(logs, players);
+    expect(anointedAt(players, steps, 0)).toEqual(["a"]);
+    expect(anointedAt(players, steps, 1)).toEqual([]);
+  });
+});
+
+describe("newlyAnointed", () => {
+  it("excludes the ones already anointed in the previous step", () => {
+    const logs = [
+      { ...log(1, "NIGHT", "PLAGUE", "d"), target: "a" },
+      log(1, "VOTE", "VOTE", "c"),
+      { ...log(1, "BALLOT_1", "PLAGUE", "d"), target: "a" },
+    ];
+    const players = [1, 2, 3, 4, 5].map((seat, i) => player(seat, "abcde"[i], seat === 1 ? { round: 1, subphase: "BALLOT_1" } : undefined));
+    const steps = buildReplay(logs, players);
+    expect(newlyAnointed(players, steps, 1)).toEqual([]);
+    expect(newlyAnointed(players, steps, 2)).toEqual(["b", "e"]);
+  });
+});
+
+describe("playersAt anointed", () => {
+  it("sets anointed on every player", () => {
+    const logs = [{ ...log(1, "NIGHT", "PLAGUE", "d"), target: "b" }];
+    const players = [1, 2, 3].map((seat) => player(seat, "abc"[seat - 1]));
+    const steps = buildReplay(logs, players);
+    expect(playersAt(players, steps, 0).map((p) => p.anointed)).toEqual([false, true, false]);
   });
 });

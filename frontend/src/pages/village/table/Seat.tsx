@@ -5,15 +5,18 @@ import { cn } from "@/lib/utils";
 import { plural, useI18n, type TranslateFn } from "@/i18n";
 import type { Point } from "./geometry";
 import type { PlagueTarget } from "../play/playState";
-import { PlagueMask, PlagueSmoke } from "./PlagueMask";
+import { PlagueDeath, PlagueMask, PlagueSmoke } from "./PlagueMask";
 import { PlagueReport } from "./PlagueReport";
 
 export type SeatProps = {
   username: string;
   position: Point;
   dead: boolean;
+  plagued: boolean; // dead of the plague: the mask is shown over the skull's token
   role: RoleName | null; // only the roles the viewer may see
   anointed: boolean; // alive and anointed by the plague (public)
+  caught: boolean; // anointed next to a plague death: its mask pops in
+  table: string; // identity of the table (see plagueMemory.ts)
   /** a day plague report on this seat: the mask becomes the report button (a sibling of the token) */
   report?: { target: PlagueTarget; sending: boolean; onReport: () => void };
   covered: boolean; // face down even if the role is known
@@ -34,8 +37,8 @@ export type SeatProps = {
 const initials = (name: string) => (name.match(/[A-Za-z0-9]/g) ?? ["?"]).slice(0, 2).join("").toUpperCase();
 
 /** Accessible name: the username plus the states, e.g. "Kevin, you, 2 votes, valid target". */
-function seatLabel(t: TranslateFn, { username, dead, anointed, mine, votes, order, target, selected }: Pick<SeatProps, "username" | "dead" | "anointed" | "mine" | "votes" | "order" | "target" | "selected">) {
-  return [username, dead && t("game.seat.dead"), anointed && t("game.seat.anointed"), mine && t("game.you"), votes !== undefined && votes > 0 && plural(t, "game.seat.votes", votes), order !== undefined && t("game.seat.order", { n: order }), target && t("game.seat.target"), selected && t("game.seat.selected")]
+function seatLabel(t: TranslateFn, { username, dead, plagued, anointed, mine, votes, order, target, selected }: Pick<SeatProps, "username" | "dead" | "plagued" | "anointed" | "mine" | "votes" | "order" | "target" | "selected">) {
+  return [username, dead && t(plagued ? "game.seat.plagued" : "game.seat.dead"), anointed && t("game.seat.anointed"), mine && t("game.you"), votes !== undefined && votes > 0 && plural(t, "game.seat.votes", votes), order !== undefined && t("game.seat.order", { n: order }), target && t("game.seat.target"), selected && t("game.seat.selected")]
     .filter(Boolean)
     .join(", ");
 }
@@ -85,7 +88,7 @@ function RoleBadge({ role, covered }: { role: RoleName | null; covered: boolean 
 
 /** One seat: a token (a button when tappable), the name below it, and the badges. */
 export function Seat(props: SeatProps) {
-  const { username, position, dead, role, anointed, report, covered, votes, order, mine, glow, target, selected, tone, tappable, interactive, faded, onTap } = props;
+  const { username, position, dead, plagued, role, anointed, caught, table, report, covered, votes, order, mine, glow, target, selected, tone, tappable, interactive, faded, onTap } = props;
   const { t } = useI18n();
   const { bg, ink } = useUserColor(username);
   // a dead player who can be chosen now (the medium's target) is not faded
@@ -109,11 +112,12 @@ export function Seat(props: SeatProps) {
         style={{ backgroundColor: dead ? "#6b6259" : bg, color: dead ? undefined : ink }}
       >
         <TokenFace username={username} dead={dead} />
+        {plagued && <PlagueDeath username={username} table={table} />}
         <RoleBadge role={role} covered={covered} />
-        {anointed && !report && <PlagueMask />}
+        {anointed && !report && <PlagueMask username={username} table={table} caught={caught} />}
         <VoteBadge votes={votes ?? order} />
       </button>
-      {report && <PlagueReport username={username} target={report.target} sending={report.sending} onReport={report.onReport} />}
+      {report && <PlagueReport username={username} target={report.target} sending={report.sending} onReport={report.onReport} caught={caught} table={table} />}
       <span className="tbl-text-shadow pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-xs leading-tight font-bold" aria-hidden="true">
         {username}
         {mine && ` (${t("game.you")})`}

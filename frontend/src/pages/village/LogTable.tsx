@@ -31,8 +31,8 @@ export function VoteTally({ votes }: { votes: { target: string; voters: string[]
 export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: string[] }) {
   const { t } = useI18n();
   const { verbLabel } = useLabels();
-  // a plague row with no actor: the public target, anointed (night) or dead of the plague (day)
-  if (log.type === "PLAGUE" && actors.length === 0 && log.target) {
+  // a plague row with no visible actor, or a day plague: the public target, anointed (night) or dead of the plague (day)
+  if (log.type === "PLAGUE" && log.target && (log.phase === "DAY" || actors.length === 0)) {
     return (
       <li className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
         <span className="inline-flex items-center gap-1.5">
@@ -53,13 +53,13 @@ export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: st
         </span>
       ))}
       <span className="font-lf-heading text-sm text-lf-rubric">{actors.length > 1 && log.type === "MAUL" ? t("verb.MAUL_MANY") : verbLabel[log.type]}</span>
-      {log.target ? (
+      {log.target && log.type !== "LAST_CHANCE" ? (
         <span className="inline-flex items-center gap-1.5">
           <UserToken username={log.target} size="sm" />
           <b className="font-lf-heading">{log.target}</b>
         </span>
       ) : (
-        log.type !== "SLEEP" && <span className="font-lf-heading">{t("game.log.nobody")}</span>
+        log.type !== "SLEEP" && log.type !== "LAST_CHANCE" && <span className="font-lf-heading">{t("game.log.nobody")}</span>
       )}
       {log.blocked === true && <Badge variant="secondary">{t("game.log.blocked")}</Badge>}
       {log.seenWolf === true && <Badge variant="destructive">{t("game.log.wolf")}</Badge>}
