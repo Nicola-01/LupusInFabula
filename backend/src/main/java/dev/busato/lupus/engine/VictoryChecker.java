@@ -9,9 +9,6 @@ import java.util.Set;
 /** Who wins, if anybody, after the night or the day (section 7 and rules 12-16 of rules.md). */
 public final class VictoryChecker {
 
-  /** Rule 14, 16: they count for no side. */
-  private static final Set<Role> NO_SIDE = EnumSet.of(Role.GIUDA, Role.ILLUSIONIST, Role.DORKY);
-
   /** Rule 14: the others who can still kill a wolf. */
   private static final Set<Role> WOLF_KILLERS =
       EnumSet.of(Role.SHERIFF, Role.KAMIKAZE, Role.SAM, Role.PLAGUE_SPREADER);
@@ -50,11 +47,9 @@ public final class VictoryChecker {
     return hamsterAlive ? WinFaction.HAMSTER : WinFaction.FARMERS;
   }
 
-  /** Rule 14: the alive seats on no side, without the roles that count for no side. */
+  /** Rule 14: every alive seat outside the pack, whatever its faction. */
   private static long othersCount(Table table) {
-    return table.alive().stream()
-        .filter(s -> !table.inPack(s) && !NO_SIDE.contains(s.role()))
-        .count();
+    return table.alive().stream().filter(s -> !table.inPack(s)).count();
   }
 
   /** Rule 14: no alive seat outside the pack can still kill a wolf. */

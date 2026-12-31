@@ -141,6 +141,13 @@ class MasterFreeFlowTest {
     return "{\"votes\": [{\"voter\": \"%s\", \"target\": \"%s\"}]}".formatted(voter, target);
   }
 
+  /** Sets the role of every seat (bySeat[0] = seat 1): the roles are dealt at random, so the test fixes them. */
+  private void fixRoles(String publicId, Role... bySeat) {
+    for (GamePlayer gp : seats(publicId)) gp.setRole(bySeat[gp.getSeat() - 1]);
+    gamePlayerRepository.flush();
+    entityManager.clear();
+  }
+
   private List<GamePlayer> seats(String publicId) {
     Game game = gameRepository.findByPublicId(publicId).orElseThrow();
     return gamePlayerRepository.findSeats(game);
@@ -393,6 +400,45 @@ class MasterFreeFlowTest {
         .andExpect(jsonPath("$.deaths", contains(anointed)))
         .andExpect(jsonPath("$.winner", nullValue()));
     actionsOf(wolf, game).andExpect(jsonPath("$.plagueReports", empty()));
+  }
+
+  // a dead reporter's report stops counting: the report he made on another anointed drops out with his death
+  @Test
+  void plague_reportsOfADeadReporterDoNotCount() throws Exception {
+    String game = create("\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 5", null);
+    fixRoles(game, Role.WOLF, Role.PLAGUE_SPREADER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    String wolf = nameAt(game, 1);
+    String spreader = nameAt(game, 2);
+    String first = nameAt(game, 3);
+    String second = nameAt(game, 4);
+    String third = nameAt(game, 5);
+    String fourth = nameAt(game, 6);
+    String seventh = nameAt(game, 7);
+
+    // night 1: the spreader anoints seat 3, the wolf mauls seat 7
+    sleepers(game);
+    play(wolf, game, actions(act(wolf, "MAUL", seventh))).andExpect(status().isOk());
+    play(spreader, game, actions(act(spreader, "PLAGUE", first)))
+        .andExpect(jsonPath("$.subphase").value("VOTE"));
+
+    // day 1: six alive, the majority is four reports: seat 3 dies with the fourth
+    play(spreader, game, actions(act(spreader, "PLAGUE", first))).andExpect(jsonPath("$.deaths", empty()));
+    play(second, game, actions(act(second, "PLAGUE", first))).andExpect(jsonPath("$.deaths", empty()));
+    play(third, game, actions(act(third, "PLAGUE", first))).andExpect(jsonPath("$.deaths", empty()));
+    play(fourth, game, actions(act(fourth, "PLAGUE", first))).andExpect(jsonPath("$.deaths", contains(first)));
+
+    // the neighbours of seat 3, the spreader (seat 2) and seat 4, are anointed now; seat 4 reports the spreader
+    play(second, game, actions(act(second, "PLAGUE", spreader))).andExpect(jsonPath("$.deaths", empty()));
+    actionsOf(third, game)
+        .andExpect(jsonPath("$.plagueReports[0].target").value(spreader))
+        .andExpect(jsonPath("$.plagueReports[0].reports").value(1))
+        .andExpect(jsonPath("$.plagueReports[0].needed").value(3));
+
+    // seat 4 dies (three reports, the wolf among them): his report on the spreader no longer counts
+    play(wolf, game, actions(act(wolf, "PLAGUE", second))).andExpect(jsonPath("$.deaths", empty()));
+    play(third, game, actions(act(third, "PLAGUE", second))).andExpect(jsonPath("$.deaths", empty()));
+    play(fourth, game, actions(act(fourth, "PLAGUE", second))).andExpect(jsonPath("$.deaths", contains(second)));
+    actionsOf(third, game).andExpect(jsonPath("$.plagueReports", empty()));
   }
 
   @Test
@@ -891,6 +937,12 @@ class MasterFreeFlowTest {
 
     // the spreader anoints himself: accepted, and the night still waits for the others
     play(spreader, game, actions(act(spreader, "PLAGUE", spreader))).andExpect(status().isOk());
+    // the anointing is not a day report: nobody sees it counted, the night is still open
+    for (String user : everyone(game)) {
+      actionsOf(user, game)
+          .andExpect(jsonPath("$.subphase").value("NIGHT"))
+          .andExpect(jsonPath("$.plagueReports", empty()));
+    }
     play(seer, game, actions(act(seer, "INVESTIGATE", wolf))).andExpect(status().isOk());
     sleepers(game);
     play(wolf, game, actions(act(wolf, "MAUL", farmer)))

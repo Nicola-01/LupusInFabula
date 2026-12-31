@@ -26,6 +26,7 @@ const player = (seat: number, username: string, death?: { round: number; subphas
   seat,
   username,
   color: null,
+  anointed: false,
 });
 
 describe("buildReplay", () => {

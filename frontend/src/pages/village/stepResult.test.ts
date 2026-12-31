@@ -28,7 +28,14 @@ describe("stepResult", () => {
 
   it("reports a forward move with no deaths, round and subphase from the new state", () => {
     const r = stepResult(snap(status(1, "NIGHT"), alive), snap(status(1, "VOTE"), alive));
-    expect(r).toEqual({ round: 1, phase: "DAY", subphase: "VOTE", winner: null, deaths: [], eliminated: null, candidates: [], insights: [], toldBlocked: [] });
+    expect(r).toEqual({ round: 1, phase: "DAY", subphase: "VOTE", winner: null, deaths: [], anointed: [], eliminated: null, candidates: [], insights: [], toldBlocked: [] });
+  });
+
+  it("anointed: the newly anointed, in seat order; one already anointed before is not new", () => {
+    const before = [{ ...player(1, "anna"), anointed: true }, player(2, "bob"), player(3, "carl")];
+    const after = [{ ...player(3, "carl"), anointed: true }, { ...player(1, "anna"), anointed: true }, { ...player(2, "bob"), anointed: true }];
+    const r = stepResult(snap(status(1, "NIGHT"), before), snap(status(2, "VOTE"), after));
+    expect(r?.anointed).toEqual(["bob", "carl"]);
   });
 
   it("the deaths are the new dead, in seat order", () => {

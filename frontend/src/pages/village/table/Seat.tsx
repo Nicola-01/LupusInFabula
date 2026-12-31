@@ -4,18 +4,27 @@ import { RoleCard, CardBack, useUserColor } from "@/components/lupus";
 import { cn } from "@/lib/utils";
 import { plural, useI18n, type TranslateFn } from "@/i18n";
 import type { Point } from "./geometry";
+import type { PlagueTarget } from "../play/playState";
+import { PlagueMask, PlagueSmoke } from "./PlagueMask";
+import { PlagueReport } from "./PlagueReport";
 
 export type SeatProps = {
   username: string;
   position: Point;
   dead: boolean;
   role: RoleName | null; // only the roles the viewer may see
+  anointed: boolean; // alive and anointed by the plague (public)
+  /** a day plague report on this seat: the mask becomes the report button (a sibling of the token) */
+  report?: { target: PlagueTarget; sending: boolean; onReport: () => void };
   covered: boolean; // face down even if the role is known
   votes?: number; // undefined = no badge; 0 is shown (a votable player with no votes yet)
+  order?: number; // position among the victims of a berserk attack, shown in the same badge as the votes
   mine: boolean;
   glow: boolean; // can act now
   target: boolean; // valid target
   selected: boolean;
+  /** faction of the selected seat, for its ring; undefined = role not visible */
+  tone?: "evil" | "good" | "stealer" | "neutral" | "ink";
   tappable: boolean;
   interactive: boolean; // the table takes taps: only then are the other seats dimmed
   faded: boolean; // not in the step's focus (e.g. not taken to the ballot)
@@ -25,8 +34,8 @@ export type SeatProps = {
 const initials = (name: string) => (name.match(/[A-Za-z0-9]/g) ?? ["?"]).slice(0, 2).join("").toUpperCase();
 
 /** Accessible name: the username plus the states, e.g. "Kevin, you, 2 votes, valid target". */
-function seatLabel(t: TranslateFn, { username, dead, mine, votes, target, selected }: Pick<SeatProps, "username" | "dead" | "mine" | "votes" | "target" | "selected">) {
-  return [username, dead && t("game.seat.dead"), mine && t("game.you"), votes !== undefined && votes > 0 && plural(t, "game.seat.votes", votes), target && t("game.seat.target"), selected && t("game.seat.selected")]
+function seatLabel(t: TranslateFn, { username, dead, anointed, mine, votes, order, target, selected }: Pick<SeatProps, "username" | "dead" | "anointed" | "mine" | "votes" | "order" | "target" | "selected">) {
+  return [username, dead && t("game.seat.dead"), anointed && t("game.seat.anointed"), mine && t("game.you"), votes !== undefined && votes > 0 && plural(t, "game.seat.votes", votes), order !== undefined && t("game.seat.order", { n: order }), target && t("game.seat.target"), selected && t("game.seat.selected")]
     .filter(Boolean)
     .join(", ");
 }
@@ -36,7 +45,7 @@ function TokenFace({ username, dead }: { username: string; dead: boolean }) {
   return dead ? <i className="fas fa-skull text-[15px]" aria-hidden="true" /> : <>{initials(username)}</>;
 }
 
-/** Vote count badge, top-left, wax seal. */
+/** Vote count badge (or the order of a berserk victim), top-left, wax seal. */
 function VoteBadge({ votes }: { votes?: number }) {
   if (votes === undefined) return null;
   return (
@@ -76,11 +85,13 @@ function RoleBadge({ role, covered }: { role: RoleName | null; covered: boolean 
 
 /** One seat: a token (a button when tappable), the name below it, and the badges. */
 export function Seat(props: SeatProps) {
-  const { username, position, dead, role, covered, votes, mine, glow, target, selected, tappable, interactive, faded, onTap } = props;
+  const { username, position, dead, role, anointed, report, covered, votes, order, mine, glow, target, selected, tone, tappable, interactive, faded, onTap } = props;
   const { t } = useI18n();
   const { bg, ink } = useUserColor(username);
+  // a dead player who can be chosen now (the medium's target) is not faded
   return (
-    <div className={cn("absolute", dead && !glow && !selected && "opacity-50")} style={{ left: `${position.x}%`, top: `${position.y}%`, transform: "translate(-50%, -50%)" }}>
+    <div className={cn("absolute", dead && !glow && !selected && !target && "opacity-50")} style={{ left: `${position.x}%`, top: `${position.y}%`, transform: "translate(-50%, -50%)" }}>
+      {anointed && <PlagueSmoke />}
       <button
         type="button"
         aria-label={seatLabel(t, props)}
@@ -91,6 +102,7 @@ export function Seat(props: SeatProps) {
           glow && "tbl-glow",
           target && "tbl-target",
           selected && "tbl-selected",
+          tone && `tbl-sel-${tone}`,
           mine && "tbl-mine",
           (((interactive && !tappable && !glow && !target) || faded) && !dead) && "tbl-seat-disabled",
         )}
@@ -98,8 +110,10 @@ export function Seat(props: SeatProps) {
       >
         <TokenFace username={username} dead={dead} />
         <RoleBadge role={role} covered={covered} />
-        <VoteBadge votes={votes} />
+        {anointed && !report && <PlagueMask />}
+        <VoteBadge votes={votes ?? order} />
       </button>
+      {report && <PlagueReport username={username} target={report.target} sending={report.sending} onReport={report.onReport} />}
       <span className="tbl-text-shadow pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-xs leading-tight font-bold" aria-hidden="true">
         {username}
         {mine && ` (${t("game.you")})`}

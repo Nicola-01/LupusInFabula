@@ -92,7 +92,7 @@ Hibernate creates the schema at the first start; the historical games (`backend/
 `docker exec -i lupus-db-1 psql -U lupus -d lupus -v ON_ERROR_STOP=1 < backend/database/03_ourGames.sql`.
 
 Release procedure:
-1. `git checkout -b release/vX.Y.Z` and push it. CI builds and pushes `ghcr.io/<owner>/lupusinfabula` with tags `:prod`, `:X.Y.Z`, `:sha-…`
+1. `git checkout -b release/vX.Y.Z` and push it. CI runs the backend and frontend tests (if they fail, everything stops here), then builds and pushes `ghcr.io/<owner>/lupusinfabula` with tags `:prod`, `:X.Y.Z`, `:sha-…`
    (the version `vX.Y.Z` is baked into the frontend, shown in the footer), creates the git tag `vX.Y.Z` and merges the branch into `master` (`--no-ff`).
 2. The push on `master` deploys the image of the latest tag (`:X.Y.Z`) on the self-hosted runner. Rollback: on the server set `APP_TAG=<old X.Y.Z>` and run `docker compose -f docker-compose.prod.yml up -d` in the runner workspace.
 

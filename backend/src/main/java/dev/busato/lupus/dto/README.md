@@ -238,7 +238,7 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
   deathRound, deathPhase}`. `color` è il colore del giocatore (`null` = default), come in profilo, amici e ricerca. `role` è `null` se il ruolo non è visibile a chi chiede (vedi
   `RoleVisibility` in `service/README.md`). `dead` non è un campo dell'entity: è calcolato da
   `deathRound` (`dead = deathRound != null`), così il frontend non deve ricordare la convenzione dei
-  `null`.
+  `null`. `anointed` (ultimo campo) è pubblico: vero se il posto è vivo e unto oggi (la catena della peste, finisce al tramonto; sempre `false` a partita finita). Il service lo calcola con `DayResolver.anointedToday`.
 - `ConfigurationResponse` — `GET /game/configuration/{publicId}`: `{deck: {"WOLF": 2, ...}}`, cioè la
   mappa dei ruoli del mazzo. Con `LARGER_ROLE_NUMBER` è il mazzo intero (vedi `controller/README.md`).
 - `LiveGameResponse` — un elemento di `GET /game/live`: `{publicId, master, masterColor, startedAt, round,

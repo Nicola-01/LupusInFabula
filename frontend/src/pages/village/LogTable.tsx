@@ -1,16 +1,48 @@
 import type { S } from "@/api/types";
 import { UserToken } from "@/components/lupus";
 import { Badge } from "@/components/ui/badge";
-import { useI18n } from "@/i18n";
+import { plural, useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import { actorsOf } from "@/pages/replay/buildReplay";
 
 type Log = S["LogEntryResponse"];
 
-/** One chronicle line: who, action, on whom, and the private outcome if any. */
+/** The votes of a step as a tally, most voted first: who was voted, how many votes, who voted (the only badges in the row). */
+export function VoteTally({ votes }: { votes: { target: string; voters: string[] }[] }) {
+  const { t } = useI18n();
+  return (
+    <ul className="list-none divide-y divide-lf-brass/30 p-0">
+      {votes.map(({ target, voters }) => (
+        <li key={target} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-x-4 py-1.5 first:pt-0 last:pb-0">
+          <span className="flex min-w-0 items-baseline gap-2.5">
+            <b className="truncate font-lf-heading leading-tight" title={target}>{target}</b>
+            <span className="shrink-0 text-sm text-lf-rubric">{plural(t, "game.seat.votes", voters.length)}</span>
+          </span>
+          <span className="flex flex-wrap items-center justify-end gap-1">
+            {voters.map((v) => <UserToken key={v} username={v} size="sm" />)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One chronicle line (not a vote, see VoteTally): who, action, on whom, and the private outcome if any. */
 export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: string[] }) {
   const { t } = useI18n();
   const { verbLabel } = useLabels();
+  // a plague row with no actor: the public target, anointed (night) or dead of the plague (day)
+  if (log.type === "PLAGUE" && actors.length === 0 && log.target) {
+    return (
+      <li className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
+        <span className="inline-flex items-center gap-1.5">
+          <UserToken username={log.target} size="sm" />
+          <b className="font-lf-heading">{log.target}</b>
+        </span>
+        <span className="font-lf-heading text-sm text-lf-rubric">{t(log.phase === "NIGHT" ? "game.log.anointed" : "game.log.plagued")}</span>
+      </li>
+    );
+  }
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
       {actors.map((a, i) => (
@@ -20,12 +52,14 @@ export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: st
           {i < actors.length - 1 && ","}
         </span>
       ))}
-      <span className="font-lf-heading text-sm text-lf-rubric">{actors.length > 1 && (log.type === "VOTE" || log.type === "MAUL") ? t(log.type === "VOTE" ? "verb.VOTE_MANY" : "verb.MAUL_MANY") : verbLabel[log.type]}</span>
-      {log.target && (
+      <span className="font-lf-heading text-sm text-lf-rubric">{actors.length > 1 && log.type === "MAUL" ? t("verb.MAUL_MANY") : verbLabel[log.type]}</span>
+      {log.target ? (
         <span className="inline-flex items-center gap-1.5">
           <UserToken username={log.target} size="sm" />
           <b className="font-lf-heading">{log.target}</b>
         </span>
+      ) : (
+        log.type !== "SLEEP" && <span className="font-lf-heading">{t("game.log.nobody")}</span>
       )}
       {log.blocked === true && <Badge variant="secondary">{t("game.log.blocked")}</Badge>}
       {log.seenWolf === true && <Badge variant="destructive">{t("game.log.wolf")}</Badge>}

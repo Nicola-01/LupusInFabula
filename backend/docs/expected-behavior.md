@@ -243,7 +243,8 @@ nell'ordine in cui le azioni sono state salvate. `SLEEP` non c'è mai (non è sa
   - righe di notte: un giocatore vede **solo le sue** azioni; se è **nel branco** vede anche quelle degli
     altri membri del branco attuale (lupi, berserker, esploratore, cucciolo, dorky entrato). Il giuda, i
     mason, il dorky non entrato, il veggente non vedono le azioni notturne altrui;
-  - il visitatore (anonimo o non giocatore) non vede nessuna riga di notte.
+  - il visitatore (anonimo o non giocatore) non vede nessuna riga di notte, tranne l'unzione a notte chiusa
+    (`PLAGUE` di notte non bloccata: `actor` null, `actors` vuoto, sezione 33). Lo spargitore la vede con sé come attore.
 
 **`GET /game/players/{publicId}`**: ogni posto ha anche `deathSubphase` (`NIGHT`, `VOTE`, `BALLOT_1`,
 `BALLOT_2`, `EXTRA`; null se vivo), per collocare le morti nel replay.
@@ -428,6 +429,8 @@ Le partite di altri utenti non compaiono.
   Un non membro o un anonimo non riceve nulla.
 - La bozza non è una conferma: la POST resta l'unica conferma (nessun cambiamento in `pending` o nella notte).
 - Nuova bozza dello stesso membro: sostituisce la precedente (per il client che entra dopo).
+- Attacco di default: se il lupo che attacca ha più attacchi e non ne ha scelto uno, vale quello normale (`MAUL`): tocca la vittima e conferma. Il default non è un suggerimento: il gettone di un compagno compare su un attacco solo se lo ha scelto lui. Cambiare attacco e tornare a quello in vigore conserva le vittime; scegliere un altro attacco le azzera.
+- Un compagno può cambiare l'attacco suggerito quante volte vuole finché il capobranco non conferma, anche tornando all'attacco del capobranco (il suo gettone si sposta sul bordo di quel pulsante; il pulsante evidenziato resta quello del capobranco).
 - Stanza vuota (tutti disconnessi): le bozze del branco spariscono; chi entra dopo non riceve nulla.
 - Test di integrazione (`GameSocketFlowTest`): partita MASTER_FREE con 2 WOLF, 1 SEER, 5 FARMER; `wolf1` manda la bozza
   `{"attack":"MAUL","actor":"wolf2","targets":[...]}` → `wolf2` riceve il messaggio esatto (round 1, sender `wolf1`), `wolf1`, il veggente e l'anonimo non
@@ -470,3 +473,56 @@ Le scritture su una partita in corso (`POST /game/actions/{id}`, `POST /game/sta
 - Subito dopo, i sei voti del giorno inviati nello stesso istante (il morto vota): tutti `200`, tre voti al lupo e tre al veggente, quindi pareggio: `subphase` = `BALLOT_1`.
 - Senza il lock la prima prova fallisce: la partita resta in `NIGHT` (`expected "VOTE" but was "NIGHT"`).
 - `GameCommandService.command` (timer, TIMEOUT, rewind, skip, fine) e `GamePlayService.play` usano il lock; `GET /game/actions`, `GET /game/log` e gli insight no.
+
+## 29. Vittoria dei lupi: conta chiunque sia fuori dal branco — `da testare` (base in `VictoryCheckerTest`, `VictoryRulesTest`)
+
+- Regola 14 (nuova): per la vittoria dei lupi, ogni vivo fuori dal branco conta tra gli "altri", anche giuda, illusionista e dorky non ancora entrato nel branco. Nessuna eccezione. Le fazioni e i vincitori non cambiano.
+- Casi (vivi → esito):
+  - WOLF + ILLUSIONIST + FARMER → continua (1 contro 2).
+  - WOLF + GIUDA + FARMER → continua (1 contro 2).
+  - WOLF + DORKY fuori dal branco + FARMER → continua (1 contro 2).
+  - WOLF + DORKY entrato nel branco + FARMER → WOLVES (2 contro 1).
+  - WOLF + un solo tra ILLUSIONIST / GIUDA / DORKY fuori dal branco → WOLVES (1 contro 1, nessuno degli altri può uccidere un lupo).
+  - WOLF, WOLF + GIUDA + FARMER → WOLVES (2 contro 2, nessun uccisore).
+  - WOLF + ILLUSIONIST + SHERIFF → continua (lo sceriffo può uccidere un lupo).
+  - Nessun lupo vivo, con GIUDA o ILLUSIONIST vivi → FARMERS (invariato; il criceto vivo → HAMSTER).
+- Le fazioni (`WinFaction` di giuda, illusionista, dorky) non cambiano: restano dalla parte dei lupi, e se il branco vince vincono anche loro.
+
+## 30. Rogo nel pannello Azioni (solo frontend) — `da testare` (base in `actionRows.test.ts`)
+
+Il pannello Azioni mostra anche chi muore al rogo e chi si salva dal rogo. Il rogo non è una riga del log: le righe "muore al rogo" vengono dai giocatori morti nella sottofase `EXTRA`.
+- Un giocatore morto in `EXTRA` (con `deathRound` valorizzato) → riga `STAKE` ("muore al rogo"), nel giorno della sua morte, senza bersaglio.
+- Eccezione: chi è bersaglio di un `PLAGUE` o `REVENGE` in `EXTRA` dello stesso turno non ha la riga `STAKE` (è morto di quello).
+- Sam: la riga `STAKE` di sam viene prima della sua riga `REVENGE`; la vittima della vendetta (morta in `EXTRA`) non ha la riga `STAKE`.
+- Ordine dentro al giorno: prima i log normali (sottofase diversa da `EXTRA`), poi le righe `STAKE`, poi i log `EXTRA`. Una riga `PLAGUE` di votazione resta prima della riga `STAKE` dello stesso giorno.
+- `LAST_CHANCE` (il carpentiere salvato): riga "si salva dal rogo", senza bersaglio (il log ripete il carpentiere come bersaglio, non viene mostrato); non ha la riga `STAKE`.
+- Nel pannello la riga `STAKE` ha un'icona di fuoco nel badge a destra; non mostra "nessuno".
+
+## 31. Azioni del master in diretta — `da testare` (base in `GameSocketFlowTest`)
+
+Con un master (non MASTER_FREE), mentre compila il form di notte o degli extra, il master manda le sue righe sul socket (`{"type":"actions","actions":[{"actor","type","target"}]}`). Ogni sessione riceve `{"type":"actions","round","subphase","logs"}` con le righe che può leggere nel log, filtrate con la stessa logica di `GET /game/logs` (`GameViewService.draftLog`).
+- Chi vede cosa: l'attore della riga vede la propria azione; il branco vede le azioni del branco (un `MAUL` collettivo elenca tutto il branco vivo in `actors`); un morto del branco vede come nel log; il master vede tutto; un contadino o uno spettatore vede `logs` vuoto; EXTRA `REVENGE` è pubblica a tutti.
+- Ignorato (nessun messaggio a nessuno): mittente non master, anonimo, partita in MASTER_FREE, sottofasi di voto (VOTE, BALLOT_1, BALLOT_2), partita finita, messaggio malformato (un'azione senza `actor` o `type`, `type` sconosciuto, `actions` non array), più di 50 righe.
+- Un username sconosciuto (attore o bersaglio) fa cadere solo quella riga; le altre restano.
+- Una bozza con `actions: []` manda a tutti `logs` vuoto: le frecce spariscono.
+- Un client che si connette dopo riceve la bozza solo se è dello stesso round e della stessa sottofase e la partita non è finita; altrimenti non riceve nulla.
+- Il round e la sottofase vengono dalla partita, non dal messaggio: le righe restano notturne se la notte si è chiusa nel frattempo.
+- Il messaggio del master non salva nulla: `GET /game/logs` non cambia.
+
+## 32. L'unzione di notte non è una segnalazione — `da testare` (base in `MasterFreeFlowTest`)
+
+In MASTER_FREE, `GET /game/actions/{id}` di notte ha sempre `plagueReports: []`, per ogni giocatore, anche dopo che l'untore ha confermato la sua `PLAGUE`.
+- L'untore vede la propria conferma in `pending`; gli altri no.
+- Di giorno e in `EXTRA` nulla cambia: `plagueReports` conta le segnalazioni dei vivi, e parte da zero anche per chi è stato unto nella notte.
+
+## 33. L'unto è pubblico — `da testare` (base in `GameLogFlowTest`)
+
+A partita in corso, l'unzione di notte (la `PLAGUE` di notte, non bloccata) è pubblica a notte chiusa, ma non rivela chi unge.
+- Notte chiusa: anonimo e giocatori vedono una sola riga NIGHT `PLAGUE` con `actor` null, `actors` vuoto, `target` = l'unto, `blocked` null. Lo spargitore la vede con `actor` = se stesso. Nessun'altra riga di notte appare (la `MAUL` resta nascosta).
+- Unzione bloccata (illusionista sullo spargitore): non è pubblica. Anonimo e giocatori non vedono nessuna riga di notte; il master la vede con `blocked` true. Nessun unto in `GET /game/players`.
+- La bozza del master (notte ancora aperta, `actions` in WebSocket o bozza): non rivela l'unzione. Un contadino riceve `logs` vuoto; lo spargitore vede la sua con `actor` = se stesso; il master vede tutto.
+- `GET /game/players`: `anointed` è `true` solo per i posti vivi unti oggi; anonimo e giocatori lo vedono allo stesso modo.
+- Catena: se la peste di giorno uccide l'unto, sono unti i vivi più vicini ai due lati del posto morto (i morti si saltano); il morto ha `anointed` false.
+- Tramonto: l'unzione finisce a fine giorno. Il giorno dopo `anointed` è di nuovo calcolato da zero (solo le unzioni della notte nuova).
+- Segnalazioni (MASTER_FREE): la segnalazione di un giocatore morto non conta né per la soglia né in `plagueReports`; se muore, sparisce dalla lista l'unto che aveva segnalato (`MasterFreeFlowTest`, `plague_reportsOfADeadReporterDoNotCount`).
+- Partita finita: `anointed` è `false` per tutti, e le righe di notte restano visibili a tutti come sempre (sezione 8).

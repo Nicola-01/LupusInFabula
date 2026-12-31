@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { S } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { useI18n, type TranslateFn } from "@/i18n";
@@ -15,7 +15,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type Option, type Pick, isActionEntry, pickAt, playBody, voteBody } from "./playState";
+import { Panel, UserToken, factionOf } from "@/components/lupus";
+import { useLabels } from "@/lib/labels";
+import { useRoles } from "@/lib/useRoles";
+import { entryDone, isActionEntry, pickAt, playBody, targetsOf, voteBody } from "./playState";
 import type { PlayApi } from "./usePlay";
 
 type Options = S["ActionsResponse"];
@@ -43,36 +46,25 @@ function ChoiceSelect(props: {
   );
 }
 
-/** "anna → carl", "pick", "skipped": what the chip says about the entry. */
-function chipText(t: TranslateFn, o: Option, p: Pick): string {
-  if (p.skip) return t("game.bar.skipped");
-  // a collective MAUL: the whole pack, no designated wolf to choose
-  const who = o.collective ? o.actors.join(", ") : o.actors.length === 1 ? o.actors[0] : (p.actor ?? "");
-  const what = o.targets.length === 0 ? "" : p.target ? t("game.bar.arrowTarget", { target: p.target }) : t("game.bar.pick");
-  return [who, what].filter(Boolean).join(" ") || t("game.bar.pick");
-}
-
-function ActionChip({ play, options, index }: { play: PlayApi; options: Options; index: number }) {
+/** One action to choose, as a sentence: "Kevin mauls Bubis", with a blank where a name is missing. Highlighted (in the actor's faction colour) = the one the table taps go to; check = chosen. */
+function ActionRow({ play, options, index, color }: { play: PlayApi; options: Options; index: number; color: string }) {
   const { t } = useI18n();
+  const { verbLabel } = useLabels();
   const o = options.actions[index];
   const p = pickAt(options, play.picks, index);
   const label = t(`action.${o.type}`);
+  const active = play.active === index;
+  const done = !p.skip && entryDone(o, p);
+  const pickActor = o.actors.length > 1 && !o.collective;
+  const who = o.collective ? o.actors : p.actor ? [p.actor] : [];
+  const targets = targetsOf(p);
+  const blank = <span className="border-b border-dashed border-lf-ink2 text-lf-ink2">{t("game.bar.blank")}</span>;
   return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
-        play.active === index && "border-primary ring-2 ring-primary/40",
-      )}
+    <li
+      style={{ "--row": color } as CSSProperties}
+      className={cn("flex min-h-11 items-center gap-2 rounded-md px-2 py-1", active && "bg-[color-mix(in_srgb,var(--row)_18%,transparent)] ring-1 ring-(--row)")}
     >
-      <button
-        type="button"
-        aria-pressed={play.active === index}
-        onClick={() => play.selectEntry(index)}
-        className="whitespace-nowrap"
-      >
-        <span className="font-semibold">{label}</span> <span>{chipText(t, o, p)}</span>
-      </button>
-      {o.actors.length > 1 && !o.collective && (
+      {pickActor && (
         <ChoiceSelect
           label={t("game.bar.who", { label })}
           placeholder={t("game.bar.whoPlaceholder")}
@@ -81,47 +73,63 @@ function ActionChip({ play, options, index }: { play: PlayApi; options: Options;
           onChange={(actor) => play.chooseActor(index, actor)}
         />
       )}
+      <button
+        type="button"
+        aria-pressed={active}
+        onClick={() => play.selectEntry(index)}
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lf-brass"
+      >
+        {!pickActor && who[0] && <UserToken username={who[0]} size="sm" />}
+        <span className={cn("min-w-0 break-words", p.skip && "text-lf-ink2")}>
+          <b className={cn(pickActor && "sr-only")}>{who.join(", ")}</b>{" "}
+          {p.skip ? (
+            t("game.bar.skipped")
+          ) : (
+            <>
+              <span className="text-(--row)">{o.type === "MAUL" && who.length > 1 ? t("verb.MAUL_MANY") : verbLabel[o.type]}</span>{" "}
+              {o.targets.length > 0 && (targets.length > 0 ? <b>{targets.join(", ")}</b> : blank)}
+              {o.type === "RAGE" && targets.length === 1 && <>, {blank}</>}
+            </>
+          )}
+        </span>
+      </button>
       {!o.required && (
         <Button size="sm" variant="ghost" onClick={() => play.skip(index)}>
           {p.skip ? t("game.bar.undo") : t("game.bar.skip")}
         </Button>
       )}
-    </div>
+      <span className="grid w-5 shrink-0 place-items-center">
+        {done && (
+          <>
+            <i className="fas fa-check text-lf-ink" aria-hidden="true" />
+            <span className="sr-only">{t("game.bar.chosen")}</span>
+          </>
+        )}
+      </span>
+    </li>
   );
 }
 
-function NowActing({ play, options }: { play: PlayApi; options: Options }) {
+function NowActing({ play, options, players }: { play: PlayApi; options: Options; players: S["GamePlayerResponse"][] }) {
   const { t } = useI18n();
+  const roles = useRoles();
   const indexes = options.actions.flatMap((o, i) => (isActionEntry(o, options.subphase) ? [i] : []));
   if (indexes.length === 0) return null;
   return (
-    <div role="group" aria-label={t("game.nowActing")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-      {indexes.map((i) => (
-        <ActionChip key={i} play={play} options={options} index={i} />
-      ))}
-    </div>
-  );
-}
-
-function PlagueBlock({ play, option, index, masterFree }: { play: PlayApi; option: Option; index: number; masterFree: boolean }) {
-  const { t } = useI18n();
-  const [actor, setActor] = useState(option.actors.length === 1 ? option.actors[0] : "");
-  const [target, setTarget] = useState("");
-  return (
-    <section className="space-y-3 rounded-md border p-4">
-      <h3 className="font-bold">{t("action.PLAGUE")}</h3>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <ChoiceSelect label={t("game.bar.spreaderLabel")} placeholder={t("game.bar.spreader")} value={actor} items={option.actors} onChange={setActor} />
-        <ChoiceSelect label={t("game.bar.infectedLabel")} placeholder={t("game.bar.infected")} value={target} items={option.targets} onChange={setTarget} />
-      </div>
-      <Button
-        variant="outline"
-        disabled={play.sending || !actor || !target}
-        onClick={() => play.sendPlague(index, actor, target)}
-      >
-        {masterFree ? t("game.bar.reportInfected") : t("game.bar.infectedSpoke")}
-      </Button>
-    </section>
+    <Panel className="mx-auto w-full max-w-lg p-2">
+      <ul aria-label={t("game.nowActing")} className="flex list-none flex-col gap-0.5 p-0">
+        {indexes.map((i) => {
+          const o = options.actions[i];
+          const p = pickAt(options, play.picks, i);
+          // the colour is the acting player's faction; no visible role (or unknown type) = neutral ink
+          const actor = o.collective ? o.actors[0] : (p.actor ?? o.actors[0]);
+          const role = players.find((pl) => pl.username === actor)?.role;
+          const type = role ? roles?.get(role)?.type : undefined;
+          const color = type ? factionOf(type).color : "var(--lf-ink2)";
+          return <ActionRow key={i} play={play} options={options} index={i} color={color} />;
+        })}
+      </ul>
+    </Panel>
   );
 }
 
@@ -196,10 +204,8 @@ export function SubmitButton({ play, options, confirmed = false, className }: { 
   );
 }
 
-export function ActionBar({ play, options, masterFree }: { play: PlayApi; options: Options; masterFree: boolean }) {
+export function ActionBar({ play, options, masterFree, players }: { play: PlayApi; options: Options; masterFree: boolean; players: S["GamePlayerResponse"][] }) {
   const { t } = useI18n();
-  // the plague is a night action (in the form), a day report below the table
-  const plagues = options.actions.flatMap((o, i) => (o.type === "PLAGUE" && options.subphase !== "NIGHT" ? [{ o, i }] : []));
   const noActions = options.actions.length === 0;
   return (
     <div className="space-y-4">
@@ -212,19 +218,7 @@ export function ActionBar({ play, options, masterFree }: { play: PlayApi; option
 
       {noActions && !masterFree && <p className="text-muted-foreground">{t("game.noChoice")}</p>}
 
-      {!masterFree && !play.isVote && <NowActing play={play} options={options} />}
-
-      {plagues.map(({ o, i }) => (
-        <PlagueBlock key={`${i}-${o.actors}-${o.targets}`} play={play} option={o} index={i} masterFree={masterFree} />
-      ))}
-
-      {options.plagueReports.length > 0 && (
-        <ul className="space-y-1 text-sm text-muted-foreground">
-          {options.plagueReports.map((r) => (
-            <li key={r.target}>{t("game.bar.reports", { target: r.target, reports: r.reports, needed: r.needed })}</li>
-          ))}
-        </ul>
-      )}
+      {!masterFree && !play.isVote && <NowActing play={play} options={options} players={players} />}
     </div>
   );
 }

@@ -60,10 +60,10 @@ export const onlyMyVote = (options: Options, me: string | undefined): Options =>
 });
 
 /** The targets chosen, in order (RAGE has two). */
-const targetsOf = (p: Pick) => [p.target, p.target2].filter((t): t is string => !!t);
+export const targetsOf = (p: Pick) => [p.target, p.target2].filter((t): t is string => !!t);
 
 /** Has an actor, and a target when the entry has targets (RAGE: two different ones). */
-const entryDone = (o: Option, p: Pick) =>
+export const entryDone = (o: Option, p: Pick) =>
   p.actor !== null && (o.targets.length === 0 || (o.type === "RAGE" ? targetsOf(p).length === 2 : p.target !== null));
 
 /** An entry still needs a decision: not chosen, not skipped. */
@@ -154,6 +154,36 @@ export function voteBody(votes: Votes): PlayRequest {
 /** Body of a PLAGUE POST: it goes alone, never with votes or other actions. */
 export function plagueBody(entry: Option, actor: string, target: string): PlayRequest {
   return { actions: [{ actor, type: entry.type, target }] };
+}
+
+/** A day PLAGUE target as a report on the table: the entry it is sent from, the reports so far, the reports needed (null: the master decides), and whether I already sent it. */
+export type PlagueTarget = { index: number; actor: string; reports: number; needed: number | null; mine: boolean };
+
+/**
+ * By day the plague is reported from the table: the anointed player's mask. MASTER_FREE: you report as yourself (a living spreader),
+ * a majority of the living is needed, and nobody reports himself. With a master: the master's entry, who decides at once.
+ */
+export function plagueTargets(options: Options, me: string | undefined, masterFree: boolean, alive: number): Record<string, PlagueTarget> {
+  const out: Record<string, PlagueTarget> = {};
+  if (options.subphase === "NIGHT") return out;
+  options.actions.forEach((o, index) => {
+    if (o.type !== "PLAGUE") return;
+    // with several spreaders any of them is accepted, it is the same plague
+    const actor = masterFree ? me : o.actors[0];
+    if (actor === undefined || (masterFree && !o.actors.includes(actor))) return;
+    for (const target of o.targets) {
+      if (masterFree && target === actor) continue; // the anointed cannot report himself
+      const r = options.plagueReports.find((p) => p.target === target);
+      out[target] = {
+        index,
+        actor,
+        reports: r?.reports ?? 0,
+        needed: masterFree ? (r?.needed ?? Math.floor(alive / 2) + 1) : null,
+        mine: masterFree && options.pending.some((p) => p.type === "PLAGUE" && p.sender === me && p.target === target),
+      };
+    }
+  });
+  return out;
 }
 
 /** Every required action entry is chosen. */

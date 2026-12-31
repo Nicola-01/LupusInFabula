@@ -12,6 +12,7 @@ import {
   pickArrows,
   playBody,
   plagueBody,
+  plagueTargets,
   tapForEntry,
   tapForVote,
   voteArrows,
@@ -297,3 +298,47 @@ describe("plague and sheriff", () => {
     expect(hasSendableEntry(night([revenge]))).toBe(true);
   });
 });
+
+describe("plagueTargets", () => {
+  const day = (actions: Option[], extra: Partial<Options> = {}): Options => ({ ...night(actions), phase: "DAY", subphase: "EXTRA", ...extra });
+  const dayPlague: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl"], collective: false, required: false };
+  const sent = (p: Partial<Options["pending"][number]>): Options["pending"][number] => ({ actor: "gio", sender: "gio", target: "carl", type: "PLAGUE", ...p });
+
+  it("is empty at night", () => {
+    expect(plagueTargets(night([plague]), "gio", true, 5)).toEqual({});
+  });
+
+  it("with a master: the spreader's entry, no reports yet, and no count (the master decides at once)", () => {
+    expect(plagueTargets(day([dayPlague]), "gio", false, 5)).toEqual({ carl: { index: 0, actor: "gio", reports: 0, needed: null, mine: false } });
+  });
+
+  it("MASTER_FREE: the default is a majority of the living, and the actor is me", () => {
+    const o = day([{ ...dayPlague, actors: ["gio", "eva"] }]);
+    expect(plagueTargets(o, "gio", true, 5)).toEqual({ carl: { index: 0, actor: "gio", reports: 0, needed: 3, mine: false } });
+  });
+
+  it("counts from plagueReports", () => {
+    const o = day([{ ...dayPlague, actors: ["gio", "eva"] }], { plagueReports: [{ target: "carl", reports: 2, needed: 3 }] });
+    expect(plagueTargets(o, "gio", true, 5).carl).toMatchObject({ reports: 2, needed: 3 });
+  });
+
+  it("mine: I already sent a report for this target", () => {
+    const o = day([{ ...dayPlague, actors: ["gio", "eva"] }], { pending: [sent({})] });
+    expect(plagueTargets(o, "gio", true, 5).carl.mine).toBe(true);
+    expect(plagueTargets(o, "eva", true, 5).carl.mine).toBe(false); // another spreader has not sent it
+  });
+
+  it("MASTER_FREE with no me (not signed in): no targets", () => {
+    expect(plagueTargets(day([{ ...dayPlague, actors: ["gio"] }]), undefined, true, 5)).toEqual({});
+  });
+
+  it("MASTER_FREE with me not a spreader (dead, or not in the entry): no targets", () => {
+    expect(plagueTargets(day([{ ...dayPlague, actors: ["gio"] }]), "anna", true, 5)).toEqual({});
+  });
+
+  it("MASTER_FREE: the anointed cannot report himself", () => {
+    const o = day([{ ...dayPlague, actors: ["gio", "eva"], targets: ["carl", "gio"] }]);
+    expect(Object.keys(plagueTargets(o, "gio", true, 5))).toEqual(["carl"]);
+  });
+});
+

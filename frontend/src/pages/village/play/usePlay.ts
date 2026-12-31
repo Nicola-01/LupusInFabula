@@ -22,6 +22,7 @@ import {
   plagueBody,
   tapForEntry,
   tapForVote,
+  targetsOf,
   voteArrows,
   voteBody,
   voteCounts,
@@ -39,6 +40,7 @@ import {
   packRequest,
   packView,
   parseDraft,
+  rageTargets,
   tapPack,
   waitingFor,
   wolvesOf,
@@ -218,8 +220,9 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     else await send(playBody(formOptions, picks, masterFree));
   }
 
+  // the index comes from plagueTargets, which reads options.actions (the pack's entries are not in formOptions)
   async function sendPlague(entryIndex: number, actor: string, target: string) {
-    const entry = formOptions.actions[entryIndex];
+    const entry = options.actions[entryIndex];
     if (entry) await send(plagueBody(entry, actor, target));
   }
 
@@ -227,12 +230,12 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
   const activeType = activeOption?.type ?? null;
   const hasActions = formOptions.actions.some((o) => isActionEntry(o, options.subphase) && o.type !== "SLEEP");
   // by day the plague is reported by its spreader's block below the table (its own POST)
-  const plagueReport = options.subphase !== "NIGHT" && options.actions.some((o) => o.type === "PLAGUE");
+  const plagueReport = options.subphase !== "NIGHT" && options.actions.some((o) => o.type === "PLAGUE" && o.targets.length > 0);
 
-  // the whole pack glows (it is all acting); only the possible wolves and the targets can be tapped
+  // while the wolf is being chosen the whole pack glows; once agreed, only he does. Only the possible wolves and the targets can be tapped
   const packTable = packOn && view
     ? {
-        actors: [...new Set([...wolves, ...options.pack])],
+        actors: view.attackerNeeded && view.lead !== null ? [view.lead] : [...new Set([...wolves, ...options.pack])],
         targets: victims,
         tappable: [...wolves, ...victims],
       }
@@ -243,6 +246,13 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     : packOn
       ? [...packArrows(options, me, mine, mateDrafts), ...pickArrows(formOptions, picks)]
       : pickArrows(formOptions, picks);
+  // the berserk attack numbers its victims on the table
+  const numbered = packOn
+    ? rageTargets(options, me, mine, mateDrafts)
+    : formOptions.actions.flatMap((o, i) => {
+        const p = pickAt(formOptions, picks, i);
+        return o.type === "RAGE" && !p.skip ? targetsOf(p) : [];
+      });
 
   return {
     formOptions,
@@ -263,6 +273,9 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     tappable: packTable?.tappable,
     selected,
     arrows,
+    numbered,
+    /** The rows a POST would send now: with a master they are shared live, and the server shows each player only what he may read. */
+    draftActions: playBody(formOptions, picks, masterFree).actions ?? [],
     counts: voteCounts(votes),
     hint: isVote ? voteHint(t, voter) : entryHint(t, formOptions, picks, active),
     tap,
@@ -285,6 +298,8 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     chooseAttack: (attack: PackAttack) => {
       if (!mateLocked) setMine((cur) => chooseAttackDraft(cur, attack));
     },
+    /** The agreed wolf can still be changed (several possible wolves, the lead has not confirmed): takes back my choice, like a second tap on him. */
+    changeWolf: view?.attackerNeeded && view.lead !== null && !view.leadConfirmed ? () => tap(view.lead!) : undefined,
     hasActions,
     activeType,
     plagueReport,

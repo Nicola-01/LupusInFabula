@@ -518,11 +518,15 @@ public class MasterFreeService {
     return new PendingResponse(b.name(row.getSender().getSeat()), row.getType(), b.name(row.getActor().getSeat()), target);
   }
 
-  /** The reports per anointed player, and how many make a majority of the living now. */
+  /**
+   * The reports per anointed player, and how many make a majority of the living now. A night PLAGUE is the spreader's
+   * anointing, not a report. Only living reporters count, as in confirmReport: a dead reporter's report is dropped.
+   */
   private static List<PlagueReportResponse> plagueReports(GameSteps.Board b, List<PendingAction> rows, Table table) {
     int needed = table.alive().size() / 2 + 1;
     return rows.stream()
-        .filter(r -> r.getType() == ActionType.PLAGUE)
+        .filter(r -> r.getType() == ActionType.PLAGUE && r.getSubphase() != GameSubPhase.NIGHT)
+        .filter(r -> table.seat(r.getSender().getSeat()).alive())
         .collect(Collectors.groupingBy(r -> r.getTarget().getSeat(), TreeMap::new, Collectors.counting()))
         .entrySet()
         .stream()

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: segnalare l'unto dal tavolo</title>
+<style>
+@font-face{font-family:Alegreya;font-weight:400;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-400-normal.woff2)}
+@font-face{font-family:Alegreya;font-weight:700;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-700-normal.woff2)}
+@font-face{font-family:Cinzel;font-weight:700;src:url(../../node_modules/@fontsource/cinzel/files/cinzel-latin-700-normal.woff2)}
+@font-face{font-family:"Cinzel Decorative";font-weight:700;src:url(../../node_modules/@fontsource/cinzel-decorative/files/cinzel-decorative-latin-700-normal.woff2)}
+:root{--page:#e9dcc4;--paper:#f4e9d1;--ink:#2b1d12;--ink2:#5c4630;--brass:#b08a2e;--felt:#2f5d3a;--on-felt:#f3e6c8;--hl:rgba(176,138,46,.22);--wax:#8b1e1e;--wax-ink:#f4e9d1;
+  --bg0:#fbe9c0;--bg1:#ecd29c;--bg2:#d9b775;--flame:#9a4a16;--plague:#5d2a63;--plague-ink:#f8ecf8}
+.dark{--page:#2a2119;--paper:#2f261c;--ink:#efe2c4;--ink2:#c9b48c;--brass:#d4b25a;--felt:#3f7a4d;--on-felt:#fbf6ea;--hl:rgba(212,178,90,.22);--wax:#d0574a;--wax-ink:#140e09;
+  --bg0:#4a3a24;--bg1:#2f261c;--bg2:#231c14;--flame:#d9894a;--plague:#d3a0da;--plague-ink:#23102a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.4 Alegreya,Georgia,serif}
+main{max-width:1560px;margin:auto;padding:24px 20px 60px}
+h1,h2{font-family:Cinzel,Georgia,serif;margin:0;line-height:1.2}
+h1{font-size:26px} h2{font-size:20px}
+p{margin:0}
+.intro{max-width:72ch;margin:8px 0 18px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--felt);outline-offset:2px}
+.dark :focus-visible{outline-color:var(--brass)}
+.controls{display:flex;flex-wrap:wrap;gap:10px 22px;padding:12px 0;border-block:1px solid var(--brass);margin-bottom:26px}
+.controls label{display:inline-flex;gap:6px;align-items:center}
+.btn{min-height:44px;padding:6px 16px;border-radius:6px;border:1px solid var(--brass);background:var(--paper);cursor:pointer}
+.btn.primary{background:var(--plague);border-color:var(--plague);color:var(--plague-ink);font-weight:700}
+.btn:disabled{opacity:.55;cursor:default}
+.controls .btn{min-height:36px;padding:2px 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:36px 28px}
+.variant{display:flex;flex-direction:column;gap:14px;min-width:0}
+.why{min-height:4.2em}
+.bar{display:flex;gap:12px;align-items:center;min-height:76px;padding:8px 12px;border-block:1px solid var(--brass);background:var(--hl);font:700 15px/1.3 Cinzel,Georgia,serif}
+.stage{position:relative;width:100%;max-width:620px;aspect-ratio:1;margin:0 auto;border-radius:50%;border:3px double var(--brass);
+  background:radial-gradient(circle,var(--bg0),var(--bg1) 64%,var(--bg2));box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 6px 14px rgba(60,40,20,.2)}
+.stage>svg.arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.arrows path{fill:none;stroke:var(--ink);stroke-width:.55;stroke-dasharray:2 1.2;stroke-linecap:round}
+.arrows marker path{fill:var(--ink);stroke:none}
+.centre{position:absolute;left:50%;top:50%;width:44%;transform:translate(-50%,-50%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;line-height:1.25}
+.centre .title{font:700 13px "Cinzel Decorative",Georgia,serif}
+.centre .flame{width:24px;fill:var(--flame)}
+.seat{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px}
+.token{width:44px;height:44px;border-radius:50%;border:2px solid var(--brass);color:#fbf6ea;font:700 14px Cinzel,serif;cursor:pointer;padding:0;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.token:disabled{cursor:default}
+.token.mine{outline:3px solid var(--brass);outline-offset:3px}
+.token.sel{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
+.dead .token{background:#6b6259!important}.dead{opacity:.5}
+.dim{opacity:.35}
+.name{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;white-space:nowrap;font-size:13px;font-weight:700;line-height:1.1;text-shadow:0 0 3px var(--paper);pointer-events:none}
+.votes{position:absolute;left:-9px;top:-9px;min-width:24px;height:24px;border-radius:12px;border:2px solid var(--paper);background:var(--wax);color:var(--wax-ink);font-size:12px;font-weight:700;display:grid;place-items:center;pointer-events:none}
+.drop{width:14px;height:14px;fill:currentColor;flex:none}
+/* il segno dell'unto: in alto a destra, i voti restano in alto a sinistra */
+.mark{position:absolute;left:27px;top:-15px;min-width:30px;height:30px;padding:0 6px;border-radius:15px;border:2px solid var(--paper);background:var(--plague);color:var(--plague-ink);display:flex;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:700;line-height:1;white-space:nowrap}
+button.mark{cursor:pointer}
+button.mark::after{content:"";position:absolute;inset:-12px -12px -2px -2px}
+.pop{position:absolute;z-index:5;width:236px;padding:14px;border-radius:6px;border:1px solid var(--brass);background:var(--paper);box-shadow:0 10px 24px rgba(0,0,0,.35);display:grid;gap:8px;font-size:16px;line-height:1.3}
+.pop strong{font:700 16px Cinzel,serif}
+.pop small,.centre small{font-size:14px;color:var(--ink2)}
+.meter{display:flex;gap:4px}.meter i{flex:1;height:7px;border:1px solid var(--plague);border-radius:4px}.meter i.on{background:var(--plague)}
+.centre .btn{min-height:40px;padding:4px 12px;font-size:14px;line-height:1.15;display:inline-flex;align-items:center;gap:6px}
+.row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.corner{position:absolute;right:0;top:0;z-index:3;display:flex;gap:6px;align-items:center;font-size:15px}
+.corner.on{background:var(--plague);color:var(--plague-ink)}
+.hot .token{outline:3px dashed var(--plague);outline-offset:4px}
+.confirm{width:100%;background:var(--felt);color:var(--on-felt);border-color:var(--felt);max-width:620px;margin:0 auto}
+@media(prefers-reduced-motion:no-preference){.pop{animation:open .16s ease-out}@keyframes open{from{opacity:0;transform:scale(.96)}}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Segnalare l'unto dal tavolo</h1>
+  <p class="intro">Tre proposte al posto del riquadro "Plague". In tutte spariscono i due menu: chi segnala è già noto (tu, oppure l'untore se sei il master), e l'unto lo indica già il server. I tre tavoli condividono la stessa partita, quindi puoi provarli e confrontarli. Toccare un giocatore continua a votarlo.</p>
+  <div class="controls" id="controls">
+    <label><input type="radio" name="mode" value="player" checked> Senza master (sei Nick)</label>
+    <label><input type="radio" name="mode" value="master"> Sei il master</label>
+    <label><input type="checkbox" id="two"> Due unti</label>
+    <label><input type="checkbox" id="dark"> Tema scuro</label>
+    <button class="btn" id="other">Simula segnalazione di un altro</button>
+    <button class="btn" id="reset">Ricomincia</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+const NAMES=["aiorT","Bubis","Hare_Segz","Kevin","Nick","Japo"], COLORS=["#3e5870","#7a1f2b","#8a5a12","#224d2c","#5b3a5e","#1f5f5b"], ME="Nick";
+const VARIANTS={
+  A:["A. Goccia sul giocatore","Consigliata. L'unto porta una goccia; toccandola si apre la segnalazione accanto a lui. Il voto e la peste hanno due bersagli separati."],
+  B:["B. Al centro del tavolo","La segnalazione sta sempre in mezzo, impossibile non vederla. Però affolla il centro, dove passano le frecce, e con due unti si allunga."],
+  C:["C. Modalità peste","Un pulsante nell'angolo cambia il tavolo: restano accesi solo gli unti e ne tocchi uno. Tavolo più pulito, ma un passaggio nascosto in più."]};
+const DROP='<svg class="drop" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5C9 7 4.5 11 4.5 15.5a7.5 7.5 0 0 0 15 0C19.500 11 15 7 12 1.500z"/></svg>';
+const FLAME='<svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2c1 4-5 6-5 11a4 4 0 0 0 1 2c0-2 1-3 3-5 0 3 3 4 3 7a3 3 0 0 0 1-3c2 2 1 6-4 8-5 0-8-3-8-8C4 8 11 7 13 2z"/></svg>';
+let master=false, s, ui;
+const fresh=()=>{ s={dead:[],anointed:document.getElementById("two").checked?["Hare_Segz","aiorT"]:["Hare_Segz"],reports:{},mine:[],votes:{Kevin:"Bubis",Japo:"Bubis"},voter:null}; ui={A:null,B:null,C:false}; };
+const alive=()=>NAMES.filter(n=>!s.dead.includes(n));
+const needed=()=>Math.floor(alive().length/2)+1;
+const count=n=>s.reports[n]||0;
+const pos=n=>{const a=-Math.PI/2+NAMES.indexOf(n)*2*Math.PI/NAMES.length;return{x:50+37*Math.cos(a),y:50+37*Math.sin(a)}};
+function die(n){
+  const i=NAMES.indexOf(n), near=d=>{for(let k=1;k<NAMES.length;k++){const m=NAMES[(i+d*k+NAMES.length*k)%NAMES.length];if(m!==n&&!s.dead.includes(m))return m}};
+  s.dead.push(n); s.anointed=[...new Set([...s.anointed.filter(x=>x!==n),near(1),near(-1)])].filter(Boolean);
+  delete s.reports[n]; delete s.votes[n]; for(const v in s.votes) if(s.votes[v]===n) delete s.votes[v];
+  ui.A=ui.B=null; ui.C=false;
+}
+function report(n,other){
+  if(master) return die(n);
+  if(!other){ if(s.mine.includes(n)) return; s.mine.push(n); }
+  s.reports[n]=count(n)+1; if(count(n)>=needed()) die(n);
+}
+function tap(n){
+  if(!master){ if(n!==ME) s.votes[ME]=s.votes[ME]===n?undefined:n; if(!s.votes[ME]) delete s.votes[ME]; return; }
+  if(!s.voter) s.voter=n; else { if(s.voter!==n) s.votes[s.voter]=n; s.voter=null; }
+}
+// nella partita senza master l'unto non può segnalare se stesso
+const reportable=()=>s.anointed.filter(n=>master||n!==ME);
+function bar(v){
+  const l=reportable(), vote=master?"Tap a voter, then the player they vote for.":"Tap the player you vote for, then press Confirm.";
+  if(v==="C"&&ui.C) return "Tap the anointed player who said yes or no.";
+  if(!l.length) return vote;
+  return vote+(v==="A"?` If ${l.length>1?"an anointed player":l[0]} says yes or no, tap the drop.`:"");
+}
+const meter=n=>master?"":`<div class="meter" aria-hidden="true">${Array.from({length:needed()},(_,i)=>`<i class="${i<count(n)?"on":""}"></i>`).join("")}</div>`;
+const progress=n=>master?"They die at once and the plague passes to their neighbours.":`${count(n)} of ${needed()} reports. At ${needed()}, they die.`;
+const label=n=>master?"They spoke: they die":s.mine.includes(n)?"You reported them":"Report";
+const off=n=>!master&&s.mine.includes(n)?"disabled":"";
+const pill=n=>DROP+(count(n)?`${count(n)}/${needed()}`:"");
+function centre(v){
+  let h=`${FLAME}<span class="title">Round 2</span><b>Vote · ${alive().length} alive</b>`;
+  if(v!=="B") return h;
+  for(const n of reportable()) h+=ui.B===n
+    ?`<b>Did ${n} say yes or no?</b><div class="row"><button class="btn primary" data-do="report" data-n="${n}">${master?"Yes, they die":"Yes, report"}</button><button class="btn" data-do="close">Back</button></div>`
+    :`<button class="btn primary" data-do="open" data-n="${n}" ${off(n)}>${DROP}<span>${s.mine.includes(n)&&!master?"Reported":n+" spoke"}${master||!count(n)?"":` ${count(n)}/${needed()}`}</span></button>`;
+  return h;
+}
+function seat(v,n,i){
+  const p=pos(n), dead=s.dead.includes(n), an=reportable().includes(n), mode=v==="C"&&ui.C, votes=Object.values(s.votes).filter(t=>t===n).length;
+  const mark=!an?"":v==="A"
+    ?`<button class="mark" data-do="open" data-n="${n}" aria-expanded="${ui.A===n}" aria-label="${n} is anointed${master?"":`, ${count(n)} of ${needed()} reports`}. Open report">${pill(n)}</button>`
+    :`<span class="mark" aria-hidden="true">${pill(n)}</span>`;
+  return `<div class="seat ${dead?"dead":""} ${mode?(an?"hot":"dim"):""}" style="left:${p.x}%;top:${p.y}%">
+    <button class="token ${n===ME&&!master?"mine":""} ${s.voter===n?"sel":""}" style="background:${COLORS[i]}" data-do="${mode?"report":"tap"}" data-n="${n}" ${dead||(mode&&(!an||off(n)))?"disabled":""} aria-label="${n}${dead?", dead":""}${an?", anointed":""}, ${votes} votes">${dead?"✕":n.slice(0,2).toUpperCase()}</button>
+    ${dead?"":`<span class="votes" aria-hidden="true">${votes}</span>`}${mark}<span class="name" aria-hidden="true">${n}${n===ME&&!master?" (you)":""}</span></div>`;
+}
+function arrows(v){
+  return `<svg class="arrows" viewBox="0 0 100 100" aria-hidden="true"><defs><marker id="h${v}" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L6 3L0 6z"/></marker></defs>${Object.entries(s.votes).map(([a,b])=>{
+    const p=pos(a),q=pos(b),dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy),k=8/d,c={x:(p.x+q.x)/2-dy*.12,y:(p.y+q.y)/2+dx*.12};
+    return `<path marker-end="url(#h${v})" d="M${p.x+dx*k} ${p.y+dy*k}Q${c.x} ${c.y} ${q.x-dx*k} ${q.y-dy*k}"/>`}).join("")}</svg>`;
+}
+function popover(){
+  const n=ui.A; if(!n) return "";
+  const p=pos(n);
+  return `<div class="pop" role="dialog" aria-label="Report ${n}" style="left:clamp(0px,calc(${p.x}% - 118px),calc(100% - 236px));${p.y>50?`bottom:calc(${100-p.y}% + 44px)`:`top:calc(${p.y}% + 48px)`}">
+    <strong>${n} is anointed</strong><span>Did they say yes or no?</span>${meter(n)}<small>${progress(n)}</small>
+    <button class="btn primary" data-do="report" data-n="${n}" ${off(n)}>${label(n)}</button></div>`;
+}
+function render(focus){
+  document.getElementById("grid").innerHTML=Object.entries(VARIANTS).map(([v,[t,w]])=>`<section class="variant" data-v="${v}"><h2>${t}</h2><p class="why">${w}</p>
+    <div class="bar" aria-live="polite">${bar(v)}</div>
+    <div class="stage">${arrows(v)}<div class="centre">${centre(v)}</div>${NAMES.map((n,i)=>seat(v,n,i)).join("")}
+    ${v==="C"&&reportable().length?`<button class="btn corner ${ui.C?"on":""}" data-do="mode" aria-pressed="${ui.C}">${DROP}${ui.C?"Back to vote":"Report anointed"}</button>`:""}${v==="A"?popover():""}</div>
+    <button class="btn confirm">${master?"Send votes":"Confirm"}</button></section>`).join("");
+  if(focus) document.querySelector(focus)?.focus();
+}
+document.getElementById("grid").addEventListener("click",e=>{
+  const b=e.target.closest("[data-do]"), v=e.target.closest("[data-v]")?.dataset.v;
+  if(!b){ if(ui.A&&!e.target.closest(".pop")){ui.A=null;render()} return; }
+  const {do:act,n}=b.dataset; let focus=`[data-v=${v}] [data-do=${act}]${n?`[data-n="${n}"]`:""}`;
+  if(act==="tap"){ui.A=null;tap(n)}
+  if(act==="mode")ui.C=!ui.C;
+  if(act==="close"){focus=`[data-v=B] [data-n="${ui.B}"]`;ui.B=null}
+  if(act==="open"){ui[v]=ui[v]===n?null:n;if(ui[v])focus=`[data-v=${v}] [data-do=report]`}
+  if(act==="report"){report(n);if(v==="B")ui.B=null;if(v==="C")ui.C=false}
+  render(focus);
+});
+addEventListener("keydown",e=>{if(e.key==="Escape"){const n=ui.A;ui={A:null,B:null,C:false};render(n&&`[data-v=A] .mark[data-n="${n}"]`)}});
+document.getElementById("controls").addEventListener("change",e=>{
+  if(e.target.id==="dark") return document.documentElement.classList.toggle("dark",e.target.checked);
+  if(e.target.name==="mode") master=e.target.value==="master";
+  fresh();render();
+});
+document.getElementById("other").onclick=()=>{const n=s.anointed[0];if(n&&!master){report(n,true);render()}};
+document.getElementById("reset").onclick=()=>{fresh();render()};
+fresh();render();
+// solo per gli screenshot: #demo apre gli stati
+if(location.hash.includes("demo")){s.reports.Hare_Segz=1;ui={A:"Hare_Segz",B:"Hare_Segz",C:true};if(location.hash.includes("dark"))document.documentElement.classList.add("dark");render()}
+</script>
+</body>
+</html>

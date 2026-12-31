@@ -141,8 +141,9 @@ public enum Role {
           + " pack if the player he points at is a wolf, the puppy, the explorer or the berserker,"
           + " even if the illusionist blocks his point. He also joins if no wolves are left alive,"
           + " the puppy included. Outside the pack he does not know the wolves, and the wolves do"
-          + " not know him unless the Wolves know the dorky setting is on. Once inside, he bites"
-          + " with the pack."),
+          + " not know him unless the Wolves know the dorky setting is on. Outside the pack he"
+          + " counts against the wolves in the victory count. Once inside, he bites with the pack"
+          + " and counts for them."),
   EXPLORER(
       RoleType.EVIL,
       WinFaction.WOLVES,
@@ -165,8 +166,9 @@ public enum Role {
           + " knows one wolf.",
       "The giuda is a traitor farmer who wins with the wolves. He has no night power. At the start"
           + " of the game, he learns the exact role of one wolf of the starting pack, chosen by the"
-          + " game; if that wolf dies, he learns no other. He does not count in the victory count,"
-          + " and the wolves can kill him. The seer sees him as a farmer."),
+          + " game; if that wolf dies, he learns no other. He is not in the pack: in the victory"
+          + " count he counts against the wolves, and they can kill him. The seer sees him as a"
+          + " farmer."),
   PUPPY(
       RoleType.EVIL,
       WinFaction.WOLVES,
@@ -220,7 +222,8 @@ public enum Role {
           + " one, he chooses a living player other than himself and blocks that player's power for"
           + " the night: the blocked power has no effect. If he blocks the wolf that is biting, the"
           + " bite does nothing. Unless the Illusionist block setting is on, the blocked player is"
-          + " told in the morning. He does not count in the victory count."),
+          + " told in the morning. He is not in the pack: in the victory count he counts against"
+          + " the wolves."),
   PLAGUE_SPREADER(
       RoleType.NEUTRAL,
       WinFaction.FARMERS,

@@ -151,6 +151,10 @@ con le scelte che i giocatori gli dicono al tavolo. I giocatori nell'app guardan
 **Voti in diretta:** mentre il master compila il form del voto, manda la bozza sul WebSocket (sezione 9);
 tutti la vedono subito.
 
+**Azioni in diretta:** mentre il master compila il form della notte o degli extra, manda la bozza sul WebSocket
+(sezione 9). Il server la filtra per ogni spettatore con le regole del log (sezione 10): ognuno riceve solo le
+frecce delle azioni che potrebbe leggere nel log. Una lista `logs` vuota vuol dire nessuna freccia.
+
 ## 8. MASTER_FREE
 
 Nessuno conduce: ogni giocatore seduto gioca dal suo telefono. Il creatore gioca come gli altri (vede solo
@@ -195,6 +199,8 @@ login); il login, se c'è, è letto dal cookie. Messaggi JSON di testo:
 | `{"type":"votes","votes":{...}}` | master → server | Solo il master di una partita con master, durante VOTE/BALLOT_*: la bozza del form. Altrimenti ignorato. |
 | `{"type":"pack","draft":{"attack":"MAUL","actor":"Japo","targets":["Nick"]}}` | membro vivo del branco → server | Solo in MASTER_FREE, di notte: la bozza dell'attacco del branco. `attack` è `null` o `MAUL`/`EXPLORE`/`RAGE`; `actor` è `null` o un username; `targets` è un array di al più 2 username (`[]` = nessun bersaglio ancora). Una bozza parziale va bene. Non conferma nulla: la conferma resta la POST. Altrimenti ignorato. |
 | `{"type":"pack","round":1,"sender":"aiorT","draft":{"attack":"MAUL","actor":"Japo","targets":["Nick"]}}` | server → altri membri vivi del branco | La bozza di un compagno, composta dal server: i tre campi del `draft` ci sono sempre, anche `null`. Mai al mittente, mai agli altri giocatori. Chi entra dopo la riceve, se è ancora nel branco nella stessa notte. |
+| `{"type":"actions","actions":[{"actor":"anna","type":"MAUL","target":"bob"}]}` | master → server | Solo il master di una partita con master (non MASTER_FREE), di notte o negli extra: le righe del form, come il body della POST (`actor`, `type`, `target` null = nessun bersaglio). Al massimo 50 righe; `[]` = nessuna azione. Altrimenti ignorato. |
+| `{"type":"actions","round":1,"subphase":"NIGHT","logs":[{"round":1,"phase":"NIGHT","subphase":"NIGHT","type":"MAUL","actor":"anna","target":"bob","blocked":null,"seenWolf":null,"actors":["anna","carl"]}]}` | server → ogni client | Le righe della bozza nel formato di `GET /game/logs`, filtrate per chi riceve (come la sezione 10). `logs` vuoto = nessuna freccia, anche quando il master ritira una scelta. Chi si connette nello stesso round e sottofase la riceve subito. |
 
 Se la connessione cade, riaprila (e ricarica tutto: potresti aver perso degli `update`). Partita
 inesistente: il server chiude con codice 1003.
@@ -205,10 +211,12 @@ Le risposte sono già filtrate per chi chiede; il frontend mostra quello che ric
 il form di gioco basta `GET /game/actions`: 200 = puoi giocare (anche con lista vuota), 403 = no.
 - `players`: `role` null = non lo puoi vedere. Il master (con master) vede tutti i ruoli; un giocatore il
   suo e quelli dei compagni (branco, massoni, ...); un visitatore nessuno. **A partita finita tutti vedono
-  tutto.** `dead`, `deathRound`, `deathPhase`, `deathSubphase` sono pubblici.
+  tutto.** `dead`, `deathRound`, `deathPhase`, `deathSubphase` sono pubblici. `anointed` è pubblico: vero se il
+  posto è vivo e unto oggi (la catena segue la peste e finisce al tramonto); a partita finita è sempre falso.
 - `logs`: righe `{round, phase, subphase, type, actor, target, blocked, seenWolf}` in ordine di gioco.
   Durante la partita: il giorno è pubblico (la peste di giorno con `actor` null, per non rivelare l'untore),
-  la notte solo le tue azioni e quelle del branco se ne fai parte. Il master e, a fine partita, chiunque
+  la notte solo le tue azioni e quelle del branco se ne fai parte. A notte chiusa la peste di notte (l'unzione)
+  è pubblica con `actor` null, se non è bloccata: nessuno vede chi unge. Il master e, a fine partita, chiunque
   vedono tutto, anche `blocked` (bloccato dall'illusionista) e `seenWolf` (la risposta a veggente/medium).
 - `insights`: le tue risposte private (veggente, medium, dorky: `wolf` true/false) e i round in cui sei stato
   bloccato. Login richiesto.

@@ -10,6 +10,7 @@ import {
   packRequest,
   packView,
   parseDraft,
+  rageTargets,
   tapPack,
   waitingFor,
   withImplied,
@@ -112,6 +113,17 @@ describe("lead and mates", () => {
     expect(isConfirmed(o, "anna", d("MAUL", "anna", ["dina"]))).toBe(false);
   });
 
+  it("a mate who suggested another attack can go back to the lead's", () => {
+    const o = opts([maul(["anna", "bob"]), explore("bob")], ["anna", "bob"]);
+    const drafts = { bob: d("MAUL", "bob") };
+    expect(packView(o, "anna", d("EXPLORE", "bob"), drafts).attack).toBe("MAUL");
+    expect(packView(o, "anna", d("EXPLORE", "bob"), drafts).attackBy.EXPLORE).toEqual(["anna"]);
+    const back = chooseAttack(d("EXPLORE", "bob"), "MAUL");
+    const v = packView(o, "anna", back, drafts);
+    expect(v.attackBy.MAUL).toEqual(["anna", "bob"]);
+    expect(v.attackBy.EXPLORE).toEqual([]);
+  });
+
   it("a wolf + a second wolf with a normal MAUL: the lead's draft is requested, not the mate's", () => {
     const o = opts([maul(["anna"]), maul(["bob"])], ["anna", "bob"]);
     expect(packRequest(o, "anna", d("MAUL", "anna", ["carl"]))).toEqual([{ actor: "anna", type: "MAUL", target: "carl" }]);
@@ -148,13 +160,35 @@ describe("collective case unchanged", () => {
 });
 
 describe("special powers as lead", () => {
-  it("a wolf with an explorer effect: the lead chooses the attack first, then the victims", () => {
+  it("a wolf with an explorer effect: the normal attack is the default, the victims come next", () => {
     const o = opts([maul(["anna", "bob"]), explore("bob")], ["anna", "bob"]);
     const drafts = { anna: d(null, "bob"), bob: d(null, "bob") };
     expect(packView(o, "bob", d(null, "bob"), drafts).lead).toBe("bob");
-    expect(packView(o, "bob", d(null, "bob"), drafts).step).toBe("attack");
+    expect(packView(o, "bob", d(null, "bob"), drafts).step).toBe("target");
+    expect(packView(o, "bob", d(null, "bob"), drafts).attack).toBe("MAUL");
     expect(packView(o, "bob", d("EXPLORE", "bob"), drafts).step).toBe("target");
-    expect(packView(o, "anna", d(null, "bob"), drafts).step).toBe("attack");
+    expect(packView(o, "anna", d(null, "bob"), drafts).step).toBe("target");
+    expect(packView(o, "anna", d(null, "bob"), drafts).attack).toBe("MAUL");
+  });
+
+  it("a wolf with several attacks and no normal one (explorer and berserker): the attack step", () => {
+    const o = opts([explore("bob"), rage("bob")], ["anna", "bob"]);
+    expect(packView(o, "bob", d(null, "bob"), {}).step).toBe("attack");
+    expect(packView(o, "bob", d("RAGE", "bob"), {}).step).toBe("target");
+  });
+
+  it("a lone wolf with MAUL and EXPLORE: a victim tap is enough, the normal attack is requested", () => {
+    const o = opts([maul(["eva"]), explore("eva")], ["eva"]);
+    const picked = tapPack(o, "eva", none, {}, "carl");
+    expect(packView(o, "eva", picked, {}).step).toBe("agreed");
+    expect(packRequest(o, "eva", picked)).toEqual([{ actor: "eva", type: "MAUL", target: "carl" }]);
+  });
+
+  it("nobody chose an attack: the default is not counted in attackBy", () => {
+    const o = opts([maul(["anna", "bob"]), explore("bob")], ["anna", "bob"]);
+    const v = packView(o, "anna", d(null, "bob"), { bob: d(null, "bob") });
+    expect(v.attackBy.MAUL).toEqual([]);
+    expect(v.attackBy.EXPLORE).toEqual([]);
   });
 
   it("an explorer lead with EXPLORE and a victim: a wolf mate suggests", () => {
@@ -183,8 +217,11 @@ describe("tapping and draft helpers", () => {
     expect(tapPack(o, "anna", d(null, "bob"), {}, "bob")).toEqual(d(null, null));
   });
 
-  it("chooseAttack keeps the wolf and clears the victims", () => {
-    expect(chooseAttack(d("MAUL", "bob", ["carl"]), "EXPLORE")).toEqual(d("EXPLORE", "bob"));
+  it("chooseAttack keeps the wolf and the victims; only RAGE keeps two, so another attack drops the second", () => {
+    expect(chooseAttack(d("MAUL", "bob", ["carl"]), "EXPLORE")).toEqual(d("EXPLORE", "bob", ["carl"]));
+    expect(chooseAttack(d(null, "bob", ["carl"]), "EXPLORE")).toEqual(d("EXPLORE", "bob", ["carl"]));
+    expect(chooseAttack(d("MAUL", "bob", ["carl"]), "RAGE")).toEqual(d("RAGE", "bob", ["carl"]));
+    expect(chooseAttack(d("RAGE", "bob", ["carl", "dina"]), "MAUL")).toEqual(d("MAUL", "bob", ["carl"]));
   });
 
   it("parseDraft accepts a stored draft and rejects anything else", () => {
@@ -206,5 +243,19 @@ describe("tapping and draft helpers", () => {
       { from: "bob", to: "dina", tone: "evil", faint: true },
       { from: "anna", to: "carl", tone: "evil", faint: false },
     ]);
+  });
+
+  it("packArrows: a mate keeps two suggestions, but after the lead left RAGE only one arrow is drawn from him", () => {
+    const pack = opts([maul(["anna", "bob"]), rage("bob")], ["anna", "bob"]);
+    const arrows = packArrows(pack, "bob", d("MAUL", "bob", ["carl"]), { anna: d("RAGE", "bob", ["carl", "dina"]) });
+    expect(arrows.filter((a) => a.from === "anna")).toEqual([{ from: "anna", to: "carl", tone: "evil", faint: true }]);
+  });
+
+  it("rageTargets: the lead's two victims, seen by the lead and by a mate; none once the lead is not on RAGE", () => {
+    const pack = opts([maul(["anna", "bob"]), rage("bob")], ["anna", "bob"]);
+    const bobRage = { bob: d("RAGE", "bob", ["dina", "carl"]) };
+    expect(rageTargets(pack, "bob", d("RAGE", "bob", ["dina", "carl"]), { anna: d("RAGE", "bob", ["eva"]) })).toEqual(["dina", "carl"]);
+    expect(rageTargets(pack, "anna", d("RAGE", "bob", ["eva"]), bobRage)).toEqual(["dina", "carl"]);
+    expect(rageTargets(pack, "bob", d("MAUL", "bob", ["dina", "carl"]), { anna: d(null, "bob", ["eva"]) })).toEqual([]);
   });
 });

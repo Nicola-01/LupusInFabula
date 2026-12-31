@@ -294,7 +294,7 @@ Convenzioni:
 - Non e' nel branco per i bersagli (`PGA:109-119`): i lupi possono sbranarlo.
 - Per il veggente e' un contadino: non e' nella lista dei ruoli visti come cattivi (`GL:11`; `PDF p. 4`; `GL:82-84`).
 - Lo sceriffo lo uccide, perche' e' di tipo EVIL (`GAPRR:1026`).
-- **Nuovo motore:** non conta nella vittoria; conosce un lupo del branco iniziale (scelto con `hash(id della partita) mod numero di lupi`, lupi ordinati per posto) e ne vede il ruolo esatto; se quel lupo muore non ne scopre un altro (sezione 12, regola 16).
+- **Nuovo motore:** nel conteggio della vittoria conta tra gli altri, contro il branco; conosce un lupo del branco iniziale (scelto con `hash(id della partita) mod numero di lupi`, lupi ordinati per posto) e ne vede il ruolo esatto; se quel lupo muore non ne scopre un altro (sezione 12, regola 16).
 
 ### 4.15 Cucciolo (`puppy`)
 
@@ -346,7 +346,7 @@ Convenzioni:
 - Limiti del codice (vedi sezione 10, B4): cancella la chiave sbagliata per dorky-lupo ed esploratore-lupo; per il lupo funziona solo se il designato e' un `wolf`.
 - Conteggio: e' in W (fazione lupi) ma anche in N, quindi non conta nel rapporto (`GAPRR:1631-1632`).
 - L'impostazione `illusionistBlock` (il bersaglio non sa di essere bloccato) non e' implementata (`SEED:26`). Decisione in sezione 12.
-- **Nuovo motore:** non conta in nessuna parte della vittoria (sezione 12, regola 14).
+- **Nuovo motore:** nel conteggio della vittoria conta tra gli altri, contro il branco (sezione 12, regola 14).
 
 ### 4.20 Untore (`plague spreader`)
 
@@ -472,7 +472,7 @@ Note:
 - Pareggio: solo con il comando del master (sezione 8, `GSURR:138-146`).
 - PDF p. 3: vittoria dei lupi "at any point in time they are equal in number to the still-living villagers" (cioe' i lupi uguagliano i villici vivi); vittoria dei villici "if the villagers lynch all the werewolves". Il codice e' diverso su chi conta e quando vince i villici: vedi sezione 9 e sezione 12.
 
-**Nuovo motore:** i lupi vincono se branco > altri, o branco = altri e nessun altro puo' piu' uccidere un lupo (sezione 12, regola 14); i villici vincono quando muore l'ultimo lupo, anche di notte (regola 15); giuda e illusionista non contano (regole 14 e 16); il giullare vince solo se votato e giustiziato (regola 12); il pareggio al secondo ballottaggio non da' piu' la vittoria ai lupi (regola 13).
+**Nuovo motore:** i lupi vincono se branco > altri, o branco = altri e nessun altro puo' piu' uccidere un lupo (sezione 12, regola 14); i villici vincono quando muore l'ultimo lupo, anche di notte (regola 15); giuda, illusionista e dorky fuori dal branco contano tra gli altri (regole 14 e 16); il giullare vince solo se votato e giustiziato (regola 12); il pareggio al secondo ballottaggio non da' piu' la vittoria ai lupi (regola 13).
 
 ---
 
@@ -513,8 +513,8 @@ La colonna "Proposta" e' quella iniziale: dove differisce, vale la decisione del
 | Ordine dei voti (M5) | Ordinamento per nome, nessun controllo di ordine, anche nei ballottaggi (`GAPRR:600-607`) | Voto: dal vicino sinistro del primo morto, in senso orario; ballottaggi: in senso antiorario, a partire dal vivo non indicato che ha votato per ultimo prima (p. 3) | vecchio codice |
 | Vittoria villici | Vale anche quando l'ultimo lupo muore di notte (`GAPRR:192`, `1648`) | "lynch all the werewolves" (p. 3): linciaggio | vecchio codice |
 | Pari dei lupi | Conta anche criceto e giullare come non-lupi (`GAPRR:1636-1652`) | "villagers" (p. 3): solo i villici | vecchio codice |
-| Giuda | Non conta come lupo nel rapporto (`GAPRR:1629-1630`, `1645-1651`) | Lupo (p. 4) | vecchio codice |
-| Illusionista | Fazione lupi (`NRole:133-137`, `SEED:21`), esclusa dal rapporto (`GAPRR:1631-1632`) | Villico (p. 4) | D9 (fazione); l'esclusione dal rapporto: vecchio codice |
+| Giuda | Non conta come lupo nel rapporto (`GAPRR:1629-1630`, `1645-1651`) | Lupo (p. 4) | vecchio codice; nuovo motore: conta tra gli altri (regola 14) |
+| Illusionista | Fazione lupi (`NRole:133-137`, `SEED:21`), esclusa dal rapporto (`GAPRR:1631-1632`) | Villico (p. 4) | D9 (fazione); l'esclusione dal rapporto: vecchio codice; nuovo motore: conta tra gli altri (regola 14) |
 | Untore | Neutrale, fazione contadini (`SEED:22`, `NRole:138-145`) | Villico (p. 4) | neutrale (sezione 2) |
 | Untore: vicini | Nessun controllo dei vicini; bersagli = tutti i vivi (`PGA:215-227`) | I due vicini subiscono lo stesso effetto (p. 4) | vecchio codice |
 | Untore: azione del giorno | Facoltativa: nessuna azione = nessuna morte (`GAPRR:298-356`) | Chi risponde muore (p. 4) | vecchio codice |
@@ -615,9 +615,9 @@ Regole:
 - **12. Giullare:** vince solo se votato e giustiziato; non vince per la peste (bug B5, M7).
 - **13. Pareggio al secondo ballottaggio:** niente stallo e niente vittoria dei lupi (`GAPRR:291-292`): muore uno a caso tra i pari. Il sorteggio lo fa il backend; il frontend avvisa prima della conferma.
   Con l'impostazione `TIE_WOLVES_WIN` invece la partita finisce e vincono i lupi (la regola del vecchio codice). Il sorteggio c'è solo in `BALLOT_2`: in `VOTE` e `BALLOT_1` il pareggio porta al ballottaggio successivo.
-- **14. Vittoria dei lupi:** il **branco** e' lupo, berserker, esploratore, piu' cucciolo e dorky quando sono diventati lupi. Gli **altri** sono i vivi fuori dal branco, esclusi giuda, illusionista e dorky non ancora nel branco (non contano per nessuna parte). Vincono i lupi se branco > altri, oppure branco = altri e nessuno degli altri puo' piu' uccidere un lupo (sceriffo, kamikaze, Sam, untore vivi e con il potere ancora disponibile).
+- **14. Vittoria dei lupi:** il **branco** e' lupo, berserker, esploratore, piu' cucciolo e dorky quando sono diventati lupi. Gli **altri** sono tutti i vivi fuori dal branco, compresi giuda, illusionista e dorky non ancora nel branco (non conoscono il branco, o ne conoscono un solo lupo: possono votare contro). Vincono i lupi se branco > altri, oppure branco = altri e nessuno degli altri puo' piu' uccidere un lupo (sceriffo, kamikaze, Sam, untore vivi e con il potere ancora disponibile).
 - **15. Vittoria dei villici:** quando muore l'ultimo lupo, anche di notte (il vecchio codice lo fa gia': `GAPRR:192`).
-- **16. Giuda:** non conta nel conteggio della vittoria. Conosce un lupo del branco iniziale, scelto con `hash(id della partita) mod numero di lupi` sui lupi ordinati per posto, e ne vede il ruolo esatto. Se quel lupo muore non ne scopre un altro.
+- **16. Giuda:** nel conteggio della vittoria conta tra gli altri (regola 14). Conosce un lupo del branco iniziale, scelto con `hash(id della partita) mod numero di lupi` sui lupi ordinati per posto, e ne vede il ruolo esatto. Se quel lupo muore non ne scopre un altro.
 - **17. Massone:** resta nel gioco, senza effetti (`NRole:45-50`).
 - **18. Cucciolo:** la prima notte in cui e' l'ultimo lupo non puo' sbranare.
 - **19. Dorky:** diventa lupo se non ci sono piu' lupi vivi, oltre alla regola "indica un lupo" (`dao/IsDorkyAWolfDAO:95-106`).
@@ -659,7 +659,7 @@ Regole:
 - **53. Bloccato senza azione:** chi e' bloccato dall'illusionista viene avvisato al mattino anche se non aveva azioni (senza `ILLUSIONIST_BLOCK`).
 - **54. Vendetta di Sam facoltativa:** per non vendicarsi non si manda l'azione; un `REVENGE` senza bersaglio e' un errore.
 - **55. `LARGER_ROLE_NUMBER`:** richiede piu' carte che giocatori (carte > giocatori); con carte = giocatori la creazione e' rifiutata.
-- **56. Log della partita (`GET /game/logs`):** pubblico. Il master (con master) e, a partita finita, chiunque vede tutto, anche blocchi e risposte: serve al replay. In corso gli altri vedono il giorno (la peste di giorno senza l'untore) e, di notte, le proprie azioni e quelle del branco.
+- **56. Log della partita (`GET /game/logs`):** pubblico. Il master (con master) e, a partita finita, chiunque vede tutto, anche blocchi e risposte: serve al replay. In corso gli altri vedono il giorno (la peste di giorno senza l'untore) e, di notte, le proprie azioni e quelle del branco. A notte chiusa l'unzione (non bloccata) è pubblica, senza lo spargitore: chi è unto si sa, chi unge no.
 - **57. Branco nel log:** conta il branco attuale, morti compresi: il dorky appena entrato vede le azioni passate del branco, il branco vede quelle di un compagno morto, un lupo morto continua a vedere quelle nuove (regola 50).
 - **58. Morte nel replay:** basta giorno o notte; chi va al rogo ha `deathSubphase` = `EXTRA` anche se e' stato deciso a un ballottaggio. La causa si deduce dalle azioni.
 - **59. Storico e statistiche utente:** pubblici, solo partite finite (una in corso rivelerebbe il ruolo). Le partite fatte da master non sono nello storico ma si contano in `mastered`; in MASTER_FREE il master gioca e conta come giocatore.

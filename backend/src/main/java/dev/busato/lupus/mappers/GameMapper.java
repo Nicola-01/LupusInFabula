@@ -66,7 +66,7 @@ public class GameMapper {
   }
 
   /** {@code role} stays null when {@code showRole} is false. */
-  public GamePlayerResponse mapToPlayer(GamePlayer seat, boolean showRole) {
+  public GamePlayerResponse mapToPlayer(GamePlayer seat, boolean showRole, boolean anointed) {
     return new GamePlayerResponse(
         seat.getPlayer().getUsername(),
         seat.getPlayer().getColor(),
@@ -75,7 +75,8 @@ public class GameMapper {
         seat.getDeathRound() != null,
         seat.getDeathRound(),
         seat.getDeathPhase(),
-        seat.getDeathSubphase());
+        seat.getDeathSubphase(),
+        anointed);
   }
 
   /**

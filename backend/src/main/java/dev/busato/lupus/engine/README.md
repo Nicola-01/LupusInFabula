@@ -348,11 +348,18 @@ partita continua. Ordine delle regole:
 
 1. **Giullare** (regola 12): vince solo se il rogo di oggi ha giustiziato il giullare.
 2. **Villici o criceto** (regola 15): nessun lupo vivo. Vincono il criceto (se vivo) o i contadini.
-3. **Branco contro gli altri** (regola 14): il branco è `Table.inPack`; gli "altri" sono i vivi fuori
-   dal branco, esclusi giuda, illusionista e dorky (`NO_SIDE`). Se il branco è più numeroso, vincono
-   i lupi.
+3. **Branco contro gli altri** (regola 14): il branco è `Table.inPack`; gli "altri" sono **tutti** i
+   vivi fuori dal branco, anche giuda, illusionista e dorky non ancora entrato. Se il branco è più
+   numeroso, vincono i lupi.
 4. **Parità**: se il branco è pari agli altri, vincono i lupi solo se **nessuno** degli altri può
    ancora uccidere un lupo. Quelli che possono (`WOLF_KILLERS`): sceriffo, kamikaze, Sam, untore.
+
+**Esempio: 1 lupo, 1 illusionista, 1 contadino → si continua** (1 contro 2). Perché: la vittoria in
+parità vale perché il branco, votando insieme, non può più essere mandato al rogo. L'illusionista, il
+giuda e il dorky fuori dal branco non votano con il branco in modo sicuro: l'illusionista e il dorky
+non conoscono i lupi, il giuda ne conosce uno solo. Possono votare il lupo per sbaglio, quindi
+contano tra gli altri. La loro fazione resta quella dei lupi: se il branco vince, vincono anche loro.
+Prima erano esclusi dal conteggio (`NO_SIDE`), e qui vincevano subito i lupi.
 
 Il controllo non dice da dove viene il risultato: `table` deve già riflettere le morti di stanotte
 o di oggi. Il service lo chiama dopo aver applicato le morti.
@@ -374,9 +381,8 @@ sempre ancora uccidere un lupo.
   entrato lo è solo con l'impostazione `DORKY_SEEN_AS_WOLF`.
 - Il medium (regola 44) vede sempre lupi il cucciolo e il dorky **morti**, anche se il dorky non è
   mai entrato nel branco; per gli altri morti usa `seenAsWolf`.
-- `VictoryChecker`: il branco è `aliveInPack` (il cucciolo è sempre dentro). Gli "altri" sono i vivi
-  fuori dal branco, esclusi giuda, illusionista e dorky. Nessun lupo né cucciolo vivo: vincono i
-  villici (o il criceto).
+- `VictoryChecker`: il branco è `aliveInPack` (il cucciolo è sempre dentro). Gli "altri" sono tutti i
+  vivi fuori dal branco. Nessun lupo né cucciolo vivo: vincono i villici (o il criceto).
 
 ## `Random`: il sorteggio nei test
 

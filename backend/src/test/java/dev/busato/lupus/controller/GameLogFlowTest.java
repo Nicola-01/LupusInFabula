@@ -567,4 +567,98 @@ class GameLogFlowTest {
     assertThat(inPhase(wolfView, "NIGHT")).allMatch(row -> row.get("blocked") == null && row.get("seenWolf") == null);
     assertThat(state(game).getEndedAt()).isNull();
   }
+
+  /** GET /game/players/{publicId}: as the given user, or anonymous when user is null. */
+  private List<Map<String, Object>> seatsJson(String user, String publicId) throws Exception {
+    var request = get("/game/players/" + publicId);
+    if (user != null) request.session(sessions.get(user));
+    return JsonPath.read(
+        mockMvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$");
+  }
+
+  /** The seats (seat numbers) marked anointed in GET /game/players. */
+  private List<Object> anointedSeats(String user, String publicId) throws Exception {
+    return seatsJson(user, publicId).stream()
+        .filter(seat -> Boolean.TRUE.equals(seat.get("anointed")))
+        .map(seat -> seat.get("seat"))
+        .toList();
+  }
+
+  /**
+   * The anointing game (6 seats, master not seated): seat 1 wolf, seat 2 farmer, seat 3 spreader, seats 4..6 farmers.
+   * Night 1: the spreader anoints seat 2, the wolf mauls seat 4.
+   */
+  private String anointingGame() throws Exception {
+    String game = create(6, "\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 4");
+    fixRoles(game, Role.WOLF, Role.FARMER, Role.PLAGUE_SPREADER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> s = table(game);
+    step(game, actions(act(s.get(2), "PLAGUE", s.get(1)), act(s.get(0), "MAUL", s.get(3))))
+        .andExpect(status().isOk());
+    return game;
+  }
+
+  // 14 (rule 56): the anointing of a closed night is public, without its spreader; the spreader sees himself
+  @Test
+  void anointingOfAClosedNightIsPublicWithoutTheSpreader() throws Exception {
+    String game = anointingGame();
+    List<String> s = table(game);
+    String anointed = s.get(1);
+    String spreader = s.get(2);
+
+    // anonymous and a farmer: exactly the anointing, no actor, no target secrets; the maul stays hidden
+    for (String user : java.util.Arrays.asList(null, s.get(4))) {
+      assertThat(inPhase(rows(user, game), "NIGHT")).singleElement().satisfies(row -> {
+        assertThat(row.get("type")).isEqualTo("PLAGUE");
+        assertThat(row.get("actor")).isNull();
+        assertThat((List<?>) row.get("actors")).isEmpty();
+        assertThat(row.get("target")).isEqualTo(anointed);
+        assertThat(row.get("blocked")).isNull();
+      });
+    }
+
+    // the spreader sees his own anointing with himself as actor
+    assertThat(ofType(inPhase(rows(spreader, game), "NIGHT"), "PLAGUE")).singleElement()
+        .satisfies(row -> assertThat(row.get("actor")).isEqualTo(spreader));
+
+    assertThat(anointedSeats(null, game)).containsExactly(2);
+    assertThat(anointedSeats(s.get(4), game)).containsExactly(2);
+  }
+
+  // 15 (rule 10): the day plague kills the anointed; the anointing passes to the nearest living seats on both sides
+  @Test
+  void anointingPassesToTheNeighboursOfTheDeadAnointed() throws Exception {
+    String game = create(7, "\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 5");
+    fixRoles(game, Role.WOLF, Role.FARMER, Role.PLAGUE_SPREADER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> s = table(game);
+    // night 1: the spreader (seat 3) anoints seat 4, the wolf mauls seat 7
+    step(game, actions(act(s.get(2), "PLAGUE", s.get(3)), act(s.get(0), "MAUL", s.get(6))))
+        .andExpect(status().isOk());
+    // day 1, VOTE: the plague kills the anointed seat 4
+    step(game, actions(act(s.get(2), "PLAGUE", s.get(3)))).andExpect(status().isOk());
+
+    assertThat(state(game).getEndedAt()).isNull();
+    // seat 4 is dead, not anointed; seats 3 and 5 are the nearest living seats on both sides
+    assertThat(anointedSeats(null, game)).containsExactly(3, 5);
+    assertThat(seatsJson(null, game).get(3)).containsEntry("dead", true).containsEntry("anointed", false);
+  }
+
+  // 16 (rule 53): a blocked anointing anoints nobody and is not published
+  @Test
+  void blockedAnointingIsNotPublic() throws Exception {
+    String game = create(5, "\"WOLF\": 1, \"ILLUSIONIST\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 2");
+    fixRoles(game, Role.WOLF, Role.ILLUSIONIST, Role.PLAGUE_SPREADER, Role.FARMER, Role.FARMER);
+    List<String> s = table(game);
+    String spreader = s.get(2);
+    // the illusionist blocks the spreader the same night: his anointing is blocked
+    step(game, actions(act(s.get(1), "BLOCK", spreader), act(spreader, "PLAGUE", s.get(3)), act(s.get(0), "MAUL", s.get(4))))
+        .andExpect(status().isOk());
+
+    // the master sees the blocked anointing; anonymous and a farmer see no night row at all
+    assertThat(ofType(inPhase(rows(MASTER, game), "NIGHT"), "PLAGUE")).singleElement()
+        .satisfies(row -> assertThat(row.get("blocked")).isEqualTo(true));
+    for (String user : java.util.Arrays.asList(null, s.get(3))) {
+      assertThat(inPhase(rows(user, game), "NIGHT")).as(String.valueOf(user)).isEmpty();
+    }
+    assertThat(anointedSeats(null, game)).isEmpty();
+  }
 }

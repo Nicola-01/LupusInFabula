@@ -6,11 +6,12 @@ import { plural, useI18n } from "@/i18n";
 import { useRoles } from "@/lib/useRoles";
 import { ArrowLayer } from "./Arrows";
 import { seatPos } from "./geometry";
+import type { PlagueTarget } from "../play/playState";
 import { Seat } from "./Seat";
 import "./table.css";
 
 export type Arrow = { from: string | string[]; to: string; tone: "evil" | "good" | "ink" | "stealer" | "neutral"; faint?: boolean }; // faint: someone else's choice
-export type SeatInfo = { username: string; dead: boolean; role: RoleName | null };
+export type SeatInfo = { username: string; dead: boolean; role: RoleName | null; anointed?: boolean };
 
 export type GameTableProps = {
   seats: SeatInfo[]; // already in seat order
@@ -26,9 +27,12 @@ export type GameTableProps = {
   tappable?: string[]; // when given, exactly these seats take a tap (with onTap), whatever glows
   selected?: string | null;
   counts?: Record<string, number>; // vote counts; a seat listed with 0 shows a 0 badge
+  numbered?: string[]; // seats that show their position in this list (1, 2) in the vote badge
   focus?: string[]; // when given, the other seats are dimmed
   arrows?: Arrow[]; // from a username (or several: their centroid) to a username
   onTap?: (username: string) => void; // undefined = read only
+  /** day plague reports: the anointed seats whose mask is a report button */
+  plague?: { targets: Record<string, PlagueTarget>; sending: boolean; onReport: (username: string) => void };
 };
 
 /** Without `onTap`, none. Seats the server lists as actors or targets are tappable (dead voters included); with no `targets`, the living. */
@@ -108,7 +112,7 @@ function useArrowPad(ref: RefObject<HTMLDivElement | null>) {
 
 /** The round table: seats on a circle, arrows across it, the centre in the middle. Read only unless `onTap` is given. */
 export function GameTable(props: GameTableProps) {
-  const { seats, covered = false, phase, title, subtitle, centre, corner, me, actors = [], targets, selected = null, counts = {}, focus, arrows = [], onTap } = props;
+  const { seats, covered = false, phase, title, subtitle, centre, corner, me, actors = [], targets, selected = null, counts = {}, numbered = [], focus, arrows = [], onTap, plague } = props;
   const { t } = useI18n();
   const placed = seats.map((seat, i) => ({ seat, point: seatPos(i, seats.length) }));
   const positions = new Map(placed.map(({ seat, point }) => [seat.username, point]));
@@ -117,12 +121,17 @@ export function GameTable(props: GameTableProps) {
   const pad = useArrowPad(ref);
   const roles = useRoles();
   const roleOf = new Map(seats.map((s) => [s.username, s.role]));
-  // night arrows take the actor's faction colour, when its role is visible (not while the cards are covered: it would show the role)
-  const tinted = arrows.map((a) => {
-    if (a.tone === "ink" || covered) return a;
-    const role = roleOf.get([a.from].flat()[0]);
+  // the faction colour of a seat's role, when the viewer may see it (not while the cards are covered: it would show the role)
+  const toneOf = (username: string): Arrow["tone"] | undefined => {
+    const role = roleOf.get(username);
     const type = role ? roles?.get(role)?.type : undefined;
-    return type && TONE_OF[type] ? { ...a, tone: TONE_OF[type] } : a;
+    return !covered && type ? TONE_OF[type] : undefined;
+  };
+  // night arrows take the actor's faction colour
+  const tinted = arrows.map((a) => {
+    if (a.tone === "ink") return a;
+    const tone = toneOf([a.from].flat()[0]);
+    return tone ? { ...a, tone } : a;
   });
 
   return (
@@ -137,12 +146,16 @@ export function GameTable(props: GameTableProps) {
           position={point}
           dead={seat.dead}
           role={seat.role}
+          anointed={!!seat.anointed}
+          report={plague && plague.targets[seat.username] ? { target: plague.targets[seat.username], sending: plague.sending, onReport: () => plague.onReport(seat.username) } : undefined}
           covered={covered}
           votes={counts[seat.username]}
+          order={numbered.indexOf(seat.username) + 1 || undefined}
           mine={seat.username === me}
           glow={actors.includes(seat.username)}
           target={targets?.includes(seat.username) ?? false}
           selected={selected === seat.username}
+          tone={selected === seat.username ? toneOf(seat.username) : undefined}
           tappable={props.tappable ? !!onTap && props.tappable.includes(seat.username) : isTappable(seat, onTap, actors, targets)}
           interactive={!!onTap}
           faded={focus ? !focus.includes(seat.username) : false}

@@ -1,19 +1,17 @@
 import { useState, type ReactNode } from "react";
-import type { S } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { FACTIONS, Panel, UserToken } from "@/components/lupus";
 import { useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import { cn } from "@/lib/utils";
-
-type Result = S["PlayResponse"];
+import type { StepResult } from "./stepResult";
 
 /**
  * Result of the last step (deaths, the stake, the checks, the winner). Always mounted: it opens and closes in 300 ms (rows 0fr <-> 1fr with the opacity),
  * so the content below slides instead of jumping. The last result stays rendered while it closes; a new one just replaces it.
  */
-export function PlayOutcome({ result, onClose }: { result: Result | null; onClose: () => void }) {
-  const [shown, setShown] = useState<Result | null>(result);
+export function PlayOutcome({ result, onClose }: { result: StepResult | null; onClose: () => void }) {
+  const [shown, setShown] = useState<StepResult | null>(result);
   if (result !== null && result !== shown) setShown(result);
   const open = result !== null;
   return (
@@ -44,7 +42,7 @@ function Line({ icon, children, className }: { icon: ReactNode; children: ReactN
 /** The texts of a row: one size, one baseline. */
 const TEXT = "flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm";
 
-function OutcomePanel({ result: r, onClose }: { result: Result; onClose: () => void }) {
+function OutcomePanel({ result: r, onClose }: { result: StepResult; onClose: () => void }) {
   const { t } = useI18n();
   const { winnerLabel, stepTitle } = useLabels();
 
@@ -81,6 +79,15 @@ function OutcomePanel({ result: r, onClose }: { result: Result; onClose: () => v
             <span className={TEXT}>{t("game.result.noDeaths")}</span>
           </Line>
         )}
+        {r.anointed.map((name) => (
+          <Line key={`a-${name}`} icon={<i className="fas fa-biohazard w-4 text-center text-lf-felt" aria-hidden="true" />}>
+            <UserToken username={name} size="sm" />
+            <span className={TEXT}>
+              <b className="font-lf-heading">{name}</b>
+              <span>{t("game.log.anointed")}</span>
+            </span>
+          </Line>
+        ))}
         {r.eliminated && !r.deaths.includes(r.eliminated) && (
           <Line icon={<i className="fas fa-fire-alt w-4 text-center text-lf-wax" aria-hidden="true" />}>
             <UserToken username={r.eliminated} size="sm" />
