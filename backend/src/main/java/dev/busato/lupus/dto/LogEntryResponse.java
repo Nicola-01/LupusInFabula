@@ -6,7 +6,7 @@ import dev.busato.lupus.model.GameSubPhase;
 import java.util.List;
 
 /**
- * One row of the game log. actor null = hidden (the day plague during the game); blocked and seenWolf null = hidden.
+ * One row of the game log. actor null = hidden (the plague during the game); blocked and seenWolf null = hidden.
  * actors: the usernames of the attackers in a collective MAUL (the pack alive that night), else the single actor;
  * empty when the actor is hidden.
  */

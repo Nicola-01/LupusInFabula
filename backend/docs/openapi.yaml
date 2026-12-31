@@ -1055,6 +1055,8 @@ components:
     GamePlayerResponse:
       type: object
       properties:
+        anointed:
+          type: boolean
         color:
           type:
           - string
@@ -1114,6 +1116,7 @@ components:
         username:
           type: string
       required:
+      - anointed
       - color
       - dead
       - deathPhase

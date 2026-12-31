@@ -3,7 +3,6 @@ import { formatDate as formatDateFor, useI18n, type MessageKey } from "@/i18n";
 import type { S } from "@/api/types";
 type Role = S["RoleResponse"]["name"];
 type Winner = NonNullable<S["GameStatusResponse"]["winner"]>;
-type Phase = S["GameStatusResponse"]["phase"];
 type Subphase = S["GameStatusResponse"]["subphase"];
 type ActionType = S["LogEntryResponse"]["type"];
 type Faction = "GOOD" | "EVIL" | "VICTORY_STEALER" | "NEUTRAL";
@@ -14,7 +13,6 @@ export function useLabels() {
   const { t, lang } = useI18n();
   return useMemo(
     () => ({
-      phaseLabel: { NIGHT: t("phase.NIGHT"), DAY: t("phase.DAY") } satisfies Record<Phase, string>,
       subphaseLabel: {
         NIGHT: t("subphase.NIGHT"),
         VOTE: t("subphase.VOTE"),

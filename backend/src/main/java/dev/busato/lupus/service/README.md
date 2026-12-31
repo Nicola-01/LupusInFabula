@@ -380,9 +380,11 @@ GamePlayer viewer =
         .findFirst()                                               // Optional<GamePlayer>
         .orElse(null);                                             // il mio posto, o null se non gioco
 boolean all = RoleVisibility.seesAll(game, viewerId);          // calcolato una volta sola
-Table table = GameTables.of(game, seats, log);                 // il log: in codice solo se serve
+Table table = GameTables.of(game, seats, log);                 // il log: sempre, serve anche agli unti
+Set<Integer> anointed = game.getEndedAt() == null ? DayResolver.anointedToday(table) : Set.of(); // pubblici
 return seats.stream()
-    .map(seat -> gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, table, viewer, seat)))
+    .map(seat -> gameMapper.mapToPlayer(
+        seat, all || RoleVisibility.canSee(game, table, viewer, seat), anointed.contains(seat.getSeat())))
     .toList();                                                     // List<GamePlayerResponse>
 ```
 
@@ -402,9 +404,11 @@ for (GamePlayer seat : seats)
   if (seat.getPlayer().getId().equals(viewerId)) { viewer = seat; break; }
 boolean all = RoleVisibility.seesAll(game, viewerId);
 Table table = GameTables.of(game, seats, log);
+Set<Integer> anointed = game.getEndedAt() == null ? DayResolver.anointedToday(table) : Set.of();
 List<GamePlayerResponse> result = new ArrayList<>();
 for (GamePlayer seat : seats)
-  result.add(gameMapper.mapToPlayer(seat, all || RoleVisibility.canSee(game, table, viewer, seat)));
+  result.add(gameMapper.mapToPlayer(
+      seat, all || RoleVisibility.canSee(game, table, viewer, seat), anointed.contains(seat.getSeat())));
 ```
 
 **Come fa `seat` a essere un elemento di `seats`?** Il nome non c'entra: potresti scrivere
@@ -606,7 +610,7 @@ ricalcolano dai voti rimasti, come già fa `GamePlayService`.
 
 ## MASTER_FREE: `GameSteps`, `MasterFreeService`, `GamePlayService`
 
-**Peste di notte.** `options` mostra la `PLAGUE` a tutti i vivi (segnalazione) solo di giorno e in EXTRA. Di notte è l'unzione dello spargitore: solo lui la riceve, e può ungere se stesso.
+**Peste di notte.** `options` mostra la `PLAGUE` a tutti i vivi (segnalazione) solo di giorno e in EXTRA. Di notte è l'unzione dello spargitore: solo lui la riceve, e può ungere se stesso. Per lo stesso motivo `plagueReports` di notte è sempre vuoto: la riga `PLAGUE` in sospeso è l'unzione, non una segnalazione, e contarla rivelerebbe a tutti chi è stato unto.
 
 I passi del gioco (notte, voto, rogo, peste, EXTRA, chiusura del giorno) stanno in `GameSteps`, un
 `@Component` senza transazione proprio: lo usano sia il master (`GamePlayService`) sia MASTER_FREE
@@ -662,6 +666,7 @@ bersagli validi. Nelle partite con master il `TIMEOUT` è 400: lo manda il maste
 dei vivi segnala lo stesso unto → la peste si applica come con il master, con l'untore (anche morto)
 come attore. Le segnalazioni di quell'unto si cancellano. L'unto non può segnalare se stesso (400). In EXTRA
 la segnalazione passa da `GameSteps.plagueAfterStake` (la sottofase resta EXTRA), non da `dayPlague`.
+Conta solo chi è vivo: le segnalazioni di un giocatore morto (il suo voto sull'unto) non valgono più, sia per la soglia sia per `plagueReports` (`plagueReports` filtra i mittenti vivi, come `confirmReport`).
 
 **Nessuna fuga di informazioni.** Ogni risposta di MASTER_FREE passa da `withoutPrivate`: `insights` e
 `toldBlocked` sono sempre vuoti, anche a chi chiude la notte. Le risposte private si leggono con
@@ -685,7 +690,12 @@ nascosto la lista è vuota. La visibilità delle righe non cambia.
 Il master (partita con master) e chiunque a partita finita vedono tutto, anche `blocked` e `seenWolf`. Gli altri
 vedono le righe di giorno (il giorno la peste non mostra l'untore, `actor` null), le notti solo se sono
 dell'attore stesso o di entrambi nel branco (`RoleVisibility.seesNightAction`); `blocked` e `seenWolf` sono sempre
-null. Un passante (anonimo) vede solo il giorno.
+null. Un passante (anonimo) vede solo il giorno, più l'unzione di notte a notte chiusa.
+L'unzione (`PLAGUE` di notte non bloccata, `isAnointing`) è pubblica solo con `nightClosed` = true (`log`): a notte
+chiusa la vede chiunque, con `actor` null (anche per lo spargitore, che la vede con sé); la bozza (`draftLog`,
+`nightClosed` = false) non la rivela. Una unzione bloccata non è pubblica.
+`visibleLog` è il filtro condiviso: `log` lo usa con le righe salvate, `draftLog` con la bozza del master (righe non
+salvate, passate dal socket a ogni sessione). Così una freccia in diretta è visibile esattamente come nel log.
 
 **Statistiche (`StatisticService`).** `logs` e `statistic` leggono solo le partite finite a cui il giocatore ha un
 posto: una partita in corso rivelerebbe il ruolo. `statistic` raggruppa quelle partite per ruolo (in ordine di

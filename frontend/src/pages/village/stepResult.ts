@@ -6,6 +6,9 @@ type Player = S["GamePlayerResponse"];
 type Log = S["LogEntryResponse"];
 type Play = S["PlayResponse"];
 
+/** The banner's data: the server's play result, plus the usernames newly anointed by the plague (from the public `anointed` flag). */
+export type StepResult = Play & { anointed: string[] };
+
 /** One load of the game: what the page reads from the server (public data only). */
 export type Snapshot = { status: Status; players: Player[]; logs: Log[] };
 
@@ -16,13 +19,17 @@ export const position = (s: Status) => s.round * 10 + rank(s.subphase);
 /**
  * The result banner of a step that just closed, built from two consecutive loads (the same for every player with the page open).
  * Null when nothing was closed: no forward move, no new death, no new winner. insights and toldBlocked are private, so they stay empty.
+ * anointed: the players anointed since the last load, in seat order (a new anointing is public).
  */
-export function stepResult(before: Snapshot, after: Snapshot): Play | null {
+export function stepResult(before: Snapshot, after: Snapshot): StepResult | null {
   const b = before.status;
   const a = after.status;
   const moved = position(a) > position(b);
   const newDead = after.players
     .filter((p) => p.dead && !before.players.find((q) => q.username === p.username)?.dead)
+    .sort((x, y) => x.seat - y.seat);
+  const newAnointed = after.players
+    .filter((p) => p.anointed && !before.players.find((q) => q.username === p.username)?.anointed)
     .sort((x, y) => x.seat - y.seat);
   const newWinner = a.winner !== null && b.winner === null;
   if (!moved && newDead.length === 0 && !newWinner) return null;
@@ -47,6 +54,7 @@ export function stepResult(before: Snapshot, after: Snapshot): Play | null {
     subphase: a.subphase,
     winner: a.winner,
     deaths: newDead.map((p) => p.username),
+    anointed: newAnointed.map((p) => p.username),
     eliminated,
     candidates,
     insights: [],

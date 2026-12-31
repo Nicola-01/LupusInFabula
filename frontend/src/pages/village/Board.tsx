@@ -30,7 +30,7 @@ export function RoundHeader({ status }: { status: Status }) {
   );
 }
 
-type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "selected" | "arrows" | "counts" | "onTap">>;
+type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "selected" | "arrows" | "counts" | "numbered" | "onTap" | "plague">>;
 
 /**
  * The round table fed from the game state. `play` carries the tapping state of the play form
@@ -57,7 +57,7 @@ export function Board({
   const { subphaseLabel } = useLabels();
   const seats = [...players]
     .sort((a, b) => a.seat - b.seat)
-    .map((p) => ({ username: p.username, dead: p.dead, role: p.role }));
+    .map((p) => ({ username: p.username, dead: p.dead, role: p.role, anointed: p.anointed }));
   const alive = seats.filter((s) => !s.dead).length;
 
   return (

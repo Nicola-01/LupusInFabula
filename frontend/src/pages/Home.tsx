@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type Game = S["GameSummaryResponse"];
 type Live = S["LiveGameResponse"];
-type Round = Pick<Game, "phase" | "round" | "subphase">;
+type Round = Pick<Game, "phase" | "round">;
 type Get<T> = ReturnType<typeof useGet<T>>;
 
 const H1 = "font-lf-title text-3xl font-bold sm:text-4xl";
@@ -74,42 +74,26 @@ function CurrentPanel({ action, children }: { action: ReactNode; children: React
   );
 }
 
-// "Round 3 · Day · Vote" (the subphase is left out at night: it has no meaningful value there).
-function useRoundText() {
-  const { t } = useI18n();
-  const { phaseLabel, subphaseLabel } = useLabels();
-  return ({ phase, round, subphase }: Round) => {
-    const text = t("home.live.round", { round, phase: phaseLabel[phase] });
-    return subphase === "NIGHT" ? text : `${text} · ${subphaseLabel[subphase]}`;
-  };
-}
-
 const META_CHIP =
   "inline-flex items-center gap-1.5 rounded-full border border-lf-brass px-3 py-1 text-sm font-bold font-lf-heading text-lf-ink";
 
 // Winner and round chips of a board row: one fixed width, same text as META. They shrink together on very narrow screens.
 const ROW_CHIP = "inline-flex w-[7.25rem] min-w-0 items-center justify-center gap-1 rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap";
 
-// Round, phase and subphase in a felt pill; `short` ("R5 · Night", the icon tells day from night) for the board rows.
-function PhaseChip({ phase, round, subphase, short }: Round & { short?: boolean }) {
+// "Night 1" / "Day 1" in a felt pill; `short` is the fixed-width version for the board rows.
+function PhaseChip({ phase, round, short }: Round & { short?: boolean }) {
   const { t } = useI18n();
-  const { subphaseLabel } = useLabels();
-  const full = useRoundText()({ phase, round, subphase });
   const PhaseIcon = phase === "NIGHT" ? Moon : Sun;
-  if (short) {
-    const step = subphase === "BALLOT_1" || subphase === "BALLOT_2" ? t(`home.live.short.${subphase}`) : subphaseLabel[subphase];
-    return (
-      <span title={full} className={cn(ROW_CHIP, "bg-lf-felt text-lf-on-felt")}>
-        <PhaseIcon className="size-3.5 shrink-0" aria-hidden />
-        <span className="truncate" aria-hidden="true">{t("home.live.roundShort", { round, step })}</span>
-        <span className="sr-only">{full}</span>
-      </span>
-    );
-  }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-lf-felt px-3 py-1 text-sm font-bold font-lf-heading text-lf-on-felt">
-      <PhaseIcon className="size-3.5" aria-hidden />
-      {full}
+    <span
+      className={
+        short
+          ? cn(ROW_CHIP, "bg-lf-felt text-lf-on-felt")
+          : "inline-flex items-center gap-1.5 rounded-full bg-lf-felt px-3 py-1 text-sm font-bold font-lf-heading text-lf-on-felt"
+      }
+    >
+      <PhaseIcon className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{t(phase === "NIGHT" ? "game.title.night" : "game.story.day", { round })}</span>
     </span>
   );
 }
@@ -133,7 +117,7 @@ function CurrentCard({ game }: { game: Game }) {
             <Users className="size-3.5" aria-hidden />
             {plural(t, "home.live.players", game.players)}
           </span>
-          <PhaseChip phase={game.phase} round={game.round} subphase={game.subphase} />
+          <PhaseChip phase={game.phase} round={game.round} />
         </span>
       </Link>
     </div>
@@ -262,7 +246,7 @@ function BoardRow({ publicId, accent, aside, children }: { publicId: string; acc
 
 function LiveRow({ game }: { game: Live }) {
   const { t } = useI18n();
-  const chip = <PhaseChip short phase={game.phase} round={game.round} subphase={game.subphase} />;
+  const chip = <PhaseChip short phase={game.phase} round={game.round} />;
   return (
     <BoardRow publicId={game.publicId} accent="var(--lf-felt)" aside={chip}>
       <div className="flex min-w-0 items-center gap-2">
@@ -296,7 +280,7 @@ function RecentRow({ game }: { game: Game }) {
   const aside = (
     <>
       {game.winner && <WinnerChip winner={game.winner} />}
-      <PhaseChip short phase={game.phase} round={game.round} subphase={game.subphase} />
+      <PhaseChip short phase={game.phase} round={game.round} />
     </>
   );
   return (

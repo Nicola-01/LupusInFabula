@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Panel } from "@/components/lupus";
 import { useSession } from "@/session";
 import { errorText } from "@/lib/errors";
 import { ErrorNote, Section } from "@/pages/habitant/Section";
@@ -127,6 +128,9 @@ function EditProfileForm({ profile, onSaved }: { profile: S["ProfileResponse"]; 
   );
 }
 
+/** Solid wax red: the outline and destructive variants set their own dark colours, which win over plain classes. */
+const deleteButtonClass = "bg-lf-wax text-lf-wax-text hover:bg-lf-wax/85";
+
 function DeleteAccountForm() {
   const { t } = useI18n();
   const { refresh } = useSession();
@@ -150,11 +154,14 @@ function DeleteAccountForm() {
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 border-t border-lf-brass/40 pt-6 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-lf-ink2">{t("habitant.account.deleteWarning")}</p>
+    <Panel className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-1">
+        <h2 className="font-lf-heading text-xl font-semibold text-lf-rubric">{t("habitant.account.deleteTitle")}</h2>
+        <p className="text-lf-ink2">{t("habitant.account.deleteWarning")}</p>
+      </div>
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="outline" className="border-lf-wax text-lf-wax hover:bg-lf-wax/10">
+          <Button className={deleteButtonClass}>
             {t("habitant.account.deleteButton")}
           </Button>
         </AlertDialogTrigger>
@@ -170,12 +177,12 @@ function DeleteAccountForm() {
           {error && <ErrorNote message={error} />}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <Button variant="destructive" disabled={submitting || currentPassword === ""} onClick={onDelete}>
+            <Button className={deleteButtonClass} disabled={submitting || currentPassword === ""} onClick={onDelete}>
               {t("habitant.account.deleteButton")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Panel>
   );
 }

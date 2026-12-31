@@ -1,8 +1,9 @@
 # `websocket/` — avvisi in tempo reale della partita
 
 Un WebSocket per partita, su `/gameWS/{publicId}`. Una "stanza" è l'elenco delle connessioni aperte
-su quel `publicId`. Il socket non porta dati di gioco: dice solo "ricarica", e due bozze che sono cose in
-divenire, non ancora uno stato del database: la bozza dei voti del master e la bozza dell'attacco del branco.
+su quel `publicId`. Il socket non porta dati di gioco: dice solo "ricarica". Le uniche eccezioni sono le bozze,
+cose in divenire, non ancora uno stato del database: la bozza dei voti del master, quella delle sue azioni di notte
+(filtrata per spettatore, vedi "La bozza delle azioni del master") e la bozza dell'attacco del branco.
 
 ## Il flusso
 
@@ -19,8 +20,11 @@ divenire, non ancora uno stato del database: la bozza dei voti del master e la b
      rimanda a tutta la stanza. Il testo ricevuto non viene mai inoltrato così com'è.
    - **membro vivo del branco → server → altri membri vivi** `{"type":"pack","draft":{"attack","actor","targets"}}`: la bozza
      dell'attacco del branco in MASTER_FREE, di notte. Non va a tutta la stanza: vedi "La bozza del branco".
+   - **master → server → ogni sessione** `{"type":"actions","actions":[{"actor","type","target"}]}`: le righe del form
+     di notte o degli extra. Ogni sessione riceve `{"type":"actions","round","subphase","logs"}` con le sole righe
+     che può leggere nel log. Vedi "La bozza delle azioni del master".
 
-Un messaggio che non rispetta il formato (JSON rotto, altro `type`, più di 50 voti o più di 5 attacchi) viene
+Un messaggio che non rispetta il formato (JSON rotto, altro `type`, più di 50 voti o righe, più di 5 attacchi) viene
 ignorato in silenzio, senza chiudere la connessione.
 
 ## Perché WebSocket semplice e non STOMP
@@ -30,10 +34,35 @@ e un solo canale per partita non giustificano un broker STOMP e una libreria JS 
 
 ## Perché `update` e le bozze, non i dati
 
-La visibilità resta nelle GET: il socket non deve sapere cosa vede ogni giocatore. Un messaggio con i
-dati sarebbe una seconda copia della logica di `RoleVisibility`, da tenere sincronizzata a mano. Le uniche
-eccezioni sono le bozze (voti del master, attacco del branco), che non sono dati di gioco ma intenzioni
-ancora da confermare.
+La visibilità resta nelle GET, e il socket non ne tiene una copia. Un messaggio con i dati sarebbe una seconda
+copia della logica di `RoleVisibility`, da tenere sincronizzata a mano. Il solo messaggio con righe di log
+(`actions`) passa da `GameViewService.draftLog`, cioè dalla stessa funzione del log. Le altre eccezioni sono le
+bozze (voti del master, attacco del branco), che non sono dati di gioco ma intenzioni ancora da confermare.
+
+## La bozza delle azioni del master
+
+Con un master (non MASTER_FREE), mentre compila il form di notte o degli extra, il master manda le sue righe sul
+socket (`{"type":"actions","actions":[...]}`, come il body della POST). Il server le inoltra a **ogni sessione**
+della stanza, ognuna con le sole righe che quella sessione può leggere nel log: il ruolo nascosto di un
+giocatore non deve arrivare nel messaggio di un altro.
+
+- **Perché il server filtra per sessione.** Un messaggio uguale per tutti rivelerebbe l'azione notturna del
+  veggente al branco, e viceversa. Il filtro è lo stesso del log (`GameViewService.visibleLog`), quindi chi vede
+  una freccia in diretta la vedrebbe anche nel log.
+- **Perché riusa `GameViewService.draftLog`.** Una seconda copia delle regole di visibilità in questa classe
+  divergerebbe dal log al primo cambio. `draftLog` costruisce righe in memoria, senza salvarle, e le passa a
+  `visibleLog`. Le righe con un attore o un bersaglio sconosciuto vengono scartate.
+- **Perché round e sottofase vengono dalla partita.** Il messaggio del master non li porta: un client non può
+  far comparire le sue azioni come giorno pubblico scrivendo un'altra sottofase. Se la notte si chiude nel
+  frattempo, le righe restano notturne.
+- **Perché si mandano anche liste vuote.** Quando il master ritira una scelta, la bozza è più corta (o vuota) e
+  le frecce di tutti devono sparire: un messaggio con `logs` vuoto le azzera. Per questo ogni sessione riceve
+  il messaggio, anche quando non ha righe da leggere.
+- **Perché in memoria (`actionDrafts`).** Come le altre bozze: è intenzione, non dato da salvare. Chi entra
+  dopo la riceve, solo se round e sottofase sono ancora quelli e la partita non è finita. Si cancella quando la
+  stanza si svuota.
+- Ignorato: il messaggio di un non master, di un anonimo, in MASTER_FREE, nelle sottofasi di voto, a partita
+  finita, o malformato.
 
 ## Voti pubblici in MASTER_FREE
 

@@ -71,10 +71,12 @@ export function Storyline({
     );
   return (
     <nav aria-label={t("game.story.label")} className="flex items-center gap-2">
+      {/* balances the second button on the right, so the row is centred on the page column */}
+      <span aria-hidden="true" className="hidden size-9 shrink-0 sm:block" />
       <Button variant="ghost" size="icon" aria-label={t("game.story.previous")} disabled={current === 0} onClick={() => go(current - 1)} className="active:not-aria-[haspopup]:translate-y-0">
         <ChevronLeft />
       </Button>
-      <ol ref={list} className="relative flex min-w-0 flex-1 items-start gap-0 overflow-x-auto pt-1 pb-2 [scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--lf-brass)_70%,transparent)_transparent]">
+      <ol ref={list} className="relative flex min-w-0 flex-1 items-start justify-center-safe gap-0 overflow-x-auto pt-1 pb-2 [scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--lf-brass)_70%,transparent)_transparent]">
         {steps.map((s, i) => (
           <li key={`${s.round}-${s.subphase}`} className={cn("relative isolate flex min-w-[4.5rem] max-w-32 flex-1 basis-0 flex-col items-center after:-right-1/2", track(i < current))}>
             <button type="button" aria-current={i === at ? "step" : undefined} onClick={() => onSelect(i)} className={stop(i === at)}>

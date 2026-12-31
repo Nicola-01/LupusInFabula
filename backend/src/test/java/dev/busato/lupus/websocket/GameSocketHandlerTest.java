@@ -23,6 +23,7 @@ import dev.busato.lupus.repository.GameRepository;
 import dev.busato.lupus.repository.PendingActionRepository;
 import dev.busato.lupus.security.PlayerPrincipal;
 import dev.busato.lupus.service.GameUpdatedEvent;
+import dev.busato.lupus.service.GameViewService;
 import dev.busato.lupus.service.MasterFreeService;
 import java.io.IOException;
 import java.net.URI;
@@ -72,13 +73,14 @@ class GameSocketHandlerTest {
   @Mock private GameRepository gameRepository;
   @Mock private PendingActionRepository pendingActions;
   @Mock private MasterFreeService masterFree;
+  @Mock private GameViewService gameViews;
 
   private final ObjectMapper mapper = new ObjectMapper();
   private GameSocketHandler handler;
 
   @BeforeEach
   void setUp() {
-    handler = new GameSocketHandler(gameRepository, pendingActions, masterFree, mapper);
+    handler = new GameSocketHandler(gameRepository, pendingActions, masterFree, gameViews, mapper);
   }
 
   // ---------- helpers ----------

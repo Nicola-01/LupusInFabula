@@ -65,26 +65,18 @@ class VictoryCheckerTest {
   }
 
   @Test
-  void dorkyCountsForNoSide() {
-    Table t = table(Role.WOLF, Role.WOLF, Role.DORKY, Role.FARMER, Role.FARMER, Role.FARMER);
+  void dorkyOutsideCountsAsOther() {
+    Table t = table(Role.WOLF, Role.WOLF, Role.DORKY, Role.FARMER, Role.FARMER);
 
     assertEquals(Optional.empty(), VictoryChecker.check(t, null));
   }
 
   @Test
-  void dorkyExcludedMakesEqualCountWolves() {
-    // with the dorky counted this would be 2 vs 3 (no victory)
-    Table t = table(Role.WOLF, Role.WOLF, Role.DORKY, Role.FARMER, Role.FARMER);
-
-    assertEquals(Optional.of(WinFaction.WOLVES), VictoryChecker.check(t, null));
-  }
-
-  @Test
-  void giudaExcludedMakesEqualCountWolves() {
-    // with giuda counted this would be 2 vs 3 (no victory)
+  void giudaCountsAsOther() {
+    // giuda counts against the wolves: 2 vs 3 (no victory)
     Table t = table(Role.WOLF, Role.WOLF, Role.GIUDA, Role.FARMER, Role.FARMER);
 
-    assertEquals(Optional.of(WinFaction.WOLVES), VictoryChecker.check(t, null));
+    assertEquals(Optional.empty(), VictoryChecker.check(t, null));
   }
 
   @Test

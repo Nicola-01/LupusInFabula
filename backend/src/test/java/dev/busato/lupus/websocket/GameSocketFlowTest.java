@@ -396,6 +396,142 @@ class GameSocketFlowTest {
   }
 
   /**
+   * 8: the master's night draft (no MASTER_FREE) reaches each session filtered like the log: the seer's INVESTIGATE
+   * only himself, the MAUL the wolves; a late wolf gets it; the seer's own draft is ignored; an empty draft clears it.
+   */
+  @Test
+  void masterActionDraftIsFilteredLikeTheLog() throws Exception {
+    String tag = "gsf" + UUID.randomUUID().toString().substring(0, 8);
+    String master = tag + "m";
+    String seer = tag + "s";
+    String wolf1 = tag + "w1";
+    String wolf2 = tag + "w2";
+    String farmer = tag + "1";
+    List<String> farmers = List.of(farmer, tag + "2", tag + "3", tag + "4", tag + "5");
+    List<String> players = new java.util.ArrayList<>(List.of(seer, wolf1, wolf2));
+    players.addAll(farmers);
+    signup(master);
+    for (String user : players) signup(user);
+    String publicId = createGame(master, players, "\"WOLF\": 2, \"SEER\": 1, \"FARMER\": 5", false);
+    Map<String, Role> roles = new HashMap<>();
+    roles.put(seer, Role.SEER);
+    roles.put(wolf1, Role.WOLF);
+    roles.put(wolf2, Role.WOLF);
+    for (String user : farmers) roles.put(user, Role.FARMER);
+    assignRoles(publicId, roles);
+
+    Client m = connect(publicId, master);
+    Client w2 = connect(publicId, wolf2);
+    Client s = connect(publicId, seer);
+    Client f = connect(publicId, farmer);
+    Client anonymous = connect(publicId, null);
+
+    String investigate = act(seer, "INVESTIGATE", wolf1);
+    String maul = act(wolf1, "MAUL", farmer);
+    m.send("{\"type\": \"actions\", \"actions\": [%s, %s]}".formatted(investigate, maul));
+
+    JsonNode toMaster = json(next(m));
+    assertNightDraft(toMaster);
+    assertThat(toMaster.path("logs").size()).isEqualTo(2);
+
+    // the wolf sees the maul, with the whole pack as actors; the seer's investigation is hidden from him
+    JsonNode toWolf = json(next(w2));
+    assertNightDraft(toWolf);
+    assertThat(toWolf.path("logs").size()).isEqualTo(1);
+    JsonNode mauling = toWolf.path("logs").get(0);
+    assertThat(mauling.path("type").asString()).isEqualTo("MAUL");
+    assertThat(namesOf(mauling.path("actors"))).containsExactlyInAnyOrder(wolf1, wolf2);
+
+    // the seer sees his own investigation, with no answer yet (the draft is not resolved)
+    JsonNode toSeer = json(next(s));
+    assertNightDraft(toSeer);
+    assertThat(toSeer.path("logs").size()).isEqualTo(1);
+    assertThat(toSeer.path("logs").get(0).path("type").asString()).isEqualTo("INVESTIGATE");
+    assertThat(toSeer.path("logs").get(0).path("seenWolf").isNull()).isTrue();
+
+    // the farmer and the anonymous client see nothing
+    JsonNode toFarmer = json(next(f));
+    assertNightDraft(toFarmer);
+    assertThat(toFarmer.path("logs").size()).isZero();
+    JsonNode toAnonymous = json(next(anonymous));
+    assertNightDraft(toAnonymous);
+    assertThat(toAnonymous.path("logs").size()).isZero();
+
+    // the seer is not the master: his draft goes nowhere
+    s.send("{\"type\": \"actions\", \"actions\": [%s]}".formatted(investigate));
+    silence(m);
+    silence(w2);
+    silence(s);
+    silence(f);
+    silence(anonymous);
+
+    // a wolf who connects now gets this night's draft
+    Client lateWolf = connect(publicId, wolf2);
+    JsonNode late = json(next(lateWolf));
+    assertNightDraft(late);
+    assertThat(late.path("logs").size()).isEqualTo(1);
+    assertThat(late.path("logs").get(0).path("type").asString()).isEqualTo("MAUL");
+
+    // the master takes the pick back: an empty draft clears the arrows of everybody
+    m.send("{\"type\": \"actions\", \"actions\": []}");
+    for (Client client : List.of(m, w2, s, f, anonymous, lateWolf)) {
+      JsonNode cleared = json(next(client));
+      assertNightDraft(cleared);
+      assertThat(cleared.path("logs").size()).isZero();
+    }
+  }
+
+  /** 9: a night PLAGUE draft (the anointing not yet closed) reaches the spreader and the master, never a farmer. */
+  @Test
+  void nightPlagueDraftIsHiddenFromAFarmer() throws Exception {
+    String tag = "gsf" + UUID.randomUUID().toString().substring(0, 8);
+    String master = tag + "m";
+    String spreader = tag + "s";
+    String wolf = tag + "w";
+    String farmer = tag + "1";
+    List<String> farmers = List.of(farmer, tag + "2", tag + "3", tag + "4");
+    List<String> players = new java.util.ArrayList<>(List.of(spreader, wolf));
+    players.addAll(farmers);
+    signup(master);
+    for (String user : players) signup(user);
+    String publicId = createGame(master, players, "\"WOLF\": 1, \"PLAGUE_SPREADER\": 1, \"FARMER\": 4", false);
+    Map<String, Role> roles = new HashMap<>();
+    roles.put(spreader, Role.PLAGUE_SPREADER);
+    roles.put(wolf, Role.WOLF);
+    for (String user : farmers) roles.put(user, Role.FARMER);
+    assignRoles(publicId, roles);
+
+    Client m = connect(publicId, master);
+    Client sp = connect(publicId, spreader);
+    Client f = connect(publicId, farmer);
+
+    m.send("{\"type\": \"actions\", \"actions\": [%s]}".formatted(act(spreader, "PLAGUE", farmers.get(1))));
+
+    JsonNode toMaster = json(next(m));
+    assertNightDraft(toMaster);
+    assertThat(toMaster.path("logs").size()).isEqualTo(1);
+    JsonNode toSpreader = json(next(sp));
+    assertNightDraft(toSpreader);
+    assertThat(toSpreader.path("logs").size()).isEqualTo(1);
+    JsonNode toFarmer = json(next(f));
+    assertNightDraft(toFarmer);
+    assertThat(toFarmer.path("logs").size()).isZero();
+  }
+
+  /** An actions message of round 1, in the night. */
+  private void assertNightDraft(JsonNode message) {
+    assertThat(message.path("type").asString()).isEqualTo("actions");
+    assertThat(message.path("round").asInt()).isEqualTo(1);
+    assertThat(message.path("subphase").asString()).isEqualTo("NIGHT");
+  }
+
+  private static List<String> namesOf(JsonNode array) {
+    List<String> names = new java.util.ArrayList<>();
+    array.forEach(node -> names.add(node.asString()));
+    return names;
+  }
+
+  /**
    * 7: MASTER_FREE day vote: a living voter's draft reaches the room (not his own sessions); a dead player votes in VOTE;
    * a draft for himself, for a dead player, or from a spectator goes nowhere.
    */

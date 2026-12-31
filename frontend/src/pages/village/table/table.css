@@ -126,6 +126,23 @@
   font-size: 0.875rem;
   box-shadow: var(--lf-shadow-token);
   cursor: pointer;
+  --tbl-sel: var(--tbl-ink);
+}
+/* By day the ink is almost black: a selected seat whose role is hidden gets the gold ring. :where keeps the .tbl-sel-* below stronger. */
+:where(.tbl-day) .tbl-seat {
+  --tbl-sel: var(--lf-brass);
+}
+.tbl-sel-evil {
+  --tbl-sel: var(--tbl-evil);
+}
+.tbl-sel-good {
+  --tbl-sel: var(--tbl-good);
+}
+.tbl-sel-stealer {
+  --tbl-sel: var(--tbl-stealer);
+}
+.tbl-sel-neutral {
+  --tbl-sel: var(--tbl-neutral);
 }
 .tbl-seat:disabled {
   cursor: default;
@@ -138,7 +155,7 @@
   outline-offset: 4px;
 }
 .tbl-selected {
-  box-shadow: 0 0 0 3px var(--lf-paper), 0 0 0 6px var(--lf-rubric);
+  box-shadow: 0 0 0 3px var(--lf-paper), 0 0 0 6px var(--tbl-sel);
 }
 .tbl-mine {
   outline: 3px solid var(--lf-brass);
@@ -146,6 +163,71 @@
 }
 .tbl-glow {
   box-shadow: 0 0 0 3px #ffd27a, 0 0 12px 4px rgba(255, 190, 90, 0.7);
+}
+/* The chosen one among those who glow (the designated wolf): a ring in its faction colour (--tbl-sel), detached from the seat, same place as the gold one of .tbl-mine (which it replaces), so it shows on a seat of any colour. */
+.tbl-glow.tbl-selected {
+  outline: 3px solid var(--tbl-sel);
+  outline-offset: 3px;
+  box-shadow: 0 0 14px 8px color-mix(in srgb, var(--tbl-sel) 45%, transparent);
+}
+/* The plague doctor on an anointed seat (PlagueMask.tsx): smoke behind the token, the mask over it. */
+.tbl-plague {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100px;
+  height: 100px;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  pointer-events: none;
+}
+.tbl-plague-smoke {
+  opacity: 0.35;
+  filter: blur(3px);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tbl-plague-mask,
+.tbl-plague-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* The mask as the report button of a day plague report (PlagueReport.tsx): the button sits over the token, the mask's centre is the token's centre. */
+.tbl-plague-report {
+  position: absolute;
+  left: 17px;
+  top: -22px;
+  width: 44px;
+  height: 42px;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  z-index: 1;
+}
+.tbl-plague-report:focus-visible {
+  outline: 2px solid var(--tbl-target);
+  outline-offset: 2px;
+}
+.tbl-plague-report .tbl-plague {
+  left: 5px;
+  top: 44px;
+}
+.tbl-plague-report:hover .tbl-plague {
+  filter: brightness(1.15);
+}
+.tbl-plague-count {
+  position: absolute;
+  left: 26px;
+  top: -6px;
+  padding: 0 0.3rem;
+  border-radius: 9999px;
+  border: 2px solid var(--lf-paper);
+  background: #2f5d1a;
+  color: #d8f5b0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1rem;
+  white-space: nowrap;
 }
 
 .tbl-badge {
@@ -217,6 +299,18 @@
   .tbl-glow {
     animation: tbl-pulse 1.6s ease-in-out infinite;
   }
+  .tbl-glow.tbl-selected {
+    animation: tbl-pulse-selected 1.6s ease-in-out infinite;
+  }
+  .tbl-plague-smoke {
+    animation: tbl-plague-rise 3.6s ease-out infinite;
+  }
+  .tbl-plague-mask {
+    animation: tbl-plague-hover 4s ease-in-out infinite;
+  }
+  .tbl-plague-eyes {
+    animation: tbl-plague-blink 4s infinite;
+  }
   .tbl-arrow {
     animation: tbl-march 1.2s linear infinite;
     transition: d 500ms ease-in-out, opacity 300ms;
@@ -251,5 +345,47 @@
   }
   50% {
     box-shadow: 0 0 0 5px #ffd27a, 0 0 20px 8px rgba(255, 190, 90, 0.8);
+  }
+}
+@keyframes tbl-pulse-selected {
+  0%,
+  100% {
+    box-shadow: 0 0 12px 7px color-mix(in srgb, var(--tbl-sel) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 18px 10px color-mix(in srgb, var(--tbl-sel) 60%, transparent);
+  }
+}
+@keyframes tbl-plague-rise {
+  0% {
+    transform: translate(0, 8px) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate(var(--dx), -30px) scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes tbl-plague-hover {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(3deg);
+  }
+}
+@keyframes tbl-plague-blink {
+  0%,
+  44%,
+  50%,
+  100% {
+    opacity: 1;
+  }
+  47% {
+    opacity: 0.1;
   }
 }

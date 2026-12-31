@@ -541,6 +541,7 @@ export interface components {
             minutes?: number;
         };
         GamePlayerResponse: {
+            anointed: boolean;
             color: string | null;
             dead: boolean;
             /** @enum {string|null} */

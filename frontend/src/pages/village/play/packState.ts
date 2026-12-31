@@ -5,8 +5,8 @@ import type { ActionRequest, Option, Options } from "./playState";
 export type PackAttack = "MAUL" | "EXPLORE" | "RAGE";
 export type PackDraft = { attack: PackAttack | null; actor: string | null; targets: string[] };
 /**
- * The step, in order: the wolf (until the pack agrees on who attacks), the attack (when the lead's wolf has more than one effect),
- * the victims, then agreed (only the lead can be agreed: he confirms).
+ * The step, in order: the wolf (until the pack agrees on who attacks), the attack (only when that wolf has several attacks and no
+ * normal one: otherwise the normal attack is the default), the victims, then agreed (only the lead can be agreed: he confirms).
  */
 export type PackStep = "attacker" | "attack" | "target" | "agreed";
 
@@ -27,7 +27,7 @@ export type PackView = {
   attackerNeeded: boolean;
   /** The attacks of that wolf, to choose from (more than one: the attack can be picked). */
   attacks: PackAttack[];
-  /** For each attack, the members whose draft has it (me included). */
+  /** For each attack, the members who really chose it (me included). The default normal attack is not a choice: not counted. */
   attackBy: Record<string, string[]>;
 };
 
@@ -66,7 +66,8 @@ export function leadConfirmedBy(o: Options): string | null {
 
 /**
  * The draft with what the options already decide: the wolf (the only one, or the chosen one when it matters) and the attack
- * (the only one of that wolf, or the chosen one if it still has it). Several wolves and no designated one: a collective MAUL.
+ * (the only one of that wolf, else the chosen one if it still has it, else the normal attack MAUL by default). Several wolves and
+ * no designated one: a collective MAUL.
  */
 export function withImplied(o: Options, d: PackDraft): PackDraft {
   const wolves = wolvesOf(o);
@@ -75,7 +76,8 @@ export function withImplied(o: Options, d: PackDraft): PackDraft {
   const wolf = needsWolf(o) ? d.actor : wolves[0];
   if (wolf === null) return { attack: null, actor: null, targets: d.targets };
   const choices = attacksOf(o, wolf);
-  const attack = choices.length === 1 ? choices[0] : d.attack !== null && choices.includes(d.attack) ? d.attack : null;
+  const attack =
+    choices.length === 1 ? choices[0] : d.attack !== null && choices.includes(d.attack) ? d.attack : choices.includes("MAUL") ? "MAUL" : null;
   return { attack, actor: wolf, targets: d.targets };
 }
 
@@ -108,10 +110,14 @@ export function parseDraft(raw: string | null): PackDraft | null {
 
 const hasChoice = (d: PackDraft) => d.attack !== null || d.actor !== null || d.targets.length > 0;
 
-/** A mate's live draft if it has any choice, otherwise what he confirmed. */
-function draftOf(o: Options, member: string, drafts: Record<string, PackDraft>): PackDraft {
+/** A mate's live draft if it has any choice, otherwise what he confirmed (what he really chose, without the default). */
+function rawDraftOf(o: Options, member: string, drafts: Record<string, PackDraft>): PackDraft {
   const live = drafts[member];
-  return withImplied(o, live && hasChoice(live) ? live : draftFromPending(o, member));
+  return live && hasChoice(live) ? live : draftFromPending(o, member);
+}
+
+function draftOf(o: Options, member: string, drafts: Record<string, PackDraft>): PackDraft {
+  return withImplied(o, rawDraftOf(o, member, drafts));
 }
 
 /** The wolf all the members named, when they all named the same one. */
@@ -121,6 +127,9 @@ const agreedWolf = (actors: (string | null)[]): string | null => {
 };
 
 const setKey = (xs: string[]) => [...xs].sort().join("|");
+
+/** How many victims an attack takes. */
+const victimsOf = (attack: PackAttack | null) => (attack === "RAGE" ? 2 : 1);
 
 /**
  * Where the pack is. Until the members agree on the wolf there is no lead (the wolf step). With a lead: he alone chooses the attack
@@ -139,7 +148,8 @@ export function packView(o: Options, me: string | undefined, mine: PackDraft, dr
   const attackWolf = lead ?? mineE.actor;
   const attacks = collective || attackWolf === null ? [] : attacksOf(o, attackWolf);
   const attackBy: Record<string, string[]> = {};
-  for (const a of PACK_ATTACKS) attackBy[a] = o.pack.filter((m) => byName(m).attack === a);
+  // the default is not a suggestion: only the attacks really chosen count
+  for (const a of PACK_ATTACKS) attackBy[a] = o.pack.filter((m) => (m === me ? mine : rawDraftOf(o, m, drafts)).attack === a);
   const attack = lead !== null && !isLead && !collective ? (byName(lead).attack ?? mineE.attack) : mineE.attack;
   const base = { lead, isLead, leadConfirmed: confirmedBy !== null, actor: attackWolf, attack, targets: mineE.targets, attackerNeeded: wolfNeeded, attacks, attackBy };
   const stop = (step: PackStep, mineHas: boolean, differs: (d: PackDraft) => boolean): PackView => ({
@@ -158,8 +168,7 @@ export function packView(o: Options, me: string | undefined, mine: PackDraft, dr
   if (lead === null) return stop("attacker", mineE.actor !== null, (d) => d.actor !== mineE.actor);
   if (isLead) {
     if (mineE.attack === null) return { ...base, step: "attack", missing: [] };
-    const need = mineE.attack === "RAGE" ? 2 : 1;
-    if (mineE.targets.length !== need) return { ...base, step: "target", missing: [] };
+    if (mineE.targets.length !== victimsOf(mineE.attack))return { ...base, step: "target", missing: [] };
     return { ...base, step: "agreed", missing: [] };
   }
   // a mate suggests: the attack of the lead (or his own, until he chose one), then victims; never agreed
@@ -167,9 +176,9 @@ export function packView(o: Options, me: string | undefined, mine: PackDraft, dr
   return { ...base, step: "target", missing: [] };
 }
 
-/** Changing my attack keeps my wolf and clears my targets. */
+/** Changing my attack keeps my wolf and my victims; only RAGE has two, so any other attack drops the second. */
 export function chooseAttack(mine: PackDraft, attack: PackAttack): PackDraft {
-  return mine.attack === attack ? mine : { ...mine, attack, targets: [] };
+  return { ...mine, attack, targets: mine.targets.slice(0, victimsOf(attack)) };
 }
 
 /**
@@ -250,10 +259,18 @@ export function packArrows(o: Options, me: string | undefined, mine: PackDraft, 
     const faint = m !== me;
     // a member who chose himself points at his own seat (a loop, see selfLoop)
     if (v.step === "attacker") return d.actor !== null ? [arrow(m, d.actor, faint)] : [];
-    return d.targets.map((t) => arrow(m, t, faint));
+    // a mate may still hold two suggestions after the lead left RAGE
+    return d.targets.slice(0, victimsOf(v.attack)).map((t) => arrow(m, t, faint));
   });
   const outside = o.pending.flatMap((p) =>
     isPackAttack(p.type) && p.target !== null && p.sender !== me && !o.pack.includes(p.sender) ? [arrow(p.sender, p.target, true)] : [],
   );
   return [...members, ...outside];
+}
+
+/** The victims of the berserk attack in the order chosen, for their numbers on the table: the lead's (not the mates' suggestions); none for another attack. */
+export function rageTargets(o: Options, me: string | undefined, mine: PackDraft, drafts: Record<string, PackDraft>): string[] {
+  const v = packView(o, me, mine, drafts);
+  if (v.attack !== "RAGE" || v.lead === null) return [];
+  return v.isLead ? v.targets : draftOf(o, v.lead, drafts).targets;
 }

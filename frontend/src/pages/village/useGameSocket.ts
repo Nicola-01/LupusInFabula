@@ -1,18 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { S } from "@/api/types";
 import type { PackDraft } from "./play/packState";
+import type { ActionRequest } from "./play/playState";
 
 type Votes = Record<string, string | null>;
 
 /**
  * Live channel of one game (`/gameWS/{publicId}`).
  * Server messages: `{type:"update"}` (reload the game), `{type:"votes", votes}` (master's draft) and
- * `{type:"pack", round, sender, draft}` (a pack mate's draft `{attack, actor, targets}`, the other living pack members only).
- * Client messages: `sendVotes` and `sendPack` (my draft; an empty draft means no choice now).
+ * `{type:"pack", round, sender, draft}` (a pack mate's draft `{attack, actor, targets}`, the other living pack members only)
+ * and `{type:"actions", round, subphase, logs}` (the master's night or extra draft as the log rows I may read; an empty
+ * list means no arrows).
+ * Client messages: `sendVotes` and `sendPack` (my draft; an empty draft means no choice now) and `sendActions` (the
+ * master's rows, the same as the POST body).
  */
 export function useGameSocket(
   publicId: string,
-  handlers: { onUpdate: () => void; onVotes: (votes: Votes) => void; onPack: (round: number, sender: string, draft: PackDraft) => void },
-): { sendVotes: (votes: Votes) => void; sendPack: (draft: PackDraft) => void; connected: boolean } {
+  handlers: {
+    onUpdate: () => void;
+    onVotes: (votes: Votes) => void;
+    onPack: (round: number, sender: string, draft: PackDraft) => void;
+    onActions: (round: number, subphase: string, logs: S["LogEntryResponse"][]) => void;
+  },
+): { sendVotes: (votes: Votes) => void; sendPack: (draft: PackDraft) => void; sendActions: (actions: ActionRequest[]) => void; connected: boolean } {
   // the effect below must not restart the socket when the callbacks change identity
   const handlersRef = useRef(handlers);
   useEffect(() => {
@@ -43,7 +53,7 @@ export function useGameSocket(
       };
 
       ws.onmessage = (e) => {
-        let msg: { type?: unknown; votes?: unknown; round?: unknown; sender?: unknown; draft?: unknown };
+        let msg: { type?: unknown; votes?: unknown; round?: unknown; sender?: unknown; draft?: unknown; subphase?: unknown; logs?: unknown };
         try {
           msg = JSON.parse(e.data);
         } catch {
@@ -60,6 +70,8 @@ export function useGameSocket(
           msg.draft !== null
         )
           handlersRef.current.onPack(msg.round, msg.sender, msg.draft as PackDraft);
+        else if (msg?.type === "actions" && typeof msg.round === "number" && typeof msg.subphase === "string" && Array.isArray(msg.logs))
+          handlersRef.current.onActions(msg.round, msg.subphase, msg.logs as S["LogEntryResponse"][]);
       };
 
       ws.onclose = (e) => {
@@ -90,5 +102,10 @@ export function useGameSocket(
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "pack", draft }));
   }, []);
 
-  return { sendVotes, sendPack, connected };
+  const sendActions = useCallback((actions: ActionRequest[]) => {
+    const ws = wsRef.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "actions", actions }));
+  }, []);
+
+  return { sendVotes, sendPack, sendActions, connected };
 }

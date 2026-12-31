@@ -53,7 +53,7 @@ export function useUserColor(username: string, color?: string | null): { bg: str
   return { bg, ink: inkOn(bg) };
 }
 
-const TOKEN_SIZES = { sm: "size-7 text-[11px]", md: "size-10 text-sm", lg: "size-20 text-2xl" };
+const TOKEN_SIZES = { xs: "size-5 text-[9px]", sm: "size-7 text-[11px]", md: "size-10 text-sm", lg: "size-20 text-2xl" };
 
 /** Round avatar with 1-2 initials on the user colour, brass ring. */
 export function UserToken({ username, size = "md", color }: { username: string; size?: keyof typeof TOKEN_SIZES; color?: string | null }) {

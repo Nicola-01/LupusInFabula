@@ -24,13 +24,14 @@ Semplificato il 2026-12-29: il branco decide insieme solo **chi** attacca, il re
 
 1. **Lupo che attacca:** lo scelgono tutti insieme, toccandolo; serve l'accordo di tutto il branco vivo. Il passo c'è se i
    lupi che possono attaccare sono più di uno e il mazzo richiede il designato, oppure uno di loro ha un effetto da usare.
-2. **Effetto:** solo il lupo scelto decide: attacco normale o il suo effetto. Solo se ne ha uno ancora disponibile.
+2. **Effetto:** solo il lupo scelto decide. L'attacco normale è già selezionato: lui lo cambia solo per usare il suo potere (effetto ancora disponibile). Il passo dell'attacco compare solo se il lupo ha più attacchi e nessuno è quello normale.
 3. **Vittima:** solo il lupo scelto decide: una, due diverse per Furia.
 4. **Conferma:** solo il lupo scelto. Basta la sua.
 
 - Gli altri **suggeriscono** effetto e vittima: frecce e nomi si vedono in diretta, ma non bloccano e non confermano.
 - Prima della conferma, se qualcuno cambia lupo si torna al passo 1. Dopo la conferma il lupo non si cambia più; lui può
   ancora cambiare effetto e vittima e confermare di nuovo, finché la notte è aperta.
+- Finché il capobranco non conferma, il pulsante "Cambia lupo" ritira la propria scelta del lupo (come un secondo tocco su di lui) e il branco torna al passo della scelta del lupo.
 - Se può attaccare un lupo solo (per esempio lupo e cucciolo), decide e conferma lui, senza passo 1.
 - **Attacco di tutto il branco** (nessun lupo da scegliere: solo lupi normali, mazzo senza illusionista e kamikaze): non c'è
   chi decide, quindi tutti toccano la stessa vittima e tutti confermano.
@@ -82,7 +83,7 @@ medievali. Annunciata agli screen reader (`aria-live="polite"`).
 | Veggente, cavaliere, ... | Tocca il giocatore da indagare / proteggere / ..., poi premi Conferma. |
 | Sceriffo | Tocca il giocatore a cui sparare, oppure premi Conferma per non sparare. |
 | Branco, lupo che attacca | Scegliete insieme quale lupo attacca: toccane uno. |
-| Lupo scelto, effetto | Attacchi tu. Scegli: attacco normale o potere speciale. |
+| Lupo scelto, effetto (solo se non ha l'attacco normale) | Attacchi tu. Scegli: attacco normale o potere speciale. |
 | Lupo scelto, vittima | Attacchi tu. Tocca la vittima, poi premi Conferma. |
 | Lupo scelto, pronto | Hai scelto Nick. Premi Conferma. |
 | Altri lupi | Decide Bubis. Puoi suggerire la vittima: toccala. |
@@ -112,7 +113,7 @@ A carta coperta, di notte, lo schermo dei giocatori vivi è identico per tutti:
 - niente lampeggio, bersagli e frecce (già fatto), niente scelta dell'attacco, stessa frase;
 - Conferma disattivato, quindi tutti devono girare la carta, anche chi non ha azioni. Dopo la conferma dice
   "Confermato" per tutti, anche per il branco che può ancora cambiare idea;
-- il pannello "Private" non mostra risposte né il loro numero;
+- il pannello "Azioni" non mostra né azioni né il loro numero;
 - nella storyline sono nascosti ruoli, frecce e righe delle notti. I voti restano visibili: sono pubblici.
 
 ## 7. Strade considerate

@@ -5,27 +5,29 @@ import { api, ApiError } from "@/api/client";
 import type { S } from "@/api/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
 import { useGamePhaseTheme } from "@/lib/theme";
 import { useNow } from "@/lib/useNow";
-import { buildReplay, playersAt, tablePhase } from "@/pages/replay/buildReplay";
+import { buildReplay, playersAt, stepArrows, tablePhase } from "@/pages/replay/buildReplay";
 import { useSession } from "@/session";
 import { UserColorsProvider } from "@/components/lupus";
 import { Board, RoundHeader } from "./Board";
 import { MasterCommands } from "./MasterCommands";
 import { MyCard } from "./MyCard";
 import { PlayOutcome } from "./PlayOutcome";
-import { position, stepResult, type Snapshot } from "./stepResult";
+import { position, stepResult, type Snapshot, type StepResult } from "./stepResult";
 import { ActionBar, SubmitButton } from "./play/ActionBar";
 import { instruction } from "./play/instruction";
 import { InstructionBar } from "./InstructionBar";
-import type { PackAttack, PackDraft } from "./play/packState";
+import { AttackBar } from "./AttackBar";
+import type { PackDraft } from "./play/packState";
+import type { ActionRequest } from "./play/playState";
 import {
   alreadyConfirmed,
   isVoteSubphase,
+  plagueTargets,
   onlyMyVote,
   pendingArrows,
   voteArrows,
@@ -99,6 +101,7 @@ function PlayBoard({
   onDraftVotes,
   mateDrafts,
   sendPack,
+  sendActions,
   connected,
   onPlayed,
   footer,
@@ -115,6 +118,7 @@ function PlayBoard({
   onDraftVotes?: (votes: Votes) => void;
   mateDrafts?: Record<string, PackDraft>;
   sendPack: (draft: PackDraft) => void;
+  sendActions: (actions: ActionRequest[]) => void;
   connected: boolean;
   onPlayed: (result: Play) => void;
   footer: (play: PlayApi, sent: boolean) => ReactNode;
@@ -130,6 +134,11 @@ function PlayBoard({
   useEffect(() => {
     if (connected && draft !== null) sendPack(JSON.parse(draft) as PackDraft);
   }, [connected, draft, sendPack]);
+  // with a master, the players see live the actions they may read in the log (the server filters them per viewer)
+  const actionsDraft = !masterFree && !play.isVote ? JSON.stringify(play.draftActions) : null;
+  useEffect(() => {
+    if (connected && actionsDraft !== null) sendActions(JSON.parse(actionsDraft) as ActionRequest[]);
+  }, [connected, actionsDraft, sendActions]);
   // MASTER_FREE: the others' confirmed votes (WebSocket) under your own draft (a null draft does not hide your confirmed vote; theirs are faint)
   const drafted = Object.fromEntries(Object.entries(play.votes).filter(([, t]) => t !== null));
   const all = masterFree && play.isVote ? { ...live, ...drafted } : null;
@@ -164,43 +173,26 @@ function PlayBoard({
         plagueReport: play.plagueReport,
       })
     : null;
-  const text = line ? t(line.key, line.params) : (play.hint ?? "");
+  // a day plague: the masks take the reports, the line says so (unless it already does)
+  const plague = plagueTargets(options, me, masterFree, players.filter((p) => !p.dead).length);
+  const hasPlague = Object.keys(plague).length > 0;
+  const base = line ? t(line.key, line.params) : (play.hint ?? "");
+  const text = [base, hasPlague && line?.key !== "instruction.plagueReport" && t("instruction.plagueReport")].filter(Boolean).join(" ");
   return (
     <>
       <RoundHeader status={status} />
       {/* the line that says what to do, right above the table; the master's hint uses it too (tone act) */}
       <InstructionBar text={text} tone={line?.tone ?? "act"} icon={hidden ? "fa-id-card" : undefined} dead={dead} />
-      {/* the attack of the wolf: normal or its power (MASTER_FREE pack); who chose each one shows under it */}
-      {play.attacks.length > 1 && !hidden && (
-        <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-2">
-          {play.pack?.actor && <p className="font-lf-heading text-base font-bold text-lf-ink">{t("game.attack.by", { wolf: play.pack.actor })}</p>}
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            spacing={2}
-            value={play.pack?.attack ?? ""}
-            disabled={play.attackLocked}
-            onValueChange={(v) => {
-              if (v) play.chooseAttack(v as PackAttack);
-            }}
-            aria-label={t("game.attack.label")}
-          >
-            {play.attacks.map((a) => {
-              const who = play.attackBy[a] ?? [];
-              return (
-                <ToggleGroupItem
-                  key={a}
-                  value={a}
-                  size="sm"
-                  className="h-auto flex-col gap-0 rounded-full border-lf-brass px-4 py-1.5 data-[state=on]:bg-lf-brass data-[state=on]:text-lf-ink dark:data-[state=on]:text-lf-paper"
-                >
-                  <span>{a === "MAUL" ? t("game.attack.normal") : t(`action.${a}`)}</span>
-                  {options.pack.length > 1 && who.length > 0 && <span className="text-[10px] font-normal opacity-80">{who.join(", ")}</span>}
-                </ToggleGroupItem>
-              );
-            })}
-          </ToggleGroup>
-        </div>
+      {(play.attacks.length > 1 || play.changeWolf) && !hidden && (
+        <AttackBar
+          wolf={play.pack?.actor ?? null}
+          attacks={play.attacks}
+          attack={play.pack?.attack ?? null}
+          suggestedBy={play.attackBy}
+          locked={play.attackLocked}
+          onChoose={play.chooseAttack}
+          onChangeWolf={play.changeWolf}
+        />
       )}
       <Board
         status={status}
@@ -208,8 +200,8 @@ function PlayBoard({
         me={me}
         covered={covered}
         corner={corner}
-        play={
-          hidden
+        play={{
+          ...(hidden
             ? {}
             : {
                 actors: play.actors,
@@ -218,12 +210,20 @@ function PlayBoard({
                 selected: play.selected.actor,
                 arrows,
                 counts,
+                numbered: play.numbered,
                 // the pack may change its mind after confirming: its seats stay tappable
                 onTap: confirmed && !play.packOn ? undefined : play.tap,
+              }),
+          plague: hasPlague
+            ? {
+                targets: plague,
+                sending: play.sending,
+                onReport: (username) => void play.sendPlague(plague[username].index, plague[username].actor, username),
               }
-        }
+            : undefined,
+        }}
       />
-      <ActionBar play={play} options={play.formOptions} masterFree={masterFree} />
+      <ActionBar play={play} options={play.formOptions} masterFree={masterFree} players={players} />
       {footer(play, sent)}
     </>
   );
@@ -242,7 +242,9 @@ export function Village() {
   const [draft, setDraft] = useState<{ key: string; votes: Votes } | null>(null);
   // the pack mates' live drafts, of one night
   const [packDrafts, setPackDrafts] = useState<{ round: number; bySender: Record<string, PackDraft> }>({ round: 0, bySender: {} });
-  const [lastResult, setLastResult] = useState<Play | null>(null);
+  // the master's live night or extra rows as this viewer may read them, of one round/subphase
+  const [liveActions, setLiveActions] = useState<{ key: string; logs: S["LogEntryResponse"][] } | null>(null);
+  const [lastResult, setLastResult] = useState<StepResult | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   // the desktop slot under the side panel where the action strip goes (see bottom)
   const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null);
@@ -289,6 +291,7 @@ export function Village() {
   const phaseKey = `${round}-${subphase}`;
   const votes = draft?.key === phaseKey ? draft.votes : null;
   const setVotes = (next: Votes) => setDraft({ key: phaseKey, votes: next });
+  const liveLogs = liveActions?.key === phaseKey ? liveActions.logs : [];
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
@@ -313,10 +316,11 @@ export function Village() {
       const prev = lastSnap.current;
       lastSnap.current = snap;
       if (prev && position(status) < position(prev.status)) setLastResult(null); // the master rewound
-      // a master keeps the result of his own POST: it has the insights and the blocked players
-      else if (prev && !(status.master === me && !status.settings.includes("MASTER_FREE"))) {
+      else if (prev) {
         const result = stepResult(prev, snap);
-        if (result) setLastResult(result);
+        // a master keeps the result of his own POST: it has the insights and the blocked players; only the anointed come from the reload
+        if (result && status.master === me && !status.settings.includes("MASTER_FREE")) setLastResult((cur) => cur && { ...cur, anointed: result.anointed });
+        else if (result) setLastResult(result);
       }
     } catch (e) {
       if (!mounted.current) return;
@@ -329,13 +333,14 @@ export function Village() {
     load();
   }, [load]);
 
-  const { sendVotes, sendPack, connected } = useGameSocket(publicId, {
+  const { sendVotes, sendPack, sendActions, connected } = useGameSocket(publicId, {
     onUpdate: () => {
       load();
     },
     onVotes: setVotes,
     onPack: (round, sender, pack) =>
       setPackDrafts((prev) => ({ round, bySender: { ...(prev.round === round ? prev.bySender : {}), [sender]: pack } })),
+    onActions: (round, subphase, logs) => setLiveActions({ key: `${round}-${subphase}`, logs }),
   });
 
   const steps = data ? buildReplay(data.logs, data.players, data.status.round) : [];
@@ -399,6 +404,7 @@ export function Village() {
     <Secondary
       deck={configuration.deck}
       insights={insights}
+      logs={data.logs}
       players={shown !== null ? playersAt(players, steps, shown) : players}
       me={me}
       isMaster={isMaster}
@@ -487,10 +493,11 @@ export function Village() {
               onDraftVotes={onDraftVotes}
               mateDrafts={packDrafts.round === status.round && status.subphase === "NIGHT" ? packDrafts.bySender : undefined}
               sendPack={sendPack}
+              sendActions={sendActions}
               connected={connected}
               onPlayed={(result) => {
                 // the result of your own POST shows at once (outside MASTER_FREE); in MASTER_FREE the banner comes from the reload, for everybody
-                if (!masterFree) setLastResult(result);
+                if (!masterFree) setLastResult({ ...result, anointed: [] }); // the own POST has no anointed list: the reload brings it
                 load();
               }}
               corner={sheet}
@@ -505,7 +512,10 @@ export function Village() {
                 me={me}
                 covered={covered}
                 corner={sheet}
-                play={isVoteSub ?{ arrows: voteArrows(liveVotes), counts: voteCounts(liveVotes) } : {}}
+                play={isVoteSub ? { arrows: voteArrows(liveVotes), counts: voteCounts(liveVotes) } : {
+                  // card face down hides the night arrows, as in PastStep
+                  arrows: covered && status.subphase === "NIGHT" ? [] : stepArrows(liveLogs),
+                }}
               />
             </>
           )}

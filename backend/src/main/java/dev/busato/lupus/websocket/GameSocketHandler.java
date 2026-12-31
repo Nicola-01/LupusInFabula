@@ -1,5 +1,7 @@
 package dev.busato.lupus.websocket;
 
+import dev.busato.lupus.dto.ActionRequest;
+import dev.busato.lupus.dto.LogEntryResponse;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GamePhase;
 import dev.busato.lupus.model.GameSetting;
@@ -9,6 +11,7 @@ import dev.busato.lupus.repository.GameRepository;
 import dev.busato.lupus.repository.PendingActionRepository;
 import dev.busato.lupus.security.PlayerPrincipal;
 import dev.busato.lupus.service.GameUpdatedEvent;
+import dev.busato.lupus.service.GameViewService;
 import dev.busato.lupus.service.MasterFreeService;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -38,7 +41,8 @@ import tools.jackson.databind.ObjectMapper;
  * master's vote draft. In MASTER_FREE the confirmed day votes are public: read from the database and sent
  * after every update. The pack's attack draft is the one message that is not for the whole room: it goes
  * only to the other living pack members (see {@link #relayPack}). A MASTER_FREE player's unconfirmed vote is a
- * draft too, sent to the others, not to his own sessions (see {@link #relayVote}). The socket carries no other
+ * draft too, sent to the others, not to his own sessions (see {@link #relayVote}). The master's night or extra
+ * draft is sent to each session filtered like the log (see {@link #relayActions}). The socket carries no other
  * game data: the clients reload with the GET endpoints.
  */
 @Slf4j
@@ -47,20 +51,24 @@ import tools.jackson.databind.ObjectMapper;
 public class GameSocketHandler extends TextWebSocketHandler {
 
   private static final String UPDATE = "{\"type\":\"update\"}";
-  private static final int MAX_VOTES = 50;
+  private static final int MAX_ROWS = 50;
   private static final Set<String> PACK_ATTACKS = Set.of("MAUL", "EXPLORE", "RAGE");
   private static final int SEND_TIME_LIMIT_MS = 5000;
   private static final int BUFFER_LIMIT_BYTES = 64 * 1024;
   private static final Set<GameSubPhase> VOTE_SUBPHASES = Set.of(GameSubPhase.VOTE, GameSubPhase.BALLOT_1, GameSubPhase.BALLOT_2);
+  private static final Set<GameSubPhase> ACTION_SUBPHASES = Set.of(GameSubPhase.NIGHT, GameSubPhase.EXTRA);
 
   private final GameRepository gameRepository;
   private final PendingActionRepository pendingActions;
   private final MasterFreeService masterFree;
+  private final GameViewService gameViews;
   private final ObjectMapper mapper;
 
   // shortcut: rooms in memory, one server only; with several instances use a broker (STOMP relay, Redis)
   private final Map<String, Set<WebSocketSession>> rooms = new ConcurrentHashMap<>();
   private final Map<String, VoteDraft> drafts = new ConcurrentHashMap<>();
+  /** The master's last night or extra draft of each room: kept for a session that connects later. */
+  private final Map<String, ActionDraft> actionDrafts = new ConcurrentHashMap<>();
   /** The last pack draft of each member, by publicId then player id: kept for a member who connects later. */
   private final Map<String, Map<UUID, StoredPack>> packDrafts = new ConcurrentHashMap<>();
   /** The last vote draft of each player, by publicId then player id: kept for a session that connects later. */
@@ -90,6 +98,12 @@ public class GameSocketHandler extends TextWebSocketHandler {
   /** A vote draft as sent, with its round and subphase, kept until the room empties. */
   private record StoredVote(int round, GameSubPhase subphase, String json) {}
 
+  /** The master's night or extra rows as sent, with their round and subphase, kept until the room empties. */
+  private record ActionDraft(int round, GameSubPhase subphase, List<ActionRequest> actions) {}
+
+  /** Body of an {@code actions} message, as sent to one session: the rows that session may read. */
+  private record ActionsMessage(String type, int round, GameSubPhase subphase, List<LogEntryResponse> logs) {}
+
   @Override
   public void afterConnectionEstablished(WebSocketSession session) throws Exception {
     String publicId = publicId(session);
@@ -110,6 +124,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     }
     packDraftsOnConnect(publicId, game, safe);
     voteDraftsOnConnect(publicId, game, safe);
+    actionDraftOnConnect(publicId, game, safe);
   }
 
   /** What a new session gets at once: the MASTER_FREE votes, else the master's draft if it is still current. */
@@ -154,6 +169,14 @@ public class GameSocketHandler extends TextWebSocketHandler {
     });
   }
 
+  /** A session that connects gets the master's draft if it is of the current round and subphase, and the game is open. */
+  private void actionDraftOnConnect(String publicId, Game game, WebSocketSession session) {
+    ActionDraft draft = actionDrafts.get(publicId);
+    if (draft != null && game.getEndedAt() == null && draft.round() == game.getRound() && draft.subphase() == game.getSubphase()) {
+      sendActions(publicId, session, draft);
+    }
+  }
+
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
     String publicId = publicId(session);
@@ -165,6 +188,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
       drafts.remove(id);
       packDrafts.remove(id);
       voteDrafts.remove(id);
+      actionDrafts.remove(id);
       return null;
     });
   }
@@ -180,6 +204,11 @@ public class GameSocketHandler extends TextWebSocketHandler {
     VoteChoice choice = parseVote(message.getPayload());
     if (choice != null) {
       relayVote(publicId, session, choice.target());
+      return;
+    }
+    List<ActionRequest> actions = parseActions(message.getPayload());
+    if (actions != null) {
+      relayActions(publicId, session, actions);
       return;
     }
     Map<String, String> votes = parseVotes(message.getPayload());
@@ -217,6 +246,35 @@ public class GameSocketHandler extends TextWebSocketHandler {
         send(other, json);
       }
     }
+  }
+
+  /**
+   * The master's night or extra rows, sent to each session of the room filtered like the log (an empty list clears
+   * the arrows). Stored (his last draft replaces it) for the sessions that connect later. The round and the subphase
+   * come from the game, not from the message.
+   */
+  private void relayActions(String publicId, WebSocketSession session, List<ActionRequest> actions) {
+    Game game = gameRepository.findForSocket(publicId).orElse(null);
+    if (game == null || !canSendActions(game, session)) {
+      log.debug("Ignored actions draft from session {}", session.getId());
+      return;
+    }
+    ActionDraft draft = new ActionDraft(game.getRound(), game.getSubphase(), actions);
+    actionDrafts.put(publicId, draft);
+    Set<WebSocketSession> room = rooms.get(publicId);
+    if (room == null) {
+      return;
+    }
+    for (WebSocketSession other : room) {
+      sendActions(publicId, other, draft);
+    }
+  }
+
+  /** One session's copy of the draft: only the rows that session may read in the log. */
+  private void sendActions(String publicId, WebSocketSession session, ActionDraft draft) {
+    // shortcut: the log is read once per open session at each pick, read it once for the room if rooms grow large
+    List<LogEntryResponse> logs = gameViews.draftLog(loggedId(session), publicId, draft.round(), draft.subphase(), draft.actions());
+    send(session, mapper.writeValueAsString(new ActionsMessage("actions", draft.round(), draft.subphase(), logs)));
   }
 
   /**
@@ -332,12 +390,35 @@ public class GameSocketHandler extends TextWebSocketHandler {
     }
   }
 
+  /**
+   * The rows of an {@code actions} message (at most 50, each with an actor and a type; the target may be null), or
+   * null if the message is not one.
+   */
+  private List<ActionRequest> parseActions(String payload) {
+    try {
+      JsonNode root = mapper.readTree(payload);
+      JsonNode actions = root.path("actions");
+      if (!"actions".equals(root.path("type").asString()) || !actions.isArray() || actions.size() > MAX_ROWS) {
+        return null;
+      }
+      List<ActionRequest> result = new ArrayList<>();
+      for (JsonNode node : actions) {
+        ActionRequest action = mapper.treeToValue(node, ActionRequest.class);
+        if (action == null || action.actor() == null || action.type() == null) return null;
+        result.add(action);
+      }
+      return result;
+    } catch (JacksonException e) {
+      return null;
+    }
+  }
+
   /** The votes of a {@code votes} message (string or null values, at most 50), or null if the message is not one. */
   private Map<String, String> parseVotes(String payload) {
     try {
       JsonNode root = mapper.readTree(payload);
       JsonNode votes = root.path("votes");
-      if (!"votes".equals(root.path("type").asString()) || !votes.isObject() || votes.size() > MAX_VOTES) {
+      if (!"votes".equals(root.path("type").asString()) || !votes.isObject() || votes.size() > MAX_ROWS) {
         return null;
       }
       Map<String, String> result = new LinkedHashMap<>();
@@ -358,6 +439,14 @@ public class GameSocketHandler extends TextWebSocketHandler {
   private boolean canSendVotes(Game game, WebSocketSession session) {
     return votesOpen(game)
         && !game.getSettings().contains(GameSetting.MASTER_FREE)
+        && isMaster(game, session);
+  }
+
+  /** Only the master of a game without MASTER_FREE, while he fills the night or the extra step. */
+  private boolean canSendActions(Game game, WebSocketSession session) {
+    return game.getEndedAt() == null
+        && !game.getSettings().contains(GameSetting.MASTER_FREE)
+        && ACTION_SUBPHASES.contains(game.getSubphase())
         && isMaster(game, session);
   }
 

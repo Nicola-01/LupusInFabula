@@ -15,7 +15,7 @@ COPY backend/pom.xml ./
 RUN mvn -B -q dependency:go-offline
 COPY backend/src ./src
 COPY --from=frontend /app/dist ./src/main/resources/static
-# tests need a PostgreSQL (lupus_test): they run locally, not in the image build
+# tests need a PostgreSQL (lupus_test): they run in the CI `test` job, not in the image build
 RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:25-jre-alpine AS production

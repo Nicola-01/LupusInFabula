@@ -75,31 +75,35 @@ class VictoryRulesTest {
     assertEquals(Optional.of(WinFaction.WOLVES), check(t));
   }
 
-  // rule 14, 16: giuda counts for nobody
+  // rule 14: giuda counts against the wolves, like any other seat outside the pack
   @Test
-  void giudaCountsForNobody() {
+  void giudaCountsAsOther() {
     assertEquals(Optional.of(WinFaction.WOLVES),
-        check(table(List.of(a(Role.WOLF), a(Role.GIUDA), a(Role.FARMER)))));
+        check(table(List.of(a(Role.WOLF), a(Role.GIUDA)))));
     assertEquals(Optional.empty(),
-        check(table(List.of(a(Role.WOLF), a(Role.GIUDA), a(Role.FARMER), a(Role.FARMER)))));
+        check(table(List.of(a(Role.WOLF), a(Role.GIUDA), a(Role.FARMER)))));
+    assertEquals(Optional.of(WinFaction.WOLVES),
+        check(table(List.of(a(Role.WOLF), a(Role.WOLF), a(Role.GIUDA), a(Role.FARMER)))));
   }
 
-  // rule 14, 16: illusionist counts for nobody
+  // rule 14, 16: illusionist counts against the wolves, like any other seat outside the pack
   @Test
-  void illusionistCountsForNobody() {
+  void illusionistCountsAsOther() {
     assertEquals(Optional.of(WinFaction.WOLVES),
+        check(table(List.of(a(Role.WOLF), a(Role.ILLUSIONIST)))));
+    assertEquals(Optional.empty(),
         check(table(List.of(a(Role.WOLF), a(Role.ILLUSIONIST), a(Role.FARMER)))));
     assertEquals(Optional.empty(),
-        check(table(List.of(a(Role.WOLF), a(Role.ILLUSIONIST), a(Role.FARMER), a(Role.FARMER)))));
+        check(table(List.of(a(Role.WOLF), a(Role.ILLUSIONIST), a(Role.SHERIFF)))));
   }
 
-  // rule 14, 19: a dorky who has not joined counts for nobody
+  // rule 14, 19: a dorky who has not joined counts against the wolves
   @Test
-  void dorkyOutsideCountsForNobody() {
+  void dorkyOutsideCountsAsOther() {
     assertEquals(Optional.of(WinFaction.WOLVES),
-        check(table(List.of(a(Role.WOLF), a(Role.DORKY), a(Role.FARMER)))));
+        check(table(List.of(a(Role.WOLF), a(Role.DORKY)))));
     assertEquals(Optional.empty(),
-        check(table(List.of(a(Role.WOLF), a(Role.DORKY), a(Role.FARMER), a(Role.FARMER)))));
+        check(table(List.of(a(Role.WOLF), a(Role.DORKY), a(Role.FARMER)))));
   }
 
   // rule 12, 19: a dorky who pointed at a wolf-side seat joined the pack (seat 2 points at seat 1)
@@ -107,6 +111,8 @@ class VictoryRulesTest {
   void joinedDorkyCountsForThePack() {
     PastAction join = point(2, 1);
 
+    assertEquals(Optional.of(WinFaction.WOLVES),
+        check(table(List.of(a(Role.WOLF), a(Role.DORKY), a(Role.FARMER)), join)));
     assertEquals(Optional.of(WinFaction.WOLVES),
         check(table(List.of(a(Role.WOLF), a(Role.DORKY), a(Role.FARMER), a(Role.FARMER)), join)));
     assertEquals(Optional.empty(),
@@ -199,22 +205,21 @@ class VictoryRulesTest {
         check(table(List.of(a(Role.WOLF), a(Role.WOLF), a(Role.JESTER), a(Role.SHERIFF)))));
   }
 
-  // rule 14, 16: mixed roles that count for no side, with and without a killer
+  // rule 14, 16: mixed roles outside the pack all count against the wolves
   @Test
-  void mixedNoSide() {
+  void mixedOutsidersCountAsOthers() {
     List<S> base = List.of(a(Role.WOLF), a(Role.BERSERKER), a(Role.GIUDA), a(Role.ILLUSIONIST),
         a(Role.DORKY), a(Role.FARMER), a(Role.FARMER));
 
-    assertEquals(Optional.of(WinFaction.WOLVES), check(table(base)));
+    assertEquals(Optional.empty(), check(table(base)));
 
-    List<S> withSam = new ArrayList<>(base);
-    withSam.add(a(Role.SAM));
-    assertEquals(Optional.empty(), check(table(withSam)));
+    assertEquals(Optional.of(WinFaction.WOLVES),
+        check(table(List.of(a(Role.WOLF), a(Role.BERSERKER), a(Role.GIUDA), a(Role.ILLUSIONIST)))));
   }
 
-  // rule 15: the wolves and berserkers dead, only no-side roles left: the farmers win
+  // rule 15: the wolves and berserkers dead, only giuda and illusionist left outside: the farmers win
   @Test
-  void allWolvesDeadExceptNoSide() {
+  void allWolvesDeadOnlyOutsidersLeft() {
     Table t = table(List.of(d(Role.WOLF), d(Role.BERSERKER), a(Role.GIUDA), a(Role.ILLUSIONIST), a(Role.FARMER)));
 
     assertEquals(Optional.of(WinFaction.FARMERS), check(t));

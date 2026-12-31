@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import type { S } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { plural, useI18n } from "@/i18n";
+import { actionRows } from "./actionRows";
 import { DeckPanel } from "./DeckPanel";
 import { InsightsPanel } from "./InsightsPanel";
 import { PlayersTable } from "./PlayersTable";
@@ -38,12 +39,13 @@ function Section({ title, count, open, onToggle, children }: { title: string; co
 }
 
 /**
- * Master (only with commands), Players, Deck and Private (only with insights) as stacked collapsible sections.
+ * Master (only with commands), Players, Deck and Actions (only with insights) as stacked collapsible sections.
  * Used in the mobile bottom sheet and the desktop side column: the parent sets the max height, the whole list scrolls inside it.
  */
 export function Secondary({
   deck,
   insights,
+  logs,
   players,
   me,
   commands,
@@ -51,6 +53,7 @@ export function Secondary({
 }: {
   deck: Record<string, number>;
   insights: S["InsightsResponse"] | null;
+  logs: S["LogEntryResponse"][];
   players: S["GamePlayerResponse"][];
   me?: string;
   /** Kept for callers: the master section is shown whenever `commands` is set. */
@@ -61,8 +64,9 @@ export function Secondary({
 }) {
   const { t } = useI18n();
   const deckTotal = Object.values(deck).reduce((sum, n) => sum + n, 0);
-  // accordion: only Private starts open, and opening one section folds the others
+  // accordion: only Actions starts open, and opening one section folds the others
   const [openIds, setOpenIds] = useState<string[]>(["private"]);
+  const rows = insights ? actionRows(logs, insights, players) : null;
   const toggle = (id: string) => setOpenIds((cur) => (cur.includes(id) ? [] : [id]));
   const sec = (id: string) => ({ open: openIds.includes(id), onToggle: () => toggle(id) });
 
@@ -86,10 +90,10 @@ export function Secondary({
       <Section title={t("game.tab.deck")} {...sec("deck")} count={plural(t, "game.deck.cards", deckTotal)}>
         <DeckPanel deck={deck} />
       </Section>
-      {insights && (
-        <Section title={t("game.tab.private")} {...sec("private")} count={covered ? undefined : String(insights.insights.length + insights.blocked.length)}>
-          {/* card face down: no answers and no count, they would tell the role */}
-          {covered ? <p className="text-lf-ink2">{t("game.insights.covered")}</p> : <InsightsPanel data={insights} />}
+      {rows && (
+        <Section title={t("game.tab.private")} {...sec("private")} count={covered ? undefined : String(rows.length)}>
+          {/* card face down: no actions and no count, they would tell the role */}
+          {covered ? <p className="text-lf-ink2">{t("game.insights.covered")}</p> : <InsightsPanel rows={rows} />}
         </Section>
       )}
     </div>
