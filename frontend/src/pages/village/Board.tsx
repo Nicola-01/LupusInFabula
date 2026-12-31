@@ -37,6 +37,7 @@ type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "se
  * (or the live votes); without it the table is read only.
  * `covered` turns every card on the table face down (the viewer's own card is face down).
  * `corner` goes in the table's top-right corner.
+ * `victims`: the usernames the plague killed by day (see plagueVictims); a dead one of them shows the plague mask.
  */
 export function Board({
   status,
@@ -45,6 +46,7 @@ export function Board({
   play = {},
   covered,
   corner,
+  victims,
 }: {
   status: Status;
   players: Player[];
@@ -52,12 +54,13 @@ export function Board({
   play?: Play;
   covered?: boolean;
   corner?: ReactNode;
+  victims?: Set<string>;
 }) {
   const { t } = useI18n();
   const { subphaseLabel } = useLabels();
   const seats = [...players]
     .sort((a, b) => a.seat - b.seat)
-    .map((p) => ({ username: p.username, dead: p.dead, role: p.role, anointed: p.anointed }));
+    .map((p) => ({ username: p.username, dead: p.dead, role: p.role, anointed: p.anointed, plagued: p.dead && !!victims?.has(p.username) }));
   const alive = seats.filter((s) => !s.dead).length;
 
   return (

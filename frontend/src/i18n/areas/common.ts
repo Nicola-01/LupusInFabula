@@ -85,7 +85,7 @@ export const en = {
   "verb.PLAGUE": "anoints",
   "verb.LOOK": "looks at",
   "verb.REVENGE": "takes revenge on",
-  "verb.LAST_CHANCE": "uses the last chance on",
+  "verb.LAST_CHANCE": "uses the last chance",
   "verb.BLOWUP": "blows up",
   "verb.SLEEP": "sleeps",
 } as const;
@@ -175,7 +175,7 @@ export const it: Record<keyof typeof en, string> = {
   "verb.PLAGUE": "unge",
   "verb.LOOK": "guarda",
   "verb.REVENGE": "si vendica su",
-  "verb.LAST_CHANCE": "usa l'ultima possibilità su",
+  "verb.LAST_CHANCE": "usa l'ultima possibilità",
   "verb.BLOWUP": "fa esplodere",
   "verb.SLEEP": "dorme",
 };

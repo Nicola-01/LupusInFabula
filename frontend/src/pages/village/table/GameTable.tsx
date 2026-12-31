@@ -7,11 +7,13 @@ import { useRoles } from "@/lib/useRoles";
 import { ArrowLayer } from "./Arrows";
 import { seatPos } from "./geometry";
 import type { PlagueTarget } from "../play/playState";
+import { PlagueSpread } from "./PlagueMask";
+import { rememberTable, tableId } from "./plagueMemory";
 import { Seat } from "./Seat";
 import "./table.css";
 
 export type Arrow = { from: string | string[]; to: string; tone: "evil" | "good" | "ink" | "stealer" | "neutral"; faint?: boolean }; // faint: someone else's choice
-export type SeatInfo = { username: string; dead: boolean; role: RoleName | null; anointed?: boolean };
+export type SeatInfo = { username: string; dead: boolean; role: RoleName | null; anointed?: boolean; plagued?: boolean }; // plagued: dead of the plague
 
 export type GameTableProps = {
   seats: SeatInfo[]; // already in seat order
@@ -110,6 +112,22 @@ function useArrowPad(ref: RefObject<HTMLDivElement | null>) {
   return pad;
 }
 
+/** Seat indexes of the nearest non-dead seat on each side of seat i (circular): where a plague death passes on. */
+function neighboursAlive(seats: SeatInfo[], i: number): number[] {
+  const n = seats.length;
+  const found: number[] = [];
+  for (const step of [-1, 1]) {
+    for (let k = 1; k < n; k++) {
+      const j = (i + k * step + n) % n;
+      if (!seats[j].dead) {
+        found.push(j);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
 /** The round table: seats on a circle, arrows across it, the centre in the middle. Read only unless `onTap` is given. */
 export function GameTable(props: GameTableProps) {
   const { seats, covered = false, phase, title, subtitle, centre, corner, me, actors = [], targets, selected = null, counts = {}, numbered = [], focus, arrows = [], onTap, plague } = props;
@@ -121,6 +139,11 @@ export function GameTable(props: GameTableProps) {
   const pad = useArrowPad(ref);
   const roles = useRoles();
   const roleOf = new Map(seats.map((s) => [s.username, s.role]));
+  const table = tableId(seats);
+  useLayoutEffect(() => rememberTable(seats)); // after each commit; the children read it when they mount, before this commit
+  // each plague death passes on to the anointed neighbours: their masks pop in, and the puffs fly to them
+  const plagueDeaths = placed.flatMap(({ seat, point }, i) => (seat.plagued ? [{ seat, from: point, next: neighboursAlive(seats, i).filter((j) => seats[j].anointed) }] : []));
+  const caught = new Set(plagueDeaths.flatMap(({ next }) => next.map((j) => seats[j].username)));
   // the faction colour of a seat's role, when the viewer may see it (not while the cards are covered: it would show the role)
   const toneOf = (username: string): Arrow["tone"] | undefined => {
     const role = roleOf.get(username);
@@ -139,12 +162,18 @@ export function GameTable(props: GameTableProps) {
       <div className="tbl-fire" aria-hidden="true" />
       <Centre title={title} subtitle={subtitle} centre={centre} />
       <ArrowLayer arrows={inFixedOrder(tinted)} positions={positions} pad={pad} />
+      {plagueDeaths.map(({ seat, from, next }) => (
+        <PlagueSpread key={seat.username} username={seat.username} table={table} from={from} to={next.map((j) => placed[j].point)} />
+      ))}
       {placed.map(({ seat, point }) => (
         <Seat
           key={seat.username}
           username={seat.username}
           position={point}
           dead={seat.dead}
+          plagued={!!seat.plagued}
+          caught={caught.has(seat.username)}
+          table={table}
           role={seat.role}
           anointed={!!seat.anointed}
           report={plague && plague.targets[seat.username] ? { target: plague.targets[seat.username], sending: plague.sending, onReport: () => plague.onReport(seat.username) } : undefined}

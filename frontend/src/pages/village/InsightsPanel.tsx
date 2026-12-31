@@ -24,22 +24,23 @@ export function InsightsPanel({ rows }: { rows: ActionRow[] }) {
           </h4>
           <ul className="divide-y divide-lf-brass/30">
             {rows.filter((r) => r.round === round && r.night === night).map((row, i) => {
-              // a plague row with no actor: the target is public (anointed, or dead of the plague)
-              const plague = row.type === "PLAGUE" && row.actors.length === 0;
+              // a plague with a public target: anointed (night, no actor) or dead of the plague (day); an ANOINTED row is the contagion
+              const plague = row.type === "PLAGUE" && row.target !== null && (!row.night || row.actors.length === 0);
+              const anointed = row.type === "ANOINTED";
               const subject = plague ? row.target : row.actors[0];
               return (
         <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 py-1.5 text-sm">
           <span className="flex min-w-0 items-center gap-1.5">
             {subject && <UserToken username={subject} size="sm" />}
             <span className="min-w-0 break-words">
-              {plague ? (
+              {plague || anointed ? (
                 <>
-                  <b>{row.target}</b> <span className="text-lf-rubric">{t(row.night ? "game.log.anointed" : "game.log.plagued")}</span>
+                  <b>{subject}</b> <span className="text-lf-rubric">{t(anointed || row.night ? "game.log.anointed" : "game.log.plagued")}</span>
                 </>
               ) : (
               <>
               <b>{row.actors.join(", ")}</b>
-              {row.type !== null && (
+              {row.type !== null && row.type !== "ANOINTED" && (
                 <>
                   {" "}
                   <span className="text-lf-rubric">

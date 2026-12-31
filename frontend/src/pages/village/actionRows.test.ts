@@ -107,3 +107,19 @@ describe("actionRows", () => {
     expect(rows.map((r) => r.type)).toEqual(["PLAGUE", "STAKE"]);
   });
 });
+
+describe("actionRows contagion", () => {
+  it("a day PLAGUE with living neighbours gives ANOINTED rows after it", () => {
+    // kim was anointed at night and dies at the vote: the plague passes to bob and dan
+    const seats = ["ann", "bob", "kim", "dan", "eve"].map(
+      (username, i) => ({ seat: i + 1, username, deathRound: username === "kim" ? 1 : null, deathSubphase: username === "kim" ? "VOTE" : null }) as unknown as S["GamePlayerResponse"],
+    );
+    const rows = actionRows([log(1, "NIGHT", "PLAGUE", "x", "kim"), log(1, "DAY", "PLAGUE", "x", "kim")], none, seats);
+    expect(rows.map((r) => [r.type, r.actors[0]])).toEqual([
+      ["PLAGUE", "x"],
+      ["ANOINTED", "bob"],
+      ["ANOINTED", "dan"],
+      ["PLAGUE", "x"],
+    ]);
+  });
+});

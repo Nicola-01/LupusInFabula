@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
 import { useGamePhaseTheme } from "@/lib/theme";
 import { useNow } from "@/lib/useNow";
-import { buildReplay, playersAt, stepArrows, tablePhase } from "@/pages/replay/buildReplay";
+import { buildReplay, plagueVictims, playersAt, stepArrows, tablePhase } from "@/pages/replay/buildReplay";
 import { useSession } from "@/session";
 import { UserColorsProvider } from "@/components/lupus";
 import { Board, RoundHeader } from "./Board";
@@ -107,6 +107,7 @@ function PlayBoard({
   footer,
   covered,
   corner,
+  victims,
 }: {
   publicId: string;
   status: S["GameStatusResponse"];
@@ -124,6 +125,7 @@ function PlayBoard({
   footer: (play: PlayApi, sent: boolean) => ReactNode;
   covered: boolean;
   corner?: ReactNode;
+  victims: Set<string>;
 }) {
   const { t } = useI18n();
   // card face down: the night hints (glow, targets, arrows, attack choice) would tell the role, so the table is read only; votes are public
@@ -200,6 +202,7 @@ function PlayBoard({
         me={me}
         covered={covered}
         corner={corner}
+        victims={victims}
         play={{
           ...(hidden
             ? {}
@@ -344,6 +347,7 @@ export function Village() {
   });
 
   const steps = data ? buildReplay(data.logs, data.players, data.status.round) : [];
+  const victims = plagueVictims(data?.logs ?? []);
   // an index past the end (after a reload with fewer steps) means "now"
   const shown = at !== null && at < steps.length ? at : null;
   // the page theme follows the step shown in the storyline
@@ -406,6 +410,7 @@ export function Village() {
       insights={insights}
       logs={data.logs}
       players={shown !== null ? playersAt(players, steps, shown) : players}
+      allPlayers={players}
       me={me}
       isMaster={isMaster}
       commands={commands}
@@ -477,7 +482,7 @@ export function Village() {
           {winner ? (
             <>
               <TheEnd status={status} players={players} />
-              <Board status={status} players={players} me={me} corner={sheet} />
+              <Board status={status} players={players} me={me} corner={sheet} victims={victims} />
             </>
           ) : playing ? (
             <PlayBoard
@@ -489,6 +494,7 @@ export function Village() {
               options={playing}
               masterFree={masterFree}
               covered={covered}
+              victims={victims}
               live={liveVotes}
               onDraftVotes={onDraftVotes}
               mateDrafts={packDrafts.round === status.round && status.subphase === "NIGHT" ? packDrafts.bySender : undefined}
@@ -512,6 +518,7 @@ export function Village() {
                 me={me}
                 covered={covered}
                 corner={sheet}
+                victims={victims}
                 play={isVoteSub ? { arrows: voteArrows(liveVotes), counts: voteCounts(liveVotes) } : {
                   // card face down hides the night arrows, as in PastStep
                   arrows: covered && status.subphase === "NIGHT" ? [] : stepArrows(liveLogs),

@@ -3,7 +3,7 @@ import { useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import { Panel, UserToken } from "@/components/lupus";
 import { cn } from "@/lib/utils";
-import { ballotCandidates, playersAt, stepArrows, stepCounts, tablePhase, type ReplayStep } from "@/pages/replay/buildReplay";
+import { ballotCandidates, newlyAnointed, plagueVictims, playersAt, stepArrows, stepCounts, tablePhase, type ReplayStep } from "@/pages/replay/buildReplay";
 import { GameTable } from "./table/GameTable";
 import { LogLine, VoteTally } from "./LogTable";
 import { groupVotes, logKey } from "./logKey";
@@ -26,10 +26,15 @@ export function PastStep({ steps, at, players, me, covered = false }: { steps: R
     : undefined;
   const grouped = groupVotes(step.logs);
   const votes = grouped.flatMap(({ log, actors }) => (log.type === "VOTE" && log.target ? [{ target: log.target, voters: actors }] : []));
-  const rest = grouped.filter(({ log }) => !(log.type === "VOTE" && log.target));
+  // plague rows are told by the deaths and the anointed list below, not by the lines
+  const rest = grouped.filter(({ log, actors }) => !(log.type === "VOTE" && log.target) && !(log.type === "PLAGUE" && (log.phase === "DAY" || actors.length === 0)));
+  const plagued = plagueVictims(step.logs);
+  // a seat that died of the plague in any step (not only this one): its token is the plague mask
+  const allVictims = plagueVictims(steps.flatMap((s) => s.logs));
+  const anointedNow = newlyAnointed(players, steps, at);
   // the outcome is set off from the lines above it only when there are lines
-  const linesShown = !hiddenNight && step.logs.length > 0;
-  const seats = [...playersAt(players, steps, at)].sort((a, b) => a.seat - b.seat).map((p) => ({ username: p.username, dead: p.dead, role: covered ? null : p.role }));
+  const linesShown = !hiddenNight && (votes.length > 0 || rest.length > 0);
+  const seats = [...playersAt(players, steps, at)].sort((a, b) => a.seat - b.seat).map((p) => ({ username: p.username, dead: p.dead, role: covered ? null : p.role, anointed: p.anointed, plagued: p.dead && allVictims.has(p.username) }));
   return (
     <div className="flex flex-col gap-4">
       <header>
@@ -52,12 +57,26 @@ export function PastStep({ steps, at, players, me, covered = false }: { steps: R
                   <UserToken username={name} size="sm" />
                   <b className="font-lf-heading line-through decoration-lf-wax">{name}</b>
                 </span>
-                <span className="font-lf-heading text-sm text-lf-wax">{t("game.players.dead")}</span>
+                <span className="font-lf-heading text-sm text-lf-wax">{t(plagued.has(name) ? "game.log.plagued" : "game.players.dead")}</span>
               </li>
             ))}
           </ul>
         ) : (
           <p className={cn("text-lf-ink2", linesShown && "border-t border-lf-brass/40 pt-3")}>{t(skipped ? "game.replay.daySkipped" : "game.replay.noDeaths")}</p>
+        )}
+        {anointedNow.length > 0 && (
+          <ul className="flex list-none flex-col gap-2 border-t border-lf-brass/40 p-0 pt-3">
+            {anointedNow.map((name) => (
+              <li key={name} className="flex items-center gap-2">
+                <i className="fas fa-biohazard text-lf-felt" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5">
+                  <UserToken username={name} size="sm" />
+                  <b className="font-lf-heading">{name}</b>
+                </span>
+                <span className="font-lf-heading text-sm text-lf-ink2">{t("game.log.anointed")}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
     </div>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mock: effetto per chi è unto</title>
+<style>
+@font-face{font-family:Alegreya;font-weight:400;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-400-normal.woff2)}
+@font-face{font-family:Alegreya;font-weight:700;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-700-normal.woff2)}
+@font-face{font-family:Cinzel;font-weight:700;src:url(../../node_modules/@fontsource/cinzel/files/cinzel-latin-700-normal.woff2)}
+*{box-sizing:border-box}
+body{margin:0;padding:28px;background:#e9dcc0;color:#2b2118;font:16px/1.45 Alegreya,Georgia,serif}
+h1{margin:0;font:700 28px Cinzel,Georgia,serif}
+header p{margin:4px 0 22px;max-width:70ch}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:20px}
+article{background:#f6ecd4;border:3px double #a9822f;padding:14px}
+h2{margin:0 0 8px;font:700 19px Cinzel,Georgia,serif}
+article p{margin:10px 0 0}
+.scene{display:grid;grid-template-columns:1.6fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:250px}
+.scene>div{position:relative;overflow:hidden;display:grid;place-items:center}
+.big{grid-row:1/3}
+.night{background:radial-gradient(circle,#3b2a18,#140f0a 75%);color:#f3e6c8}
+.day{background:radial-gradient(circle,#fbe9c0,#d9b775);color:#2b2118}
+.big .seat{transform:scale(2.5)}
+.seat{position:relative;width:44px;height:44px;isolation:isolate}
+.tok{position:absolute;inset:0;border-radius:50%;border:2px solid #c29a3f;background:#7a1f2b;color:#fbf6ea;display:grid;place-items:center;font:700 14px Cinzel,Georgia,serif;box-shadow:0 2px 4px #0008}
+.card{position:absolute;right:-14px;bottom:-11px;width:25px;height:35px;border-radius:5px;transform:rotate(6deg);background:repeating-linear-gradient(45deg,#5c1a2a 0 3px,#7a2a3a 3px 6px);border:1px solid #c29a3f;z-index:3}
+.name{position:absolute;top:48px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:700}
+.fx{position:absolute;left:-28px;top:-28px;width:100px;height:100px;overflow:visible;pointer-events:none}
+.under{z-index:-1}.over{z-index:2}
+.fx *{transform-box:fill-box;transform-origin:center}
+
+/* A miasma */
+.smoke{animation:rise 3.6s ease-out infinite;opacity:0}
+@keyframes rise{0%{transform:translate(0,8px) scale(.5);opacity:0}25%{opacity:.85}100%{transform:translate(var(--dx),-30px) scale(1.5);opacity:0}}
+/* B vene */
+.vein{fill:none;stroke-linecap:round;stroke-dasharray:1;animation:grow 5s ease-in-out infinite}
+@keyframes grow{0%,8%{stroke-dashoffset:1}50%,80%{stroke-dashoffset:0}100%{stroke-dashoffset:1}}
+.sick{animation:sick 5s ease-in-out infinite}@keyframes sick{0%,8%,100%{opacity:.1}50%,80%{opacity:.75}}
+/* C olio */
+.fx .run{transform-origin:top;animation:run 4s ease-in-out infinite}@keyframes run{0%,100%{transform:scaleY(.55)}55%{transform:scaleY(1)}}
+.drop{animation:drop 4s ease-in infinite}@keyframes drop{0%,50%{transform:translateY(0);opacity:0}55%{opacity:1}85%{transform:translateY(28px);opacity:1}95%,100%{transform:translateY(32px);opacity:0}}
+/* D mosche */
+.fx .orbit{transform-box:view-box;transform-origin:50px 50px;animation:orbit var(--t) linear infinite;animation-delay:var(--d)}
+@keyframes orbit{to{transform:rotate(var(--r,360deg))}}
+.jit{animation:jit .7s ease-in-out infinite alternate}@keyframes jit{0%{transform:translate(-2px,3px)}50%{transform:translate(3px,-3px)}100%{transform:translate(-1px,-5px)}}
+.wing{animation:wing .09s linear infinite alternate}@keyframes wing{to{transform:scaleY(.3)}}
+/* E bubboni */
+.boil{animation:boil var(--t) ease-in-out infinite;animation-delay:var(--d)}@keyframes boil{0%{transform:scale(.25)}75%{transform:scale(1.1)}82%{transform:scale(1.35)}86%,100%{transform:scale(.2)}}
+.pop{opacity:0;animation:pop var(--t) ease-out infinite;animation-delay:var(--d)}@keyframes pop{0%,81%{opacity:0;transform:scale(.4)}84%{opacity:1}100%{opacity:0;transform:scale(1.9)}}
+/* F maschera */
+.mask{animation:hover 4s ease-in-out infinite}@keyframes hover{0%,100%{transform:rotate(-3deg)}50%{transform:translateY(-3px) rotate(3deg)}}
+.eye{animation:eye 4s infinite}@keyframes eye{0%,44%,50%,100%{opacity:1}47%{opacity:.1}}
+/* G croce */
+.stroke{stroke-dasharray:1;animation:paint 6s ease-out infinite}@keyframes paint{0%{stroke-dashoffset:1}12%,92%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.s2{animation-name:paint2}@keyframes paint2{0%,12%{stroke-dashoffset:1}24%,92%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.s3{animation-name:paint3}@keyframes paint3{0%,24%{stroke-dashoffset:1}65%,92%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+/* H contagio */
+.spore{animation:spore 3s ease-in infinite;animation-delay:var(--d);opacity:0}@keyframes spore{0%{transform:translate(0,0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translate(var(--x),var(--y)) scale(1.1);opacity:0}}
+.nb{position:absolute;width:44px;height:44px;border-radius:50%;border:2px solid #c29a3f;opacity:.55;top:0}
+@media(prefers-reduced-motion:reduce){.fx *{animation-play-state:paused!important;animation-delay:-2s!important}}
+</style></head><body>
+<header><h1>Effetto per chi è unto</h1>
+<p>Otto alternative. In ogni riquadro: ingrandito di notte a sinistra, a grandezza reale di notte e di giorno a destra. Nel gioco c'è la F.</p></header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<filter id="fog" x="-60%" y="-60%" width="220%" height="220%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="14"/><feGaussianBlur stdDeviation="2"/></filter>
+<filter id="goo" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 16 -6"/></filter>
+<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".25" numOctaves="2"/><feDisplacementMap in="SourceGraphic" scale="2.5"/></filter>
+<radialGradient id="rot"><stop offset=".45" stop-color="#6f9a2a" stop-opacity="0"/><stop offset="1" stop-color="#7fae2c"/></radialGradient>
+<radialGradient id="boilg" cx=".35" cy=".3"><stop offset="0" stop-color="#f2f3a0"/><stop offset=".5" stop-color="#a5b93a"/><stop offset="1" stop-color="#55691a"/></radialGradient>
+</defs></svg>
+<main id="m"></main>
+<script>
+const U=s=>`<svg class="fx under" viewBox="0 0 100 100" aria-hidden="true">${s}</svg>`, O=s=>`<svg class="fx over" viewBox="0 0 100 100" aria-hidden="true">${s}</svg>`;
+const range=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join("");
+const polar=(a,r)=>[50+r*Math.cos(a*Math.PI/180),50+r*Math.sin(a*Math.PI/180)].map(v=>v.toFixed(1));
+const smoke=(n,o)=>`<g filter="url(#fog)">${range(n,i=>`<circle class="smoke" cx="${34+(i*13)%34}" cy="${o+(i*7)%12}" r="${8+i%3*2}" fill="${["#7fa83a","#5d8030","#a3bd55"][i%3]}" style="--dx:${(i%2?1:-1)*(4+i*2)}px;animation-delay:${-i*3.6/n}s"/>`)}</g>`;
+const veins=["M31 42C38 43 38 47 43 46","M38 45C40 41 43 41 44 37","M69 57C63 55 62 59 57 57","M63 57C62 62 58 62 58 67","M40 67C42 62 39 60 43 57","M62 33C59 37 61 39 57 42","M59 38C55 37 54 35 51 34"];
+const boils=[[205,21,5],[235,22,7],[262,21,4.5],[300,22,6],[335,21,4],[125,21,6.5],[155,22,4.5],[180,21,3.5]];
+const fly=(r,a,t,d,rev)=>{const[x,y]=polar(a,r);return`<g class="orbit" style="--t:${t}s;--d:${d}s;${rev?"--r:-360deg":""}"><g class="jit" style="animation-delay:${d}s"><g transform="translate(${x} ${y})"><ellipse class="wing" cx="-1.6" cy="-1.3" rx="2" ry="1.1" fill="#dfe8c8" opacity=".85"/><ellipse class="wing" cx="1.6" cy="-1.3" rx="2" ry="1.1" fill="#dfe8c8" opacity=".85"/><ellipse rx="1.5" ry="2" fill="#1c2412" stroke="#9cc24a" stroke-width=".5"/></g></g></g>`};
+const fx=[
+["A. Miasma","Una nebbia malata sale da dietro il pallino e si disfa. Atmosferico, si nota anche da lontano.",()=>U(smoke(8,40))+O(`<g opacity=".45">${smoke(3,56)}</g>`)],
+["B. Vene infette","Il bordo marcisce e le vene avanzano verso le iniziali, poi si ritirano. L'effetto resta dentro il pallino.",()=>O(`<circle class="sick" cx="50" cy="50" r="20" fill="url(#rot)"/>${veins.map((d,i)=>`<path class="vein" pathLength="1" d="${d}" stroke="#16210a" stroke-width="2.4" style="animation-delay:${i*.12}s"/><path class="vein" pathLength="1" d="${d}" stroke="#b4e04a" stroke-width="1" style="animation-delay:${i*.12}s"/>`).join("")}`)],
+["C. Olio che cola","Unto alla lettera: olio scuro cola dall'alto e gocciola sul tavolo.",()=>O(`<g filter="url(#goo)" fill="#5f7414"><path d="M29 47A21 21 0 0 1 71 47Q66 37 60 39T50 37T40 39T29 47Z"/>${[[33,42,15],[41,37,9],[59,37,12],[66,41,23]].map(([x,y,h],i)=>`<rect class="run" x="${x-2}" y="${y}" width="4.4" height="${h}" rx="2.2" style="animation-delay:${-i*.9}s"/>`).join("")}<circle class="drop" cx="66" cy="62" r="2.4" style="animation-delay:-2.7s"/><circle class="drop" cx="33" cy="55" r="2"/></g><path d="M36 37Q42 31 50 31" fill="none" stroke="#dcea8a" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`)],
+["D. Mosche","Cinque mosche ronzano intorno al giocatore. Il pallino resta pulito e leggibile.",()=>O(fly(26,0,4,0)+fly(30,130,5.5,-1,1)+fly(24,220,3.4,-2)+fly(32,300,6.5,-3)+fly(19,60,4.6,-1.5,1))],
+["E. Bubboni","Bolle di pus si gonfiano sul bordo e scoppiano. Il più disgustoso.",()=>O(boils.map(([a,r,s],i)=>{const[x,y]=polar(a,r),v=`--t:${3+i%3*.8}s;--d:${-i*.7}s`;return`<circle class="boil" cx="${x}" cy="${y}" r="${s}" fill="url(#boilg)" stroke="#3d4c12" stroke-width=".7" style="${v}"/><circle class="pop" cx="${x}" cy="${y}" r="${s}" fill="none" stroke="#d5e36a" stroke-width="1.2" stroke-dasharray="1.5 2.5" style="${v}"/>`}).join(""))],
+["F. Medico della peste (scelto)","Cappello calato sulla fronte, becco a destra, occhi verdi che sbattono. È la versione che c'è nel gioco.",()=>U(`<g opacity=".7">${smoke(4,44)}</g>`)+O(`<g class="mask"><path d="M50 25Q60 21 71 25Q73 30 71 33Q78 36 84 46Q69 39 58 37Q50 34 50 25Z" fill="#d8c39a" stroke="#3a2a18" stroke-width="1" stroke-linejoin="round"/><path d="M62 35.5Q72 37 79 42.5" fill="none" stroke="#3a2a18" stroke-width=".7" stroke-dasharray="1.5 1.2"/><g class="eye" fill="#b6f04a" stroke="#2b1d10" stroke-width="1.2"><circle cx="56" cy="30" r="2.9"/><circle cx="65.5" cy="30" r="2.9"/></g><path d="M51.5 23.5Q51 11 60.5 11T69.5 23.5Z" fill="#17130f" stroke="#c29a3f" stroke-width=".7"/><path d="M51.6 20.5Q60.5 23 69.4 20.5L69.5 23.5H51.5Z" fill="#7a1f2b"/><ellipse cx="60.5" cy="24" rx="15.5" ry="3" fill="#17130f" stroke="#c29a3f" stroke-width=".7"/></g>`)],
+["G. Croce sulla porta","La croce rossa delle case appestate, dipinta a mano sul pallino, con la vernice che cola.",()=>O(`<g filter="url(#rough)" fill="none" stroke="#f04a2e" stroke-linecap="round" opacity=".9"><path class="stroke" pathLength="1" d="M34 33L67 68" stroke-width="5"/><path class="stroke s2" pathLength="1" d="M67 32L33 67" stroke-width="5"/><path class="stroke s3" pathLength="1" d="M34 67V80" stroke-width="2.2"/><path class="stroke s3" pathLength="1" d="M66 67V75" stroke-width="1.8"/></g>`)],
+["H. Contagio","Le spore partono dall'unto e volano verso i due vicini: mostra già chi sarà unto se muore.",()=>`<i class="nb" style="left:-62px;background:#3e5870"></i><i class="nb" style="left:62px;background:#3d5a2a"></i>`+U(range(16,i=>`<circle class="spore" cx="50" cy="${44+(i*5)%13}" r="${1.4+i%3*.7}" fill="${i%2?"#b4e04a":"#7fae2c"}" style="--x:${i%2?52:-52}px;--y:${(i*7)%17-8}px;--d:${-i*3/16}s"/>`))+O(`<circle class="sick" cx="50" cy="50" r="20" fill="url(#rot)"/>`)]
+];
+const seat=f=>`<div class="seat">${f()}<div class="tok">HA</div><div class="card"></div><span class="name">Hare_Segz</span></div>`;
+document.getElementById("m").innerHTML=fx.map(([t,d,f])=>`<article><h2>${t}</h2><div class="scene"><div class="big night">${seat(f)}</div><div class="night">${seat(f)}</div><div class="day">${seat(f)}</div></div><p>${d}</p></article>`).join("");
+</script></body></html>
