@@ -5,14 +5,19 @@ import { Panel, UserToken } from "@/components/lupus";
 import { cn } from "@/lib/utils";
 import { ballotCandidates, newlyAnointed, plagueVictims, playersAt, stepArrows, stepCounts, tablePhase, type ReplayStep } from "@/pages/replay/buildReplay";
 import { GameTable } from "./table/GameTable";
+import { nightScene, seatMarks } from "./table/nightScene";
 import { LogLine, VoteTally } from "./LogTable";
-import { groupVotes, logKey } from "./logKey";
+import { groupVotes, logKey, mergePairs } from "./logKey";
+
+// no marks sent (a backend without the new roles): the table shows none
+const NO_MARKS: S["MarksResponse"] = { marks: [], pointsNeeded: null };
 
 /**
  * Read-only view of one past step: the table and the step's lines.
  * `covered`: the viewer's card is face down, so the roles are hidden; a night step then shows no arrows and no lines (the deaths and the votes stay public).
+ * `marks`: the marks the viewer may see; a night step draws its scene (the arrows) from the log and the invitations of its round.
  */
-export function PastStep({ steps, at, players, me, covered = false }: { steps: ReplayStep[]; at: number; players: S["GamePlayerResponse"][]; me?: string; covered?: boolean }) {
+export function PastStep({ steps, at, players, me, covered = false, marks = NO_MARKS }: { steps: ReplayStep[]; at: number; players: S["GamePlayerResponse"][]; me?: string; covered?: boolean; marks?: S["MarksResponse"] }) {
   const { t } = useI18n();
   const { subphaseLabel, stepTitle } = useLabels();
   const step = steps[at];
@@ -27,7 +32,7 @@ export function PastStep({ steps, at, players, me, covered = false }: { steps: R
   const grouped = groupVotes(step.logs);
   const votes = grouped.flatMap(({ log, actors }) => (log.type === "VOTE" && log.target ? [{ target: log.target, voters: actors }] : []));
   // plague rows are told by the deaths and the anointed list below, not by the lines
-  const rest = grouped.filter(({ log, actors }) => !(log.type === "VOTE" && log.target) && !(log.type === "PLAGUE" && (log.phase === "DAY" || actors.length === 0)));
+  const rest = mergePairs(grouped.filter(({ log, actors }) => !(log.type === "VOTE" && log.target) && !(log.type === "PLAGUE" && (log.phase === "DAY" || actors.length === 0))));
   const plagued = plagueVictims(step.logs);
   // a seat that died of the plague in any step (not only this one): its token is the plague mask
   const allVictims = plagueVictims(steps.flatMap((s) => s.logs));
@@ -35,17 +40,20 @@ export function PastStep({ steps, at, players, me, covered = false }: { steps: R
   // the outcome is set off from the lines above it only when there are lines
   const linesShown = !hiddenNight && (votes.length > 0 || rest.length > 0);
   const seats = [...playersAt(players, steps, at)].sort((a, b) => a.seat - b.seat).map((p) => ({ username: p.username, dead: p.dead, role: covered ? null : p.role, anointed: p.anointed, plagued: p.dead && allVictims.has(p.username) }));
+  // a night step (not face down) is drawn from its log rows; the invitations of its round are read from the marks
+  const invited = marks.marks.flatMap((m) => (m.type === "INVITED" && m.round === step.round && m.owner !== null ? [{ owner: m.owner, target: m.target }] : []));
+  const scene = step.subphase === "NIGHT" && !hiddenNight ? nightScene(step.logs, invited) : undefined;
   return (
     <div className="flex flex-col gap-4">
       <header>
         <h1 className="font-lf-title text-3xl leading-tight font-bold sm:text-4xl">{stepTitle(step.subphase, step.round)}</h1>
       </header>
-      <GameTable seats={seats} covered={covered} phase={tablePhase(step.subphase)} title={t("game.round", { n: step.round })} subtitle={subphaseLabel[step.subphase]} me={me} arrows={hiddenNight ? [] : stepArrows(step.logs)} counts={stepCounts(step.logs)} focus={focus} />
+      <GameTable seats={seats} covered={covered} phase={tablePhase(step.subphase)} title={t("game.round", { n: step.round })} subtitle={subphaseLabel[step.subphase]} me={me} arrows={step.subphase === "NIGHT" ? [] : stepArrows(step.logs)} scene={scene} marks={seatMarks(marks.marks, marks.pointsNeeded, seats, step.round)} counts={stepCounts(step.logs)} focus={focus} />
       <Panel className="mx-auto flex w-full max-w-lg flex-col gap-3 p-4">
         {!hiddenNight && votes.length > 0 && <VoteTally votes={votes} />}
         {!hiddenNight && rest.length > 0 && (
           <ol className="flex list-none flex-col gap-2 p-0">
-            {rest.map(({ log, actors }, j) => <LogLine key={logKey(log, j)} log={log} actors={actors} />)}
+            {rest.map(({ log, actors, also }, j) => <LogLine key={logKey(log, j)} log={log} actors={actors} also={also} />)}
           </ol>
         )}
         {step.deaths.length > 0 ? (

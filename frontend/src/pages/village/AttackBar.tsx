@@ -1,12 +1,9 @@
 import { RoleIcon, UserToken } from "@/components/lupus";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { RoleName } from "@/api/types";
 import { useI18n } from "@/i18n";
-import type { PackAttack } from "./play/packState";
+import { ATTACK_ROLE, type PackAttack } from "./play/packState";
 
-// each attack wears the icon of the role it belongs to
-const ATTACK_ROLE: Record<PackAttack, RoleName> = { MAUL: "WOLF", EXPLORE: "EXPLORER", RAGE: "BERSERKER" };
 
 /**
  * The second row of the instruction bar (MASTER_FREE pack): who attacks on the left, how on the right. The filled attack is the one

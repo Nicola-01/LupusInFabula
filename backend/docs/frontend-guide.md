@@ -57,7 +57,7 @@ Ogni errore è un **ProblemDetail** (RFC 9457): `{"status": 400, "title": "Bad R
 | Profilo di un altro | `GET /user/{username}`, `GET /user/{username}/logs`, `GET /user/{username}/statistic`, `GET /user/{username}/deck` |
 | Ricerca utenti | `GET /user/search/{text}` |
 | Nuova partita | `GET /api/rules/roles`, `GET /game/settings`, amici e mazzi, `POST /game/create` |
-| Partita | `GET /api/village/{id}`, `GET /game/status/{id}`, `/game/players/{id}`, `/game/configuration/{id}`, `/game/logs/{id}`, `/game/insights/{id}`, `GET/POST /game/actions/{id}`, `POST /game/status/{id}`, WebSocket `/gameWS/{id}` |
+| Partita | `GET /api/village/{id}`, `GET /game/status/{id}`, `/game/players/{id}`, `/game/configuration/{id}`, `/game/logs/{id}`, `/game/marks/{id}`, `/game/insights/{id}`, `GET/POST /game/actions/{id}`, `POST /game/status/{id}`, WebSocket `/gameWS/{id}` |
 
 **Lingua delle descrizioni:** `GET /api/rules/roles` dà a ogni ruolo due testi, entrambi oggetti con tutte le
 lingue `{en, it}`: `shortDescription` (il testo breve della carta, circa 120 caratteri al massimo) e `description`
@@ -66,7 +66,7 @@ sola `description` con le lingue, es. `{"en": "He is a farmer...", "it": "È un 
 chiave della lingua dell'utente (fallback `en`) e cambia lingua senza nuove richieste. I nomi dei ruoli (`name`)
 restano codici (`WOLF`): li traduce il frontend.
 
-**Pubbliche (anche senza login):** `status`, `players`, `configuration`, `logs`, `live`, `/user/{username}/logs`
+**Pubbliche (anche senza login):** `status`, `players`, `configuration`, `logs`, `marks`, `live`, `/user/{username}/logs`
 e `/statistic`. Un visitatore può guardare una partita, ma vede solo ciò che è pubblico. Il resto chiede il
 login (401).
 
@@ -113,9 +113,13 @@ Ciclo di un round, `subphase`:
   `endedAt`).
 
 **`GET /game/actions/{id}` è il cuore della UI di gioco.** Dice cosa si può mandare adesso:
-`{round, phase, subphase, actions: [{type, actors, targets, required}], pending, plagueReports}`.
+`{round, phase, subphase, actions: [{type, actors, targets, required, collective, count}], pending, plagueReports, pack, confirmed, confirmTotal}`.
 - Ogni voce di `actions` è una cosa da decidere: `type` (es. `MAUL`), `actors` (chi può farla), `targets`
   (bersagli validi), `required` (false = si può omettere, es. lo sceriffo che non spara).
+- `count` = quanti bersagli diversi mandare, una riga per bersaglio: 2 per `SWAP` (il traghettatore) e `RAGE`,
+  1 o 2 per `CHARM` (il pifferaio, 2 da 8 giocatori), 1 per gli altri. In MASTER_FREE il traghettatore manda
+  **due** `SWAP` nella stessa richiesta: una sola conferma (con uno solo: 400, niente salvato). `VISIT` è facoltativa:
+  per restare a casa si manda `VISIT` con `target: null`.
 - `VOTE`: ogni `actor` è un votante, ognuno sceglie un bersaglio tra `targets` (non se stesso). Con il master
   servono **tutti** i voti: nessuna astensione, altrimenti 400.
 - `MAUL`: **uno** degli `actors` (il lupo che attacca) su uno dei `targets`. Le altre voci: l'unico actor.
@@ -172,6 +176,7 @@ le sue cose) ma può ancora usare i comandi.
   l'`actor` inviato è ignorato dal server (resta obbligatorio nel JSON).
   In `GET /game/actions` il campo `pack` (solo per un membro vivo del branco, di notte, quando il branco può attaccare)
   elenca i lupi vivi: serve a mostrare chi manca all'accordo. Fuori dal branco `pack` è `[]`.
+  `confirmed` / `confirmTotal` (solo MASTER_FREE) sono quanti hanno confermato il passo in corso sul totale atteso (notte: i vivi; voto: i votanti; `0`/`0` in EXTRA, con master e a fine partita): il bottone di conferma può mostrare `8/11`. Sono solo numeri, mai nomi.
 - **Log.** In una riga `MAUL` del branco collettivo, `actors` è il branco vivo di quella notte; per le altre righe è
   `[actor]`, e `[]` se l'attore è nascosto. `actor` resta il lupo tecnico di quella riga, non va mostrato come chi ha attaccato.
 - La conferma è definitiva (seconda POST nella sottofase = 409). Eccezione: il **branco**. Ogni membro
@@ -182,6 +187,8 @@ le sue cose) ma può ancora usare i comandi.
 - **Peste:** durante il voto, se l'unto "parla", un vivo manda `PLAGUE` con actor = sé e target = l'unto;
   altri confermano con la stessa azione. Non conta come voto (si vota comunque). `plagueReports` = `{target, reports, needed}`: con la maggioranza
   l'unto muore subito.
+  Se la sottofase continua, i voti già dati al morto spariscono (da `votes` sul WebSocket): chi li aveva dati deve
+  votare di nuovo.
 - **Timer scaduto:** qualunque giocatore manda il comando `TIMEOUT` quando `deadline` è passata: di notte chi
   non ha confermato non fa nulla, di giorno chi non ha votato vota a caso.
 - Le risposte private non arrivano nella risposta della POST: si leggono da `GET /game/insights/{id}`.
@@ -213,7 +220,13 @@ il form di gioco basta `GET /game/actions`: 200 = puoi giocare (anche con lista 
   suo e quelli dei compagni (branco, massoni, ...); un visitatore nessuno. **A partita finita tutti vedono
   tutto.** `dead`, `deathRound`, `deathPhase`, `deathSubphase` sono pubblici. `anointed` è pubblico: vero se il
   posto è vivo e unto oggi (la catena segue la peste e finisce al tramonto); a partita finita è sempre falso.
-- `logs`: righe `{round, phase, subphase, type, actor, target, blocked, seenWolf}` in ordine di gioco.
+- `logs`: righe `{round, phase, subphase, type, actor, target, blocked, seenWolf, actors, landedOn, outcome, seen}`
+  in ordine di gioco. `landedOn` (bersaglio reale dopo lo scambio del traghettatore, se diverso da `target`) lo vedono
+  il master e, a fine partita, tutti; `target` di una peste di notte che è caduta altrove è già il bersaglio reale,
+  anche per chi l'ha mandata. `outcome` (`NOBODY_HOME` casa vuota, `INVITED` invitato dall'oste, `SCORED` punto
+  dell'avvoltoio) lo vede chi vede l'azione. `seen` solo per `WATCH` (chi è andato dal sorvegliato, lui escluso) e
+  `TRACK` (dove è andato il pedinato): `[]` = nessuno, `null` = non leggibile (altra azione, bloccata, invitata, o
+  non ti riguarda). Tutti e tre sono `null` se non esistono per quella riga.
   Durante la partita: il giorno è pubblico (la peste di giorno con `actor` null, per non rivelare l'untore),
   la notte solo le tue azioni e quelle del branco se ne fai parte. A notte chiusa la peste di notte (l'unzione)
   è pubblica con `actor` null, se non è bloccata: nessuno vede chi unge. Il master e, a fine partita, chiunque
@@ -221,6 +234,27 @@ il form di gioco basta `GET /game/actions`: 200 = puoi giocare (anche con lista 
 - `insights`: le tue risposte private (veggente, medium, dorky: `wolf` true/false) e i round in cui sei stato
   bloccato. Login richiesto.
 - `configuration`: il mazzo della partita.
+
+### Segni sul tavolo: `GET /game/marks/{id}`
+
+Pubblico (anche senza login, come `logs`). Lo stato lasciato dai ruoli, da disegnare sui posti; è calcolato dal log a
+ogni richiesta, non è salvato: un comando per tornare indietro lo cancella da solo.
+
+```json
+{ "marks": [{ "type": "CHARMED", "owner": "nick", "target": "anna", "round": 2 }], "pointsNeeded": null }
+```
+
+- `type`: `CHARMED` (incantato dal pifferaio), `HUNTED` (il bersaglio del boia, round 1, c'è dall'inizio della partita: lo vede solo il boia),
+  `BET` (puntato dallo scommettitore), `POINT` (il morto che ha dato il punto all'avvoltoio), `INVITED` (l'invitato di
+  quella notte, vale per quel `round`).
+- `owner`: chi ha lasciato il segno; `null` solo per un `CHARMED` che vedi come incantato (il pifferaio resta nascosto).
+- `target`: il posto sul quale è il segno (il bersaglio reale). `round`: da quale notte vale il segno.
+  Tutti i segni tranne `HUNTED` si ricalcolano dal log: un comando per tornare indietro li toglie; `HUNTED` resta.
+- Chi vede cosa: tutto se sei il master (partita con master) o a partita finita. Altrimenti i tuoi segni (`owner` = te),
+  i `CHARMED` su di te (senza `owner`) e gli `INVITED` su di te (con l'oste come `owner`). Anonimo o spettatore: `[]`.
+- `pointsNeeded`: i punti con cui vince l'avvoltoio (2 fino a 8 giocatori, 3 da 9), se c'è un avvoltoio e tu sei
+  l'avvoltoio, il master o a partita finita; altrimenti `null`. Anche con 0 punti fatti.
+- Ordine: per `round`, poi ordine del log; `HUNTED` per primo.
 
 ## 11. Replay a fine partita
 

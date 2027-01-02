@@ -243,6 +243,21 @@ class InsightsFlowTest {
   }
 
   @Test
+  void blockedExplorer_exploresAnyway_andIsNotToldNorShownAsBlocked() throws Exception {
+    String game = create(6, "\"WOLF\": 1, \"EXPLORER\": 1, \"ILLUSIONIST\": 1, \"FARMER\": 3", null);
+    String explorer = userWithRole(game, Role.EXPLORER);
+    String illusionist = userWithRole(game, Role.ILLUSIONIST);
+    String farmer = usersWithRole(game, Role.FARMER).get(0);
+
+    play("master", game, actions(act(illusionist, "BLOCK", explorer), act(explorer, "EXPLORE", farmer)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.toldBlocked", empty()));
+
+    insightsOf(explorer, game).andExpect(jsonPath("$.blocked", empty()));
+    insightsOf("master", game).andExpect(jsonPath("$.blocked", empty()));
+  }
+
+  @Test
   void illusionistBlockSetting_hidesTheBlock_andTheMasterTellsNobody() throws Exception {
     String game = create(6, "\"WOLF\": 1, \"SEER\": 1, \"ILLUSIONIST\": 1, \"FARMER\": 3", "ILLUSIONIST_BLOCK");
     String seer = userWithRole(game, Role.SEER);

@@ -1,8 +1,11 @@
+import type { RoleName } from "@/api/types";
 import type { Arrow } from "../table/GameTable";
 import type { ActionRequest, Option, Options } from "./playState";
 
 /** The pack's attack, and the draft each member makes of it (also sent live on the WebSocket). */
 export type PackAttack = "MAUL" | "EXPLORE" | "RAGE";
+// each attack wears the icon of the role it belongs to
+export const ATTACK_ROLE: Record<PackAttack, RoleName> = { MAUL: "WOLF", EXPLORE: "EXPLORER", RAGE: "BERSERKER" };
 export type PackDraft = { attack: PackAttack | null; actor: string | null; targets: string[] };
 /**
  * The step, in order: the wolf (until the pack agrees on who attacks), the attack (only when that wolf has several attacks and no
@@ -54,6 +57,15 @@ const collectiveMaul = (o: Options) => packOptions(o).some((x) => x.type === "MA
 /** The designated wolf matters: several wolves, and a MAUL that is not collective, or an EXPLORE or RAGE. */
 export const needsWolf = (o: Options): boolean =>
   wolvesOf(o).length > 1 && packOptions(o).some((x) => (x.type === "MAUL" ? !x.collective : x.type === "EXPLORE" || x.type === "RAGE"));
+
+/** With a master: the pack's attacks as one entry, in the place of the first, with every wolf as actor. Required: the pack cannot skip. */
+export function mergePack(o: Options, attack: PackAttack): Options {
+  const opts = packOptions(o);
+  if (opts.length === 0) return o;
+  const chosen = opts.find((x) => x.type === attack) ?? opts[0];
+  const merged: Option = { ...chosen, actors: wolvesOf(o), collective: chosen.collective && !needsWolf(o), required: true };
+  return { ...o, actions: o.actions.flatMap((a) => (a === opts[0] ? [merged] : isPackAttack(a.type) ? [] : [a])) };
+}
 
 /** Several wolves and no designated one: everybody agrees on the victim and confirms. */
 const collectiveCase = (o: Options) => !needsWolf(o) && wolvesOf(o).length > 1;

@@ -259,6 +259,30 @@ paths:
           description: Error (RFC 9457 ProblemDetail)
       tags:
       - game-controller
+  /game/marks/{publicId}:
+    get:
+      operationId: marks
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarksResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error (RFC 9457 ProblemDetail)
+      tags:
+      - game-controller
   /game/players/{publicId}:
     get:
       operationId: players
@@ -785,6 +809,9 @@ components:
             type: string
         collective:
           type: boolean
+        count:
+          type: integer
+          format: int32
         required:
           type: boolean
         targets:
@@ -808,10 +835,20 @@ components:
           - REVENGE
           - LAST_CHANCE
           - BLOWUP
+          - WATCH
+          - TRACK
+          - VISIT
+          - SWAP
+          - INVITE
+          - DISGUISE
+          - SCAVENGE
+          - CHARM
+          - BET
           - SLEEP
       required:
       - actors
       - collective
+      - count
       - required
       - targets
       - type
@@ -840,6 +877,15 @@ components:
           - REVENGE
           - LAST_CHANCE
           - BLOWUP
+          - WATCH
+          - TRACK
+          - VISIT
+          - SWAP
+          - INVITE
+          - DISGUISE
+          - SCAVENGE
+          - CHARM
+          - BET
           - SLEEP
       required:
       - actor
@@ -851,6 +897,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ActionOptionResponse"
+        confirmTotal:
+          type: integer
+          format: int32
+        confirmed:
+          type: integer
+          format: int32
         pack:
           type: array
           items:
@@ -881,6 +933,8 @@ components:
           - EXTRA
       required:
       - actions
+      - confirmTotal
+      - confirmed
       - pack
       - pending
       - phase
@@ -1100,16 +1154,27 @@ components:
           - SAM
           - SEER
           - SHERIFF
+          - WATCHMAN
+          - TRACKER
+          - HARLOT
           - BERSERKER
           - DORKY
           - EXPLORER
           - GIUDA
           - PUPPY
           - WOLF
+          - WOLF_BOMBER
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - ILLUSIONIST
           - PLAGUE_SPREADER
+          - FERRYMAN
+          - INNKEEPER
+          - FORGER
         seat:
           type: integer
           format: int32
@@ -1187,6 +1252,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
       required:
       - deadline
@@ -1247,6 +1316,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
       required:
       - endedAt
@@ -1356,6 +1429,18 @@ components:
           type:
           - boolean
           - "null"
+        landedOn:
+          type:
+          - string
+          - "null"
+        outcome:
+          type:
+          - string
+          - "null"
+          enum:
+          - NOBODY_HOME
+          - INVITED
+          - SCORED
         phase:
           type: string
           enum:
@@ -1364,6 +1449,12 @@ components:
         round:
           type: integer
           format: int32
+        seen:
+          type:
+          - array
+          - "null"
+          items:
+            type: string
         seenWolf:
           type:
           - boolean
@@ -1397,13 +1488,25 @@ components:
           - REVENGE
           - LAST_CHANCE
           - BLOWUP
+          - WATCH
+          - TRACK
+          - VISIT
+          - SWAP
+          - INVITE
+          - DISGUISE
+          - SCAVENGE
+          - CHARM
+          - BET
           - SLEEP
       required:
       - actor
       - actors
       - blocked
+      - landedOn
+      - outcome
       - phase
       - round
+      - seen
       - seenWolf
       - subphase
       - target
@@ -1422,6 +1525,46 @@ components:
       required:
       - password
       - user
+    MarkResponse:
+      type: object
+      properties:
+        owner:
+          type:
+          - string
+          - "null"
+        round:
+          type: integer
+          format: int32
+        target:
+          type: string
+        type:
+          type: string
+          enum:
+          - CHARMED
+          - HUNTED
+          - BET
+          - POINT
+          - INVITED
+      required:
+      - owner
+      - round
+      - target
+      - type
+    MarksResponse:
+      type: object
+      properties:
+        marks:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarkResponse"
+        pointsNeeded:
+          type:
+          - integer
+          - "null"
+          format: int32
+      required:
+      - marks
+      - pointsNeeded
     PendingResponse:
       type: object
       properties:
@@ -1450,6 +1593,15 @@ components:
           - REVENGE
           - LAST_CHANCE
           - BLOWUP
+          - WATCH
+          - TRACK
+          - VISIT
+          - SWAP
+          - INVITE
+          - DISGUISE
+          - SCAVENGE
+          - CHARM
+          - BET
           - SLEEP
       required:
       - actor
@@ -1530,6 +1682,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
       required:
       - candidates
@@ -1600,6 +1756,15 @@ components:
           - REVENGE
           - LAST_CHANCE
           - BLOWUP
+          - WATCH
+          - TRACK
+          - VISIT
+          - SWAP
+          - INVITE
+          - DISGUISE
+          - SCAVENGE
+          - CHARM
+          - BET
           - SLEEP
         wolf:
           type: boolean
@@ -1683,16 +1848,27 @@ components:
           - SAM
           - SEER
           - SHERIFF
+          - WATCHMAN
+          - TRACKER
+          - HARLOT
           - BERSERKER
           - DORKY
           - EXPLORER
           - GIUDA
           - PUPPY
           - WOLF
+          - WOLF_BOMBER
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - ILLUSIONIST
           - PLAGUE_SPREADER
+          - FERRYMAN
+          - INNKEEPER
+          - FORGER
         shortDescription:
           type: object
           additionalProperties:
@@ -1711,6 +1887,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
       required:
       - description
@@ -1730,6 +1910,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
         played:
           type: integer
@@ -1747,16 +1931,27 @@ components:
           - SAM
           - SEER
           - SHERIFF
+          - WATCHMAN
+          - TRACKER
+          - HARLOT
           - BERSERKER
           - DORKY
           - EXPLORER
           - GIUDA
           - PUPPY
           - WOLF
+          - WOLF_BOMBER
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - ILLUSIONIST
           - PLAGUE_SPREADER
+          - FERRYMAN
+          - INNKEEPER
+          - FORGER
         wins:
           type: integer
           format: int64
@@ -1866,6 +2061,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
         players:
           type: integer
@@ -1885,16 +2084,27 @@ components:
           - SAM
           - SEER
           - SHERIFF
+          - WATCHMAN
+          - TRACKER
+          - HARLOT
           - BERSERKER
           - DORKY
           - EXPLORER
           - GIUDA
           - PUPPY
           - WOLF
+          - WOLF_BOMBER
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - ILLUSIONIST
           - PLAGUE_SPREADER
+          - FERRYMAN
+          - INNKEEPER
+          - FORGER
         rounds:
           type: integer
           format: int32
@@ -1908,6 +2118,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
         won:
           type: boolean
@@ -1949,6 +2163,10 @@ components:
           - WOLVES
           - HAMSTER
           - JESTER
+          - VULTURE
+          - HANGMAN
+          - PIPER
+          - GAMBLER
           - DRAW
       required:
       - isMaster

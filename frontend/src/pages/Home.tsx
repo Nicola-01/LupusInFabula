@@ -33,6 +33,10 @@ const WINNER_LOOK: Record<NonNullable<Game["winner"]>, { color: string; ink: str
   WOLVES: { color: "var(--lf-faction-evil)", ink: "var(--lf-faction-evil-ink)", icon: "fa-moon" },
   HAMSTER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-user-secret" },
   JESTER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-theater-masks" },
+  VULTURE: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-crow" },
+  HANGMAN: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-gavel" },
+  PIPER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-music" },
+  GAMBLER: { color: "var(--lf-faction-stealer)", ink: "var(--lf-faction-stealer-ink)", icon: "fa-dice" },
   DRAW: { color: "var(--lf-faction-neutral)", ink: "var(--lf-faction-neutral-ink)", icon: "fa-balance-scale" },
 };
 

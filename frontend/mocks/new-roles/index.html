@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mock: ruoli nuovi al tavolo</title>
+<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.8.1/css/all.css">
+<style>
+@font-face{font-family:Alegreya;font-weight:400;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-400-normal.woff2)}
+@font-face{font-family:Alegreya;font-weight:700;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-700-normal.woff2)}
+@font-face{font-family:Cinzel;font-weight:700;src:url(../../node_modules/@fontsource/cinzel/files/cinzel-latin-700-normal.woff2)}
+/* tokens copied from src/index.css (light :root, dark .dark) */
+:root{--lf-page:#e9dcc4;--lf-nav:#5a3d26;--lf-navtext:#f3e6c8;--lf-felt:#2f5d3a;--lf-on-felt:#f3e6c8;--lf-brass:#b08a2e;--lf-focus:#2f5d3a;--lf-hl:rgba(176,138,46,.22);--lf-paper:#f4e9d1;--lf-ink:#2b1d12;--lf-ink2:#5c4630;--lf-rubric:#8b1e1e;--lf-wax:#8b1e1e;--lf-wax-text:#f4e9d1;--lf-faction-good:#2f5d3a;--lf-faction-good-ink:#f3e6c8;--lf-faction-evil:#8b1e1e;--lf-faction-evil-ink:#f4e9d1;--lf-faction-neutral:#5a5148;--lf-faction-neutral-ink:#f4e9d1;--lf-faction-stealer:#7a5a10;--lf-faction-stealer-ink:#fbf6ea;--lf-shadow-paper:inset 0 0 40px rgba(120,80,30,.18),0 6px 14px rgba(60,40,20,.18);--lf-shadow-seal:inset 0 0 0 2px rgba(0,0,0,.25),0 0 0 2px var(--lf-brass),0 3px 6px rgba(0,0,0,.35);--lf-shadow-token:0 2px 4px rgba(0,0,0,.3)}
+.dark{--lf-page:#2a2119;--lf-nav:#1f160f;--lf-felt:#3f7a4d;--lf-on-felt:#fbf6ea;--lf-brass:#d4b25a;--lf-focus:#d4b25a;--lf-hl:rgba(212,178,90,.22);--lf-paper:#2f261c;--lf-ink:#efe2c4;--lf-ink2:#c9b48c;--lf-rubric:#e07a6e;--lf-wax:#d0574a;--lf-wax-text:#140e09;--lf-faction-good:#8fcf9c;--lf-faction-good-ink:#1a2a1e;--lf-faction-evil:#e8877b;--lf-faction-evil-ink:#140e09;--lf-faction-neutral:#b9b0a3;--lf-faction-neutral-ink:#1f1a14;--lf-faction-stealer:#d4b25a;--lf-faction-stealer-ink:#2a2218;--lf-shadow-paper:inset 0 0 40px rgba(120,80,30,.18),0 6px 14px rgba(0,0,0,.4);--lf-shadow-seal:inset 0 0 0 2px rgba(0,0,0,.25),0 0 0 2px var(--lf-brass),0 3px 6px rgba(0,0,0,.5);--lf-shadow-token:0 2px 4px rgba(0,0,0,.5)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--lf-page);color:var(--lf-ink)}
+body{padding:24px;font:17px/1.45 Alegreya,Georgia,serif;overflow-x:hidden}
+h1{margin:0;font:700 28px/1.2 Cinzel,Georgia,serif}
+header p{margin:6px 0 12px;max-width:72ch}
+button{font:inherit;color:inherit;min-height:40px;padding:4px 14px;border:1px solid var(--lf-brass);border-radius:6px;background:var(--lf-paper);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--lf-felt);color:var(--lf-on-felt);border-color:var(--lf-felt)}
+:focus-visible{outline:3px solid var(--lf-focus);outline-offset:2px}
+.fa-solid,.fas,.far,.fab{font-family:"Font Awesome 5 Free";font-weight:900}
+.theme{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;border-bottom:2px solid var(--lf-brass);padding-bottom:6px}
+[role=tab]{min-height:40px}
+[role=tabpanel][hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- tab 1 layout ---------- */
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:20px;align-items:start}
+.scene-list{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.scene-list button{width:100%;text-align:left;display:flex;gap:8px;align-items:center}
+.scene-list i{width:1.2em;text-align:center}
+.stage-wrap{min-width:0}
+.panel{background:var(--lf-paper);border:3px double var(--lf-brass);padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--lf-shadow-paper)}
+.panel h2{margin:0;font:700 18px/1.2 Cinzel,Georgia,serif}
+.panel p{margin:0}
+.panel fieldset{border:1px solid var(--lf-brass);border-radius:6px;padding:8px;margin:0;display:flex;flex-direction:column;gap:6px}
+.panel legend{font-weight:700;padding:0 4px}
+.panel label{display:flex;gap:6px;align-items:center;min-height:32px}
+.panel select{font:inherit;min-height:40px;padding:2px 6px;background:var(--lf-page);color:var(--lf-ink);border:1px solid var(--lf-brass);border-radius:4px}
+.answer{border-left:4px solid var(--lf-brass);padding-left:10px}
+.answer .who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.note{font-size:15px;color:var(--lf-ink2)}
+.empty-note{color:var(--lf-ink2);font-style:italic}
+
+/* ---------- table (copied from table.css, same look) ---------- */
+.tbl-stage{position:relative;width:100%;max-width:620px;aspect-ratio:1;margin:0 auto;border-radius:9999px;border:3px double var(--lf-brass);box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 6px 14px rgba(60,40,20,.2);overflow:visible}
+.tbl-stage.tbl-night{background:radial-gradient(circle at 50% 50%,#3b2a18 0%,#140f0a 64%,#060403 100%);color:#f3e6c8;--tbl-evil:#ff8c7a;--tbl-good:#a6e6a0;--tbl-stealer:#f0c75e;--tbl-neutral:#d9cfc2;--tbl-ink:#f3e6c8;--tbl-target:#ffd27a;--tbl-flame:#f0b25a;--tbl-shadow:0 1px 2px #000}
+.tbl-stage.tbl-day{background:radial-gradient(circle at 50% 50%,#fbe9c0 0%,#ecd29c 64%,#d9b775 100%);color:var(--lf-ink);--tbl-evil:var(--lf-rubric);--tbl-good:var(--lf-felt);--tbl-stealer:var(--lf-faction-stealer);--tbl-neutral:var(--lf-faction-neutral);--tbl-ink:var(--lf-ink);--tbl-target:var(--lf-felt);--tbl-flame:#9a4a16;--tbl-shadow:0 0 3px var(--lf-paper)}
+.dark .tbl-stage.tbl-day{background:radial-gradient(circle at 50% 50%,#4a3a24 0%,#2f261c 64%,#231c14 100%);--tbl-good:#8fcf9c;--tbl-target:#6fa36f;--tbl-flame:#d9894a;--tbl-shadow:0 0 3px #2f261c}
+.tbl-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+.tbl-arrow{fill:none;stroke-width:.55;stroke-linecap:round;stroke-dasharray:2 1.2}
+.tbl-arrow.ev{stroke:var(--tbl-evil)}.tbl-arrow.gd{stroke:var(--tbl-good)}.tbl-arrow.ink{stroke:var(--tbl-ink)}.tbl-arrow.st{stroke:var(--tbl-stealer)}.tbl-arrow.nt{stroke:var(--tbl-neutral)}
+.tbl-arrow.solid{stroke-dasharray:none;stroke-width:.7}
+.tbl-arrow.faint{opacity:.4}
+.tbl-arrow.ghost{opacity:.6}
+.tbl-curve{fill:none;stroke-linecap:round}
+.tbl-ring{position:absolute;border-radius:50%;border:2px dashed var(--lf-brass);width:56px;height:56px;margin:-28px 0 0 -28px;z-index:1}
+.tbl-seat{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:3;display:block;padding:0;border:0;background:none;min-height:0;border-radius:50%;cursor:default}
+button.tbl-seat{cursor:pointer}
+.tok{position:absolute;inset:0;border-radius:50%;border:2px solid #c29a3f;background:var(--c,#7a1f2b);color:#fbf6ea;display:grid;place-items:center;font:700 14px Cinzel,Georgia,serif;box-shadow:var(--lf-shadow-token);text-shadow:0 1px 2px #0008}
+.tok.dead{background:#6b6259;border-color:#8d7f63}
+.seat-name{position:absolute;top:47px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;text-shadow:var(--tbl-shadow)}
+.card{position:absolute;right:-25px;bottom:-9px;width:28px;aspect-ratio:5/7;transform:rotate(6deg);border-radius:4px;border:1.5px solid var(--lf-brass);background:var(--lf-paper);color:var(--lf-ink);display:grid;place-items:center;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.4);z-index:4}
+.card.back{background:repeating-linear-gradient(45deg,#6b1f1f 0 4px,#4a1414 4px 8px);color:#e9d6a8}
+.card.ev{color:var(--lf-faction-evil)}.card.gd{color:var(--lf-faction-good)}.card.nt{color:var(--lf-faction-neutral)}.card.st{color:var(--lf-faction-stealer)}
+.disc{position:absolute;width:22px;height:22px;border-radius:50%;border:2px solid var(--lf-paper);display:grid;place-items:center;font-size:10px;z-index:5;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.disc.coin{border-radius:50%;background:radial-gradient(circle,#e5c76a,#a8842c);border-color:#7a5a10;box-shadow:inset 0 0 0 2px #7a5a10,0 1px 3px rgba(0,0,0,.4)}
+.badge{position:absolute;display:inline-flex;gap:4px;align-items:center;padding:0 6px;border-radius:9999px;border:2px solid var(--lf-paper);font-size:11px;font-weight:700;line-height:18px;white-space:nowrap;z-index:6}
+.votes{position:absolute;left:-8px;top:-8px;min-width:24px;height:24px;padding:0 4px;border-radius:9999px;border:2px solid var(--lf-paper);background:var(--lf-wax);color:var(--lf-wax-text);display:grid;place-items:center;font:700 12px Alegreya,Georgia,serif;z-index:7}
+.empty-place{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px dashed var(--lf-brass);display:grid;place-items:center;z-index:2}
+.cap{position:absolute;transform:translateX(-50%);font-size:12px;white-space:nowrap;line-height:1.1;text-align:center;z-index:2}
+.dim{opacity:.45}
+.on{outline:2px solid var(--lf-brass);outline-offset:3px}
+.tbl-stage .moving{position:absolute;z-index:8;margin:-22px 0 0 -22px}
+.foot{position:absolute;width:6px;height:9px;border-radius:50%;margin:-4.5px 0 0 -3px;z-index:1}
+.charm-ring{position:absolute;width:52px;height:52px;z-index:2;overflow:visible}
+.charm-note{position:absolute;color:#c9a6ff;font-size:12px;z-index:6;width:14px;text-align:center}
+.targ{outline:2px dashed var(--tbl-target);outline-offset:4px}
+.sel{box-shadow:0 0 0 3px var(--lf-paper),0 0 0 6px var(--lf-brass)}
+.tbl-stage .tbl-plain{opacity:1}
+.hlstep{transition:opacity .2s}
+
+/* ---------- log (parchment) ---------- */
+.registro{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.stepper{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px}
+.parch{background:var(--lf-paper);border:3px double var(--lf-brass);padding:14px 16px;box-shadow:var(--lf-shadow-paper);display:flex;flex-direction:column;gap:6px;min-height:200px}
+.parch h2{margin:0 0 4px;font:700 18px/1.2 Cinzel,Georgia,serif}
+.log-line{display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-radius:6px;border:1px solid transparent;outline:none}
+.log-line:hover,.log-line:focus-visible{border-color:var(--lf-brass);background:var(--lf-hl)}
+.log-main{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.log-who{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+.log-verb{color:var(--lf-rubric);font-weight:700}
+.log-sub{padding-left:34px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:15px}
+.mini{display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:14px}
+.mini i.dot{width:28px;height:28px;border-radius:50%;border:2px solid #c29a3f;display:inline-grid;place-items:center;color:#fbf6ea;font:700 11px Cinzel,Georgia,serif}
+.log-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:9999px;font-size:13px;font-weight:700;border:1px solid var(--lf-brass)}
+.log-badge.viola{background:#e7dcf8;color:#4b2a7a;border-color:#6b3fa0}
+.log-badge.plain{background:var(--lf-paper);color:var(--lf-ink)}
+.log-badge.wax{background:var(--lf-wax);color:var(--lf-wax-text);border-color:var(--lf-brass)}
+.result{border:3px double var(--lf-brass);padding:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.result h3,.result p{margin:0}
+.result-title{font:700 18px/1.2 Cinzel,Georgia,serif}
+.seals{display:flex;flex-wrap:wrap;gap:12px}
+.seal{width:52px;height:52px;border-radius:50%;background:var(--lf-faction-stealer);color:var(--lf-faction-stealer-ink);display:grid;place-items:center;font-size:20px;box-shadow:var(--lf-shadow-seal)}
+.seal.win{width:64px;height:64px;font-size:24px;box-shadow:0 0 0 3px var(--lf-paper),0 0 0 5px var(--lf-brass),var(--lf-shadow-seal)}
+.seal-wrap{display:flex;flex-direction:column;align-items:center;gap:4px}
+.result{background:var(--lf-paper)}
+.seal-label{font-size:13px;text-align:center;max-width:76px}
+
+/* ---------- pickers ---------- */
+.instr{display:flex;gap:12px;align-items:center;border-top:2px solid var(--lf-brass);border-bottom:2px solid var(--lf-brass);padding:10px 4px;margin:0 0 14px}
+.medal{flex:none;width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#d4b25a,#8a6a1c);color:#2a2218;display:grid;place-items:center;font-size:16px;box-shadow:var(--lf-shadow-seal-sm,none)}
+.action-bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+.btn-primary{background:var(--lf-felt);color:var(--lf-on-felt);border-color:var(--lf-felt)}
+.picker{display:grid;grid-template-columns:minmax(0,620px);justify-content:center;gap:10px}
+.picker-sub{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.confirmed{text-align:center;font-weight:700}
+.dimmed-note{text-align:center;color:var(--lf-ink2)}
+
+/* extra: arrows, rings, marks (colours follow the tbl-day / tbl-night tokens) */
+.tbl-stage{--charm:#c9a6ff}
+.tbl-day{--charm:#6b3fa0}
+.tbl-arrow{color:var(--tbl-evil)}
+.tbl-arrow.ev{color:var(--tbl-evil)}.tbl-arrow.gd{color:var(--tbl-good)}.tbl-arrow.ink{color:var(--tbl-ink)}
+.tbl-arrow.st{color:var(--tbl-stealer)}.tbl-arrow.nt{color:var(--tbl-neutral)}.tbl-arrow.br{color:var(--lf-brass)}.tbl-arrow.vio{color:var(--charm)}
+.tbl-arrow path{fill:none;stroke:currentColor;stroke-width:.55;stroke-linecap:round;stroke-dasharray:2 1.2}
+.tbl-arrow polygon{fill:currentColor}
+.tbl-arrow.solid path{stroke-dasharray:none;stroke-width:.7}
+.tbl-arrow.dotted path{stroke-dasharray:.1 1.1}
+.tbl-arrow.faint{opacity:.4}.tbl-arrow.ghost{opacity:.6}
+.tbl-arrow.preview path{stroke-dasharray:1 1}
+.tbl-arrow .xmark{stroke:currentColor;stroke-width:.6;stroke-dasharray:none}
+.tbl-ring{width:var(--s,56px);height:var(--s,56px);margin:calc(var(--s,56px) / -2) 0 0 calc(var(--s,56px) / -2);display:grid;place-items:center;color:var(--tbl-ink);transform:none}
+.tbl-ring.hunt{border:2px dashed var(--tbl-evil)}
+.lightc{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:radial-gradient(circle,rgba(255,236,170,.5),rgba(255,236,170,0) 70%);z-index:0}
+.cap{position:absolute;transform:translateX(-50%);font-size:12px;font-weight:700;line-height:1.1;white-space:nowrap;z-index:2;text-shadow:var(--tbl-shadow)}
+.cap.faded{opacity:.5;font-weight:400}
+.cap.it{font-style:italic;font-weight:400}
+.tbl-seat.dim{opacity:.45}
+.tbl-seat.dead{opacity:.5}
+.tbl-seat .tok.dead{background:#6b6259;border-color:#8d7f63}
+.disc.hunt{background:var(--lf-rubric);color:#fbf6ea}
+.disc.brass{background:var(--lf-brass);color:#2a2218}
+.disc.nt{background:var(--lf-paper);color:var(--lf-ink)}
+.disc.gd{background:var(--lf-faction-good);color:var(--lf-faction-good-ink)}
+.disc.st{background:var(--lf-faction-stealer);color:var(--lf-faction-stealer-ink)}
+.disc.coin{font-size:11px}
+.sdisc{position:absolute;transform:translate(-50%,-50%);z-index:5;width:22px;height:22px;margin:0;border-radius:50%;border:2px solid var(--lf-paper);display:grid;place-items:center;font-size:10px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.disc.coin.flip{animation:flip .9s ease-out both}
+@keyframes flip{from{transform:rotateY(90deg)}}
+.charm-ring{position:absolute;left:-4px;top:-4px;width:52px;height:52px;overflow:visible;pointer-events:none;z-index:1}
+.charm-ring circle{fill:none;stroke:var(--charm);stroke-width:1.5;stroke-linecap:round}
+.charm-ring .spin{transform-box:view-box;transform-origin:26px 26px;animation:spin 12s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.charm-note{position:absolute;right:-13px;top:-13px;font-size:12px;color:var(--charm);z-index:6;transform-origin:50% 100%;animation:sway 2.4s ease-in-out infinite alternate;text-shadow:0 1px 2px #000}
+@keyframes sway{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+.mask-svg{position:absolute;left:40px;top:10px;width:30px;height:30px;z-index:7;transform:rotate(-12deg);animation:fall .9s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes fall{from{transform:translateY(-24px) rotate(-14deg);opacity:0}}
+.pts{position:absolute;left:-30px;top:30px;display:flex;gap:1px;align-items:center;padding:2px 4px;border-radius:9999px;background:var(--lf-paper);border:1.5px solid var(--lf-brass);z-index:6}
+.pts svg{width:12px;height:12px;display:block}
+.feet-wrap{color:var(--tbl-good)}
+.seat-name.faded{opacity:.5}
+.seal svg{width:24px;height:24px}
+.picked{font-weight:700}
+.tally{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tally .mini i.dot{width:24px;height:24px;font-size:10px}
+.hl-dim{opacity:.45}
+.order{position:absolute;right:-8px;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--lf-brass);color:#2a2218;display:grid;place-items:center;font:700 12px Alegreya,Georgia,serif;border:2px solid var(--lf-paper);z-index:7}
+.disc.feather{background:#1a1410;color:#f4e9d1}
+.tbl-seat.sel .tok{box-shadow:0 0 0 3px var(--lf-paper),0 0 0 5px var(--lf-brass)}
+.tbl-seat.targ{outline:2px dashed var(--tbl-target);outline-offset:4px;border-radius:50%}
+.tbl-seat:disabled{cursor:default}
+.dimmed-target{opacity:.45}
+@media (max-width:1100px){.layout{grid-template-columns:minmax(0,1fr)}.layout>.panel{order:3}.layout>.scene-list{order:1;flex-direction:row;flex-wrap:wrap}.layout>.scene-list button{width:auto}}
+@media (max-width:1000px){.registro{grid-template-columns:minmax(0,1fr)}}
+/* narrow tables: seats shrink around their centre (positions stay), names and captions get smaller */
+@media (max-width:600px){.tbl-seat{transform:scale(.8)}.seat-name{font-size:11px}.cap{font-size:10px}body{padding:14px}}
+@media (max-width:360px){.tbl-seat{transform:scale(.68)}.seat-name{font-size:10px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<header>
+<h1>Ruoli nuovi al tavolo</h1>
+<p>Come si vedono le azioni notturne dei ruoli nuovi sul tavolo, nella scelta dei bersagli e nel registro della partita.</p>
+</header>
+<div class="theme"><label><input type="checkbox" id="theme"> Tema scuro</label></div>
+<div role="tablist" aria-label="Sezioni">
+<button role="tab" id="t-tavolo" aria-controls="p-tavolo" aria-selected="true" data-tab="tavolo" tabindex="0">Al tavolo</button>
+<button role="tab" id="t-scelta" aria-controls="p-scelta" aria-selected="false" data-tab="scelta" tabindex="-1">Scelta dei bersagli</button>
+<button role="tab" id="t-registro" aria-controls="p-registro" aria-selected="false" data-tab="registro" tabindex="-1">Registro e replay</button>
+</div>
+
+<section role="tabpanel" id="p-tavolo" aria-labelledby="t-tavolo">
+<div class="layout">
+<ul class="scene-list" id="scene-list" aria-label="Scene"></ul>
+<div class="stage-wrap"><div id="stage" class="tbl-stage tbl-night" role="img" aria-label="Tavolo"></div></div>
+<aside class="panel" id="side" aria-live="polite"></aside>
+</div>
+</section>
+
+<section role="tabpanel" id="p-scelta" aria-labelledby="t-scelta" hidden>
+<div class="picker" id="picker"></div>
+</section>
+
+<section role="tabpanel" id="p-registro" aria-labelledby="t-registro" hidden>
+<div class="stepper" id="stepper" role="group" aria-label="Passi"></div>
+<div class="registro">
+<div id="stage2" class="tbl-stage tbl-night" role="img" aria-label="Tavolo del passo"></div>
+<div class="parch"><h2 id="log-title"></h2><div id="log"></div></div>
+</div>
+</section>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Roles: [label, FA icon, faction class (gd good, ev evil, nt neutral, st stealer)]
+const ROLES = {
+  sorv: ['Sorvegliante', 'fa-binoculars', 'gd'], ped: ['Pedinatore', 'fa-shoe-prints', 'gd'],
+  corte: ['Cortigiana', 'fa-key', 'gd'], lart: ['Lupo artificiere', 'fa-cut', 'ev'],
+  trag: ['Traghettatore', 'fa-ship', 'nt'], oste: ['Oste', 'fa-beer', 'nt'], fals: ['Falsario', 'fa-theater-masks', 'nt'],
+  avv: ['Avvoltoio', 'fa-crow', 'st'], boia: ['Boia', 'fa-gavel', 'st'], pif: ['Pifferaio', 'fa-music', 'st'],
+  scom: ['Scommettitore', 'fa-dice', 'st'], veg: ['Veggente', 'fa-eye', 'gd'], lupo: ['Lupo', 'fa-paw', 'ev'],
+};
+// The ten seats, clockwise from the top. Home seat index = i.
+const SEATS = [['Anna', 'sorv', '#7a1f2b'], ['Bruno', 'lart', '#3e5870'], ['Carla', 'corte', '#5b3a6e'],
+  ['Dario', 'trag', '#2f5d3a'], ['Elena', 'veg', '#8a5a1e'], ['Fabio', 'oste', '#4b5e2a'], ['Gino', 'fals', '#6a4b3a'],
+  ['Irene', 'pif', '#2e5a66'], ['Luca', 'avv', '#6b2a4a'], ['Marta', 'lupo', '#5a4a1c']]
+  .map(([n, r, c], i) => ({ i, n, r, c, ini: n.slice(0, 2).toUpperCase() }));
+const ANCHOR = { ll: [0, 34], bl: [0, 34], lm: [-10, 22], ur: [40, 4], lr: [40, 38], gav: [-6, 50], coin: [-20, 22] }; // lower-left and left-middle discs stay 26px apart // disc centres inside a 44px seat
+
+// Geometry (ported from geometry.ts; units are percent of the stage)
+const P = i => { const a = -Math.PI / 2 + i * Math.PI / 5; return { x: 50 + 37 * Math.cos(a), y: 50 + 37 * Math.sin(a) }; };
+const at = (q, t) => { const u = 1 - t; return { x: u * u * q.x1 + 2 * u * t * q.cx + t * t * q.x2, y: u * u * q.y1 + 2 * u * t * q.cy + t * t * q.y2 }; };
+const slope = (q, t) => ({ x: 2 * (1 - t) * (q.cx - q.x1) + 2 * t * (q.x2 - q.cx), y: 2 * (1 - t) * (q.cy - q.y1) + 2 * t * (q.y2 - q.cy) });
+function crossing(q, p, r, lo, hi, rising) {
+  for (let k = 0; k < 30; k++) {
+    const m = (lo + hi) / 2, z = at(q, m), d = Math.hypot(z.x - p.x, z.y - p.y);
+    if (d < r === rising) lo = m; else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+// Bent arrow a -> b as a quadratic piece, cut where it leaves a's circle and enters b's (see geometry.ts)
+function bentArrow(a, b, padA = 4.5, padB = padA, lane = 1.5, bend = 0.12) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+  const toC = nx * (50 - (a.x + b.x) / 2) + ny * (50 - (a.y + b.y) / 2), near = Math.abs(toC) < 12;
+  const side = near ? (toC > 0 ? -1 : 1) : toC >= 0 ? 1 : -1, off = lane + side * bend * d;
+  const q = { x1: a.x + nx * lane, y1: a.y + ny * lane, cx: (a.x + b.x) / 2 + nx * off, cy: (a.y + b.y) / 2 + ny * off, x2: b.x + nx * lane, y2: b.y + ny * lane };
+  let t0 = crossing(q, a, padA, 0, 0.5, true), t1 = crossing(q, b, padB, 0.5, 1, false);
+  if (t1 - t0 < 0.1) [t0, t1] = [0.45, 0.55];
+  const s = at(q, t0), e = at(q, t1), k = t1 - t0, v = slope(q, t0);
+  return { x1: s.x, y1: s.y, cx: s.x + (k / 2) * v.x, cy: s.y + (k / 2) * v.y, x2: e.x, y2: e.y };
+}
+const midOf = (a, b, lane = 1.5) => at(bentArrow(a, b, 4.5, 4.5, lane), 0.5);
+// Middle of the footprint path a -> b (where a disc can sit without touching names or cards)
+const pathMid = (a, b) => at(bentArrow(a, b, 4.5, 4.5), 0.5);
+// Seat next to a host: 12% of the stage towards the centre, then 6% sideways, on the side that goes up (axis 'y')
+// or left (axis 'x'), so the moved token's role card does not land on the host's card
+function beside(host, axis) {
+  const h = P(host), dl = Math.hypot(50 - h.x, 50 - h.y), ux = (50 - h.x) / dl, uy = (50 - h.y) / dl;
+  const px = -uy, py = ux, s = (axis === 'y' ? py : px) > 0 ? -1 : 1;
+  return { x: h.x + ux * 12 + px * s * 6, y: h.y + uy * 12 + py * s * 6 };
+}
+const arc = (cx, cy, r, a0, a1) => {
+  const p = a => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(2));
+  return `M${p(a0)} A${r} ${r} 0 0 1 ${p(a1)}`;
+};
+const FEATHER = (filled, s = 12) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="M3 21C7 14 12 8 21 3C19 11 14 17 7 21Z" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 21L14 10" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>`;
+
+// Where a seat's token is drawn in this model (a move changes it)
+const loc = (m, t) => { const mv = (m.moves || []).find(v => v.i === t); return mv ? mv.to : P(t); };
+// Arrow ends: a number is a seat place, {t} is a token (wherever it is now), an object {x,y} is a point
+const res = (m, e) => typeof e === 'number' ? P(e) : e.t !== undefined ? loc(m, e.t) : e;
+
+function arrowSvg(m, ar) {
+  const a = res(m, ar.a), b = res(m, ar.b), lane = ar.lane ?? 1.5, pad = ar.pad ?? 4.5;
+  const q = bentArrow(a, b, pad, pad, lane);
+  const head = (tx, ty, dx, dy) => {
+    const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, bx = tx - ux * 1.8, by = ty - uy * 1.8;
+    return `<polygon points="${tx},${ty} ${bx - uy * 0.9},${by + ux * 0.9} ${bx + uy * 0.9},${by - ux * 0.9}"/>`;
+  };
+  let h = head(q.x2, q.y2, q.x2 - q.cx, q.y2 - q.cy);
+  if (ar.double) h += head(q.x1, q.y1, q.x1 - q.cx, q.y1 - q.cy);
+  const cls = ['tbl-arrow', ar.k || 'ev', ar.solid && 'solid', ar.dotted && 'dotted', ar.faint && 'faint', ar.ghost && 'ghost', ar.preview && 'preview'].filter(Boolean).join(' ');
+  const x = ar.x ? `<path class="xmark" d="M${b.x - 1.3} ${b.y - 1.3}l2.6 2.6M${b.x + 1.3} ${b.y - 1.3}l-2.6 2.6"/>` : '';
+  return `<g class="${cls}"><path d="M${q.x1} ${q.y1}Q${q.cx} ${q.cy} ${q.x2} ${q.y2}"/>${h}${x}</g>`;
+}
+// Footprints along the path a -> b, alternating left and right (in the colour of class k)
+function feetSvg(m, f) {
+  const q = bentArrow(res(m, f.a), res(m, f.b), 4.5, 4.5);
+  let s = '';
+  for (let k = 1; k <= 8; k++) {
+    const t = k / 9, p = at(q, t), d = slope(q, t), l = Math.hypot(d.x, d.y) || 1, ux = d.x / l, uy = d.y / l;
+    const sd = k % 2 ? 1 : -1, ang = Math.atan2(uy, ux) * 180 / Math.PI;
+    s += `<ellipse transform="translate(${(p.x - uy * 1.1 * sd).toFixed(2)} ${(p.y + ux * 1.1 * sd).toFixed(2)}) rotate(${(ang - 90).toFixed(1)})" rx=".45" ry=".8" fill="currentColor" opacity=".55"/>`;
+  }
+  return `<g class="feet-wrap ${f.k || ''}">${s}</g>`;
+}
+
+/* renderTable(el, m, o): draws the table from the model m (already filtered for the viewer).
+   m: { moves:[{i,to,bend}], empties:[{i,cap,name,icon,s}], arrows:[], feet:[], dead:[], hide:[], roles:{i:key},
+        charm:[], dim:[], discs:[{t,icon,cls,a}], sdiscs:[{at,icon,cls,coin}], rings:[{t,cls,s}], votes:{i:n},
+        pts:{i:{n,of}}, masks:[], lights:[] }
+   o: { day, pick (seat click handler), state(i)->{cls,pressed,disabled}, animate } */
+function renderTable(el, m, o = {}) {
+  el.className = 'tbl-stage ' + (o.day ? 'tbl-day' : 'tbl-night');
+  let h = '<svg class="tbl-svg" viewBox="0 0 100 100" aria-hidden="true">';
+  (m.feet || []).forEach(f => h += feetSvg(m, f));
+  (m.arrows || []).forEach(a => h += arrowSvg(m, a));
+  h += '</svg>';
+  (m.lights || []).forEach(t => { const p = loc(m, t); h += `<span class="lightc" style="left:${p.x}%;top:${p.y}%" aria-hidden="true"></span>`; });
+  (m.empties || []).forEach(e => {
+    const p = P(e.i), s = e.s || 56;
+    h += `<span class="tbl-ring" style="left:${p.x}%;top:${p.y}%;--s:${s}px" aria-hidden="true">${e.icon ? `<i class="fas ${e.icon}"></i>` : ''}</span>`;
+    // captions go on the outer side of the ring: above for seats in the upper half, below otherwise
+    const up = p.y < 50, at = d => `calc(${p.y}% ${up ? '-' : '+'} ${d}px)`;
+    if (e.name) h += `<span class="cap faded" style="left:${p.x}%;top:${at(up ? 38 : 47)}">${e.name}</span>`;
+    h += `<span class="cap it" style="left:${p.x}%;top:${at(e.name ? (up ? 52 : 62) : (up ? 46 : 62))}">${e.cap}</span>`;
+  });
+  (m.rings || []).forEach(r => { const p = loc(m, r.t); h += `<span class="tbl-ring ${r.cls}" style="left:${p.x}%;top:${p.y}%;--s:${r.s || 58}px" aria-hidden="true"></span>`; });
+  for (let t = 0; t < 10; t++) {
+    const S = SEATS[t], mv = (m.moves || []).find(v => v.i === t), p = loc(m, t);
+    const dead = (m.dead || []).includes(t), hidden = (m.hide || []).includes(t), st = o.state ? o.state(t) : {};
+    const key = (m.roles && m.roles[t]) || S.r, R = ROLES[key];
+    const seeRole = !hidden;
+    const label = (seeRole ? `${S.n}, ${R[0]}` : S.n) + (o.you === t ? ' (tu)' : '');
+    const pos = p; // the final state is in the DOM; the animation starts from the home place
+    const extra = mv && o.animate && !REDUCED ? ` data-to-x="${mv.to.x}" data-to-y="${mv.to.y}" data-bend="${mv.bend}"` : '';
+    const tag = o.pick ? 'button' : 'div';
+    const attrs = o.pick ? ` type="button" aria-pressed="${!!st.pressed}"${st.disabled ? ' disabled' : ''}` : '';
+    const cls = ['tbl-seat', dead && 'dead', (m.dim || []).includes(t) && 'dim', st.cls].filter(Boolean).join(' ');
+    h += `<${tag} class="${cls}" data-i="${t}" style="left:${pos.x}%;top:${pos.y}%"${extra}${attrs} aria-label="${label}">`;
+    if ((m.charm || []).includes(t)) h += `<svg class="charm-ring" viewBox="0 0 52 52" aria-hidden="true"><circle class="spin" cx="26" cy="26" r="24" stroke-dasharray="40 10.27 40 10.27 40 10.27"/></svg><i class="charm-note fas fa-music" aria-hidden="true"></i>`;
+    h += dead ? `<div class="tok dead"><i class="fas fa-skull" aria-hidden="true"></i></div>` : `<div class="tok" style="background:${S.c}">${S.ini}</div>`;
+    h += `<span class="seat-name">${S.n}${o.you === t ? ' (tu)' : ''}</span>`;
+    h += seeRole ? `<div class="card ${R[2]}" aria-hidden="true"><i class="fas ${R[1]}"></i></div>` : `<div class="card back" aria-hidden="true"></div>`;
+    if ((m.masks || []).includes(t) && seeRole) h += `<svg class="mask-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 6Q12 0 22.5 6Q23 15 12 23Q1 15 1.5 6Z" fill="#f4e9d1" stroke="#2b1d12" stroke-width="1.6"/><path d="M5 9.5Q8 12.5 10.5 9.5M13.5 9.5Q16 12.5 19 9.5" fill="none" stroke="#2b1d12" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+    (m.discs || []).filter(d => d.t === t).forEach(d => {
+      const c = ANCHOR[d.a] || ANCHOR.ll;
+      h += `<span class="disc ${d.cls || ''}${d.coin ? ' coin flip' : ''}" style="left:${c[0] - 11}px;top:${c[1] - 11}px" aria-hidden="true"><i class="fas ${d.icon}"></i></span>`;
+    });
+    if (m.votes && m.votes[t]) h += `<span class="votes" aria-label="${m.votes[t]} voti">${m.votes[t]}</span>`;
+    if (m.order && m.order[t]) h += `<span class="order" aria-hidden="true">${m.order[t]}</span>`;
+    if (m.pts && m.pts[t]) {
+      const { n, of } = m.pts[t];
+      h += `<span class="pts" aria-label="${n} punti su ${of}">${Array.from({ length: of }, (_, k) => `<span style="color:${k < n ? 'var(--lf-brass)' : 'var(--lf-ink2)'}">${FEATHER(k < n, 12)}</span>`).join('')}</span>`;
+    }
+    h += `</${tag}>`;
+  }
+  (m.sdiscs || []).forEach(d => h += `<span class="sdisc ${d.cls || ''}${d.coin ? ' coin flip' : ''}" style="left:${d.at.x}%;top:${d.at.y}%" aria-hidden="true"><i class="fas ${d.icon}"></i></span>`);
+  el.innerHTML = h;
+  el.setAttribute('aria-label', o.label || 'Tavolo');
+  if (o.animate && !REDUCED) tween(el);
+}
+
+// Moves tokens along their curves (quadratic, ease-in-out, 1.2s). Web Animations, not rAF: it also runs under the
+// screenshot tool's virtual time. The base style is already the final place, so the end state holds without it.
+function tween(el) {
+  el.querySelectorAll('[data-to-x]').forEach(s => {
+    const A = P(+s.dataset.i), B = { x: +s.dataset.toX, y: +s.dataset.toY }, bend = +s.dataset.bend;
+    const dx = B.x - A.x, dy = B.y - A.y, dl = Math.hypot(dx, dy) || 1;
+    const C = { x: (A.x + B.x) / 2 - dy / dl * bend * dl * 0.5, y: (A.y + B.y) / 2 + dx / dl * bend * dl * 0.5 };
+    const frames = [];
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, u = 1 - e;
+      frames.push({ left: (u * u * A.x + 2 * u * e * C.x + e * e * B.x) + '%', top: (u * u * A.y + 2 * u * e * C.y + e * e * B.y) + '%' });
+    }
+    s.animate(frames, { duration: 1200, easing: 'linear' });
+  });
+}
+
+/* ---------- scenes: build(v, c) returns the model for the viewer v ('master' | 'actor' | 'other') ---------- */
+const hideFor = (v, own) => v === 'master' ? [] : SEATS.map(s => s.i).filter(i => i !== own);
+const mini = i => `<span class="mini"><i class="dot" style="background:${SEATS[i].c}" aria-hidden="true">${SEATS[i].ini}</i>${SEATS[i].n}</span>`;
+const minis = arr => arr.map(mini).join(' ');
+const NOTHING = 'Niente da mostrare: questa azione non è pubblica.';
+const plain = v => ({ hide: hideFor(v, -1) });
+const T_SWAP_A = [{ i: 0, to: P(4), bend: 0.5 }, { i: 4, to: P(0), bend: -0.5 }];
+
+const SCENES = [
+  { id: 'swap', name: 'Scambio', icon: 'fa-exchange-alt', variants: true, who: { actor: 3, other: 1 },
+    build(v, c) {
+      const B = c.variant === 'B', m = { hide: hideFor(v, v === 'actor' ? 3 : 1), arrows: [], empties: [], sdiscs: [] };
+      if (v === 'other') { m.arrows.push({ a: { t: 1 }, b: 0, k: 'ev' }, { a: { t: 9 }, b: 0, k: 'ev' }); return m; }
+      if (!B) {
+        m.moves = T_SWAP_A;
+        m.empties.push({ i: 0, cap: 'posto di Anna' }, { i: 4, cap: 'posto di Elena' });
+        m.arrows.push({ a: 0, b: 4, k: 'br', double: true });
+        m.sdiscs.push({ at: midOf(P(0), P(4)), icon: 'fa-exchange-alt', cls: 'brass' });
+      } else {
+        m.arrows.push({ a: 4, b: 0, k: 'br', double: true }, { a: 0, b: 4, k: 'ev', solid: true });
+        m.sdiscs.push({ at: midOf(P(4), P(0)), icon: 'fa-exchange-alt', cls: 'brass' });
+      }
+      if (v === 'master') {
+        m.arrows.push({ a: { t: 1 }, b: 0, k: 'ev', faint: B, dotted: B }, { a: { t: 9 }, b: 0, k: 'ev', faint: B, dotted: B });
+      }
+      return m;
+    },
+    text(v) {
+      if (v === 'other') return { say: ['I lupi attaccano Anna.'], note: 'Chi agisce non viene avvisato dello scambio.' };
+      if (v === 'actor') return { say: ['Dario scambia Anna ed Elena.'] };
+      return { say: ['Dario scambia Anna ed Elena.', "I lupi scelgono Anna, l'attacco finisce su Elena."] };
+    } },
+
+  { id: 'visit', name: 'Visita', icon: 'fa-door-open', variants: true, who: { actor: 2, other: 1 },
+    build(v, c) {
+      const m = { hide: hideFor(v, 2) };
+      if (v === 'other') return plain(v);
+      if (c.variant !== 'B') {
+        m.moves = [{ i: 2, to: beside(8, 'y'), bend: 0.25 }];
+        m.empties = [{ i: 2, name: 'Carla', cap: 'fuori casa', icon: 'fa-door-open', s: 44 }];
+        m.feet = [{ k: 'gd', a: 2, b: { t: 2 } }];
+      } else {
+        m.dim = [2]; m.discs = [{ t: 2, icon: 'fa-door-open', a: 'll', cls: 'nt' }];
+        m.arrows = [{ a: { t: 2 }, b: { t: 8 }, k: 'gd' }];
+      }
+      return m;
+    },
+    text(v) {
+      if (v === 'other') return { say: [NOTHING] };
+      if (v === 'actor') return { say: ['Sei andata da Luca.'] };
+      return { say: ['Carla va da Luca.'] };
+    } },
+
+  { id: 'invite', name: 'Invito', icon: 'fa-beer', variants: true, who: { actor: 5, other: 1 },
+    build(v, c) {
+      const m = { hide: hideFor(v, v === 'other' ? 1 : 5) };
+      const T = beside(5, 'x');
+      if (c.variant !== 'B') {
+        m.moves = [{ i: 1, to: T, bend: 0.25 }];
+        m.empties = [{ i: 1, name: 'Bruno', cap: "dall'oste", icon: 'fa-door-open', s: 44 }];
+        m.feet = [{ k: 'nt', a: 1, b: { t: 1 } }];
+        m.sdiscs = [{ at: pathMid(P(1), T), icon: 'fa-beer', cls: 'nt' }];
+      } else {
+        m.dim = [1]; m.discs = [{ t: 1, icon: 'fa-beer', a: 'll', cls: 'nt' }];
+        m.arrows = [{ a: { t: 5 }, b: { t: 1 }, k: 'nt' }];
+      }
+      return m;
+    },
+    text(v) {
+      if (v === 'other') return { say: ["Sei stato dall'oste: la tua azione non ha avuto effetto."] };
+      return { say: ['Fabio invita Bruno. Bruno non può agire stanotte.'] };
+    } },
+
+  { id: 'nobody', name: 'Casa vuota', icon: 'fa-door-closed', variants: true, who: { actor: 1, other: 4 },
+    build(v, c) {
+      if (v === 'other') return { hide: hideFor(v, 4) };
+      const wolves = [{ a: { t: 1 }, b: 2, k: 'ev', x: true, ghost: true }, { a: { t: 9 }, b: 2, k: 'ev', x: true, ghost: true }];
+      if (v === 'actor') return { hide: hideFor(v, 1), dim: [2], arrows: wolves };  // the wolves do not see where Carla went
+      const m = { hide: [] };
+      if (c.variant !== 'B') {
+        m.moves = [{ i: 2, to: beside(8, 'y'), bend: 0.25 }];
+        m.empties = [{ i: 2, name: 'Carla', cap: 'fuori casa', icon: 'fa-door-open', s: 44 }];
+        m.arrows = wolves;
+      } else {
+        m.dim = [2]; m.discs = [{ t: 2, icon: 'fa-door-open', a: 'll', cls: 'nt' }];
+        m.arrows = wolves.map(w => ({ ...w, b: { t: 2 } }));
+      }
+      return m;
+    },
+    text(v) {
+      if (v === 'other') return { say: [NOTHING] };
+      if (v === 'actor') return { say: ["Avete attaccato Carla: in casa non c'era nessuno."] };
+      return { say: ["I lupi attaccano Carla: in casa non c'era nessuno."] };
+    } },
+
+  { id: 'charm', name: 'Incantati', icon: 'fa-music', variants: false, who: { actor: 7, other: 0 },
+    build(v) {
+      if (v === 'other') return { hide: hideFor(v, 0), dead: [4], charm: [0] };
+      return { hide: hideFor(v, 7), dead: [4], charm: [0, 3, 6, 8], arrows: [{ a: { t: 7 }, b: { t: 8 }, k: 'vio' }] };
+    },
+    text(v) {
+      if (v === 'other') return { say: ['Sei incantato. Non sai da chi.'] };
+      const free = [1, 2, 5, 9];
+      return { say: [v === 'actor' ? 'Hai incantato Luca stanotte.' : 'Irene ha incantato Luca stanotte.'],
+        answer: `<div class="answer"><b>Incantati 4 su 8 giocatori vivi</b><div class="who tally">Ancora liberi: ${minis(free)}</div></div>` };
+    } },
+
+  { id: 'hunt', name: 'Bersaglio del boia', icon: 'fa-gavel', variants: false, who: { actor: 8, other: 1 },
+    build(v) {
+      if (v === 'other') return { hide: hideFor(v, 1) };
+      return { hide: hideFor(v, 8), roles: { 8: 'boia' }, rings: [{ t: 4, cls: 'hunt' }], discs: [{ t: 4, icon: 'fa-gavel', a: 'gav', cls: 'hunt' }] };
+    },
+    text(v) {
+      if (v === 'other') return { say: ['Niente da mostrare: il bersaglio del boia è segreto.'] };
+      return { say: ['Il boia Luca vince se Elena muore al rogo.'] };
+    } },
+
+  { id: 'bet', name: 'Scommessa', icon: 'fa-dice', variants: false, who: { actor: 7, other: 1 },
+    build(v) {
+      if (v === 'other') return { hide: hideFor(v, 1) };
+      return { hide: hideFor(v, 7), roles: { 7: 'scom' }, arrows: [{ a: { t: 7 }, b: { t: 3 }, k: 'st', dotted: true, faint: true }],
+        discs: [{ t: 3, icon: 'fa-dice', a: 'coin', cls: 'coin', coin: true }] };
+    },
+    text(v) {
+      if (v === 'other') return { say: ['Niente da mostrare: la scommessa è segreta.'] };
+      return { say: ['Irene ha scommesso su Dario: vince se Dario è vivo alla fine.'] };
+    } },
+
+  { id: 'point', name: 'Punto dell\'avvoltoio', icon: 'fa-crow', variants: false, who: { actor: 8, other: 1 },
+    build(v) {
+      const m = { hide: hideFor(v, v === 'other' ? 1 : 8), dead: [6], pts: { 8: { n: 1, of: 2 } } };
+      if (v === 'other') return m;
+      m.arrows = [{ a: { t: 8 }, b: { t: 6 }, k: 'st', faint: true }];
+      m.sdiscs = [{ at: midOf(P(8), P(6)), icon: 'fa-feather', cls: 'feather' }];
+      return m;
+    },
+    text(v) {
+      if (v === 'other') return { say: ["Niente da mostrare: il punto dell'avvoltoio è segreto."] };
+      return { say: ['Gino è morto stanotte: Luca prende un punto. 1 punto su 2.'] };
+    } },
+
+  { id: 'watch', name: 'Sorvegliante', icon: 'fa-binoculars', variants: false, seen: true, who: { actor: 0, other: 1 },
+    build(v, c) {
+      const m = { hide: hideFor(v, v === 'actor' ? 0 : 1), lights: [8], discs: [{ t: 8, icon: 'fa-eye', a: 'ur', cls: 'gd' }] };
+      if (v === 'other') return { hide: m.hide };
+      if (c.seen) m.feet = [{ k: 'gd', a: { t: 2 }, b: { t: 8 } }, { k: 'ev', a: { t: 9 }, b: { t: 8 } }];
+      return m;
+    },
+    text(v, c) {
+      if (v === 'other') return { say: [NOTHING] };
+      const say = [v === 'actor' ? 'Hai sorvegliato Luca.' : 'Anna sorveglia Luca.'];
+      return { say, answer: c.seen ? `<div class="answer"><b>Da Luca sono passati</b><div class="who">${minis([2, 9])}</div></div>`
+        : '<div class="answer">Da Luca non è passato nessuno.</div>' };
+    } },
+
+  { id: 'track', name: 'Pedinatore', icon: 'fa-shoe-prints', variants: false, seen: true, who: { actor: 4, other: 1 },
+    build(v, c) {
+      const m = { hide: hideFor(v, v === 'actor' ? 4 : 1), roles: { 4: 'ped' }, discs: [{ t: 9, icon: 'fa-shoe-prints', a: 'ur', cls: 'gd' }] };
+      if (v === 'other') return { hide: m.hide };
+      if (c.seen) m.feet = [{ k: 'ev', a: { t: 9 }, b: { t: 8 } }];
+      return m;
+    },
+    text(v, c) {
+      if (v === 'other') return { say: [NOTHING] };
+      const say = [v === 'actor' ? 'Hai pedinato Marta.' : 'Elena pedina Marta.'];
+      return { say, answer: c.seen ? `<div class="answer"><b>Marta è andata da</b><div class="who">${minis([8])}</div></div>`
+        : '<div class="answer">Marta non è andata da nessuno.</div>' };
+    } },
+
+  { id: 'disguise', name: 'Trucco', icon: 'fa-theater-masks', variants: false, who: { actor: 6, other: 1 },
+    build(v) {
+      if (v === 'other') return { hide: hideFor(v, 1) };
+      return { hide: hideFor(v, v === 'actor' ? 6 : -1), masks: [7],
+        arrows: [{ a: { t: 6 }, b: { t: 7 }, k: 'nt', dotted: true, pad: 3.8 }, { a: { t: 4 }, b: { t: 7 }, k: 'gd', pad: 3.8 }] };
+    },
+    text(v) {
+      if (v === 'other') return { say: [NOTHING] };
+      if (v === 'actor') return { say: ['Gino trucca Irene.'] };
+      return { say: ['Gino trucca Irene.', 'Elena vede Irene come lupo: la risposta è falsa.'] };
+    } },
+
+  { id: 'all', name: 'Tutti i segni insieme', icon: 'fa-layer-group', variants: false, day: true, who: { actor: 8, other: 1 },
+    build(v) {
+      if (v === 'other') return { hide: hideFor(v, 1), charm: [3] };
+      return { hide: hideFor(v, 8), roles: { 5: 'boia', 6: 'scom' }, charm: [3], rings: [{ t: 3, cls: 'hunt' }],
+        discs: [{ t: 3, icon: 'fa-gavel', a: 'gav', cls: 'hunt' }, { t: 3, icon: 'fa-dice', a: 'coin', cls: 'coin', coin: true }],
+        votes: { 3: 3 }, pts: { 8: { n: 1, of: 2 } } };
+    },
+    text(v) {
+      if (v === 'other') return { say: ['Dario è incantato.'] };
+      return { say: ['Dario è incantato, è il bersaglio del boia e Gino ci ha scommesso.', 'Luca ha 1 punto su 2.'] };
+    } },
+];
+
+/* ---------- state, hash and tabs ---------- */
+const state = { tab: 'tavolo', scene: 'swap', variant: 'A', phase: 'notte', viewer: 'master', noVisit: false, sub: 'trag', step: 0 };
+const TABS = ['tavolo', 'scelta', 'registro'];
+const SUBS = [['trag', 'Traghettatore'], ['pif', 'Pifferaio'], ['corte', 'Cortigiana']];
+const ALIAS = { swap: 'trag', charm: 'pif', visit: 'corte' };
+const sceneOf = id => SCENES.find(s => s.id === id);
+
+function setHash() {
+  let h;
+  if (state.tab === 'tavolo') { const s = sceneOf(state.scene); h = `tavolo/${s.id}` + (s.variants ? `/${state.variant}` : ''); }
+  else if (state.tab === 'scelta') h = `scelta/${state.sub}`;
+  else h = `registro/${state.step}`;
+  history.replaceState(null, '', '#' + h);
+}
+function readHash() {
+  const [tab, a, b] = location.hash.slice(1).split('/');
+  if (TABS.includes(tab)) state.tab = tab;
+  if (tab === 'tavolo' && sceneOf(a)) { state.scene = a; state.variant = b === 'B' ? 'B' : 'A'; }
+  if (tab === 'scelta') { const s = ALIAS[a] || a; if (SUBS.some(x => x[0] === s)) state.sub = s; }
+  if (tab === 'registro' && /^\d$/.test(a) && +a < STEPS.length) state.step = +a;
+}
+function showTab(name, focus = false) {
+  state.tab = name;
+  document.querySelectorAll('[role=tab]').forEach(t => {
+    const on = t.dataset.tab === name;
+    t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+    if (on && focus) t.focus();
+  });
+  document.querySelectorAll('[role=tabpanel]').forEach(p => p.hidden = p.id !== 'p-' + name);
+  renderTab(true);
+}
+function renderTab(anim) {
+  if (state.tab === 'tavolo') renderScene(anim);
+  else if (state.tab === 'scelta') renderPicker();
+  else renderRegistro();
+  setHash();
+}
+document.querySelectorAll('[role=tab]').forEach(t => t.onclick = () => showTab(t.dataset.tab));
+$('[role=tablist]').addEventListener('keydown', e => {
+  const i = TABS.indexOf(state.tab);
+  const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+  if (n === undefined) return;
+  e.preventDefault(); showTab(TABS[(n + TABS.length) % TABS.length], true);
+});
+$('#theme').onchange = e => document.documentElement.classList.toggle('dark', e.target.checked);
+
+/* ---------- tab 1: Al tavolo ---------- */
+$('#scene-list').innerHTML = SCENES.map(s => `<li><button type="button" data-scene="${s.id}" aria-pressed="false"><i class="fas ${s.icon}" aria-hidden="true"></i>${s.name}</button></li>`).join('');
+$('#side').innerHTML = `<h2 id="scene-title"></h2><div id="say"></div><div id="answer"></div>
+<fieldset><legend>Momento</legend>
+<label><input type="radio" name="ph" value="notte"> Notte</label><label><input type="radio" name="ph" value="giorno"> Giorno</label></fieldset>
+<fieldset id="fs-var"><legend>Come si mostra</legend>
+<label><input type="radio" name="var" value="A"> A: le pedine si spostano</label>
+<label><input type="radio" name="var" value="B"> B: le pedine restano, con segni</label></fieldset>
+<label>Chi guarda <select id="viewer"><option value="master">Master o fine partita</option><option value="actor">Chi ha agito</option><option value="other">Un altro giocatore</option></select></label>
+<label id="lbl-seen" hidden><input type="checkbox" id="noVisit"> Nessuna visita</label>
+<button type="button" id="replay">Rivedi l'animazione</button>`;
+
+function renderScene(anim) {
+  const s = sceneOf(state.scene), c = { variant: state.variant, seen: !state.noVisit };
+  document.querySelectorAll('[data-scene]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scene === s.id));
+  const m = s.build(state.viewer, c), t = s.text(state.viewer, c);
+  renderTable($('#stage'), m, { day: state.phase === 'giorno', animate: anim, label: `${s.name}: tavolo` });
+  $('#scene-title').textContent = s.name;
+  $('#say').innerHTML = t.say.map(x => `<p>${x}</p>`).join('') + (t.note ? `<p class="note">${t.note}</p>` : '');
+  $('#answer').innerHTML = t.answer || '';
+  $('#fs-var').hidden = !s.variants;
+  $('#lbl-seen').hidden = !s.seen;
+  document.querySelector(`[name=var][value=${state.variant}]`).checked = true;
+  document.querySelector(`[name=ph][value=${state.phase}]`).checked = true;
+  $('#viewer').value = state.viewer;
+  $('#noVisit').checked = state.noVisit;
+}
+$('#scene-list').onclick = e => {
+  const b = e.target.closest('[data-scene]'); if (!b) return;
+  state.scene = b.dataset.scene;
+  state.noVisit = false;
+  if (state.scene === 'all') state.phase = 'giorno';
+  renderTab(true);
+};
+document.querySelectorAll('[name=ph]').forEach(r => r.onchange = () => { state.phase = r.value; renderScene(false); setHash(); });
+document.querySelectorAll('[name=var]').forEach(r => r.onchange = () => { state.variant = r.value; renderScene(true); setHash(); });
+$('#viewer').onchange = e => { state.viewer = e.target.value; renderScene(false); };
+$('#noVisit').onchange = e => { state.noVisit = e.target.checked; renderScene(true); };
+$('#replay').onclick = () => renderScene(true);
+
+/* ---------- tab 2: Scelta dei bersagli ---------- */
+state.pk = { trag: { sel: [], done: false }, pif: { sel: [], done: false }, corte: { sel: [], done: false, stay: false } };
+const et = (a, b) => `${a} ${/^e/i.test(b) ? 'ed' : 'e'} ${b}`;
+const nm = i => SEATS[i].n;
+$('#picker').innerHTML = `<div class="picker-sub" role="group" aria-label="Ruolo">${SUBS.map(([k, l]) => `<button type="button" data-sub="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+<div class="instr"><span class="medal" id="pmedal" aria-hidden="true"></span><p id="pinstr" class="picked"></p></div>
+<div id="pstage" class="tbl-stage tbl-night"></div>
+<div class="action-bar" id="pbar"></div>
+<p id="pnote" class="dimmed-note"></p>`;
+
+// Tap on a seat: toggles it; with the limit reached, the last one is replaced
+function tapSeat(i) {
+  const p = state.pk[state.sub], max = state.sub === 'corte' ? 1 : 2, j = p.sel.indexOf(i);
+  if (j >= 0) p.sel.splice(j, 1);
+  else if (p.sel.length < max) p.sel.push(i);
+  else p.sel[max - 1] = i;
+  renderPicker(false);
+  const b = $(`#pstage [data-i="${i}"]`);
+  if (b && !b.disabled) b.focus();
+}
+function doAct(a) {
+  const p = state.pk[state.sub];
+  if (a === 'reset') { state.pk[state.sub] = state.sub === 'corte' ? { sel: [], done: false, stay: false } : { sel: [], done: false }; return renderPicker(false); }
+  p.done = true;
+  p.stay = a === 'stay';
+  if (a === 'stay') p.sel = [];
+  renderPicker(true);
+}
+$('#picker').addEventListener('click', e => {
+  const sub = e.target.closest('[data-sub]');
+  if (sub) { state.sub = sub.dataset.sub; setHash(); return renderPicker(false); }
+  const seat = e.target.closest('#pstage [data-i]');
+  if (seat && !seat.disabled) return tapSeat(+seat.dataset.i);
+  const act = e.target.closest('[data-act]');
+  if (act && !act.disabled) doAct(act.dataset.act);
+});
+
+function renderPicker(anim = false) {
+  const k = state.sub, p = state.pk[k], sel = p.sel, done = p.done;
+  document.querySelectorAll('[data-sub]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sub === k));
+  $('#pmedal').innerHTML = `<i class="fas ${{ trag: 'fa-ship', pif: 'fa-music', corte: 'fa-key' }[k]}"></i>`;
+  let text, m = {}, st, bar = '', note = '';
+  const pressed = i => sel.includes(i);
+  const cls = (...c) => c.filter(Boolean).join(' ');
+
+  if (k === 'trag') {
+    const valid = () => true; // Dario may pick himself (marked '(tu)')
+    text = done ? 'Scambio confermato.' : sel.length === 0 ? 'Scegli i due giocatori da scambiare'
+      : sel.length === 1 ? 'Scegli il secondo giocatore' : `${et(nm(sel[0]), nm(sel[1]))} si scambiano.`;
+    if (done) {
+      m.moves = [{ i: sel[0], to: P(sel[1]), bend: 0.5 }, { i: sel[1], to: P(sel[0]), bend: -0.5 }];
+      m.empties = [{ i: sel[0], cap: `posto di ${nm(sel[0])}` }, { i: sel[1], cap: `posto di ${nm(sel[1])}` }];
+      m.arrows = [{ a: sel[0], b: sel[1], k: 'br', double: true }];
+    } else {
+      m.order = {}; sel.forEach((x, j) => m.order[x] = j + 1);
+      if (sel.length === 2) m.arrows = [{ a: sel[0], b: sel[1], k: 'br', double: true, preview: true }];
+    }
+    st = i => ({ cls: cls(valid(i) && !done && 'targ', pressed(i) && !done && 'sel'), pressed: pressed(i), disabled: !valid(i) || done });
+    bar = done ? '<button type="button" data-act="reset">Ricomincia</button>'
+      : `<button type="button" class="btn-primary" data-act="go" ${sel.length === 2 ? '' : 'disabled'}>${sel.length === 2 ? `Scambia ${et(nm(sel[0]), nm(sel[1]))}` : 'Scambia i due giocatori'}</button>`;
+  } else if (k === 'pif') {
+    const charmed = [0, 3], valid = i => i !== 7 && !charmed.includes(i);
+    text = done ? `Incantati ${et(nm(sel[0]), nm(sel[1]))}.` : sel.length === 0 ? 'Incanta due giocatori'
+      : sel.length === 1 ? 'Scegli un altro giocatore' : `Incanta ${et(nm(sel[0]), nm(sel[1]))}.`;
+    m.charm = charmed.concat(done ? sel : []);
+    if (done) m.arrows = sel.map(x => ({ a: { t: 7 }, b: { t: x }, k: 'vio' }));
+    else m.order = Object.fromEntries(sel.map((x, j) => [x, j + 1]));
+    st = i => ({ cls: cls(charmed.includes(i) && 'dim', valid(i) && !done && 'targ', pressed(i) && !done && 'sel'),
+      pressed: pressed(i), disabled: !valid(i) || done });
+    bar = done ? '<button type="button" data-act="reset">Ricomincia</button>'
+      : `<button type="button" class="btn-primary" data-act="go" ${sel.length === 2 ? '' : 'disabled'}>${sel.length === 2 ? `Incanta ${et(nm(sel[0]), nm(sel[1]))}` : 'Incanta due giocatori'}</button>`;
+  } else {
+    const yesterday = 6, valid = i => i !== 2 && i !== yesterday;
+    text = done ? (p.stay ? 'Resti a casa stanotte.' : `Carla va da ${nm(sel[0])}.`) : 'Da chi vai stanotte?';
+    if (done && !p.stay) {
+      m.moves = [{ i: 2, to: beside(sel[0], 'y'), bend: 0.25 }];
+      m.empties = [{ i: 2, name: 'Carla', cap: 'fuori casa', icon: 'fa-door-open', s: 44 }];
+      m.feet = [{ k: 'gd', a: 2, b: { t: 2 } }];
+    } else if (done) m.discs = [{ t: 2, icon: 'fa-home', a: 'll', cls: 'nt' }];
+    st = i => ({ cls: cls(i === yesterday && 'dim', valid(i) && !done && 'targ', pressed(i) && !done && 'sel'),
+      pressed: pressed(i), disabled: !valid(i) || done });
+    bar = done ? '<button type="button" data-act="reset">Ricomincia</button>'
+      : `<button type="button" data-act="stay">Resta a casa</button>
+         <button type="button" class="btn-primary" data-act="go" ${sel.length ? '' : 'disabled'}>${sel.length ? `Vai da ${nm(sel[0])}` : 'Scegli da chi andare'}</button>`;
+    note = done ? '' : 'Gino non si può scegliere: ci sei andata ieri.';
+  }
+  renderTable($('#pstage'), m, { pick: !done, animate: anim, state: st, you: k === 'trag' ? 3 : undefined, label: 'Scelta dei bersagli' });
+  $('#pinstr').textContent = text;
+  $('#pbar').innerHTML = bar;
+  $('#pnote').textContent = note;
+}
+
+/* ---------- tab 3: Registro e replay ---------- */
+const L = (seats, html) => `<div class="log-line" tabindex="0" data-seats="${seats.join(',')}">${html}</div>`;
+const SWAP_EMPTY = [{ i: 0, cap: 'posto di Anna' }, { i: 4, cap: 'posto di Elena' }];
+const SWAP_LINK = { a: 0, b: 4, k: 'br', double: true };
+const CARLA = { move: { i: 2, to: beside(8, 'y'), bend: 0.25 }, empty: { i: 2, name: 'Carla', cap: 'fuori casa', icon: 'fa-door-open', s: 44 } };
+const BRUNO = { move: { i: 1, to: beside(5, 'x'), bend: 0.25 }, empty: { i: 1, name: 'Bruno', cap: "dall'oste", icon: 'fa-door-open', s: 44 } };
+const WOLVES_AT = place => [{ a: { t: 1 }, b: place, k: 'ev' }, { a: { t: 9 }, b: place, k: 'ev' }];
+// one target: "incantato"; several: "incantati"
+const charmBadge = n => `<span class="log-badge viola"><i class="fas fa-music" aria-hidden="true"></i>incantat${n > 1 ? 'i' : 'o'}</span>`;
+const BADGE = {
+  casa: '<span class="log-badge plain"><i class="fas fa-door-open" aria-hidden="true"></i>casa vuota</span>',
+  oste: "<span class=\"log-badge plain\"><i class=\"fas fa-beer\" aria-hidden=\"true\"></i>era dall'oste</span>",
+  punto: `<span class="log-badge plain">${FEATHER(true, 12)}1 punto su 2</span>`,
+  trucco: '<span class="log-badge plain"><i class="fas fa-theater-masks" aria-hidden="true"></i>il veggente vede il contrario</span>',
+  morto: '<span class="log-badge wax">morto</span>',
+  rogo: '<span class="log-badge wax">al rogo</span>',
+};
+const PT_BRUNO = pathMid(P(1), BRUNO.move.to);
+// The swap lasts only for Notte 1: from Giorno 1 on every token is back in its own seat
+const STEPS = [
+  { name: 'Notte 1', day: false,
+    model: () => ({ moves: T_SWAP_A, empties: SWAP_EMPTY, dead: [4], charm: [6, 3], pts: { 8: { n: 1, of: 2 } },
+      arrows: [...WOLVES_AT(0), { a: { t: 8 }, b: 0, k: 'st', faint: true }, { a: { t: 7 }, b: { t: 6 }, k: 'vio' }, { a: { t: 7 }, b: { t: 3 }, k: 'vio' }, SWAP_LINK],
+      sdiscs: [{ at: midOf(P(0), P(4)), icon: 'fa-exchange-alt', cls: 'brass' }] }),
+    logs: () => [
+      L([3, 0, 4], `<div class="log-main"><span class="log-who">${mini(3)}</span><span class="log-verb">scambia</span>${mini(0)}<i class="fas fa-exchange-alt" aria-hidden="true"></i>${mini(4)}</div>`),
+      L([1, 9, 0, 4], `<div class="log-main"><span class="log-who">${minis([1, 9])}</span><span class="log-verb">attaccano</span>${mini(0)}</div><div class="log-sub">finisce su ${mini(4)} ${BADGE.morto}</div>`),
+      L([8, 0, 4], `<div class="log-main"><span class="log-who">${mini(8)}</span><span class="log-verb">punta su</span>${mini(0)}</div><div class="log-sub">finisce su ${mini(4)} ${BADGE.punto}</div>`),
+      L([7, 6, 3], `<div class="log-main"><span class="log-who">${mini(7)}</span><span class="log-verb">incanta</span>${minis([6, 3])}${charmBadge(2)}</div>`),
+      L([0, 9], `<div class="log-main"><span class="log-who">${mini(0)}</span><span class="log-verb">sorveglia</span>${mini(9)}</div><div class="log-sub">nessuno è passato</div>`),
+    ] },
+  { name: 'Giorno 1', day: true,
+    model: () => ({ dead: [4], charm: [6, 3], pts: { 8: { n: 1, of: 2 } }, votes: { 6: 4, 7: 4 } }),
+    logs: () => [
+      L([6, 7], `<div class="log-main"><span class="log-who">${minis([6, 7])}</span><span class="log-verb">hanno</span>4 voti ciascuno</div><div class="log-sub">Nessuno va al rogo: pareggio.</div>`),
+    ] },
+  { name: 'Notte 2', day: false,
+    model: () => ({ moves: [CARLA.move, BRUNO.move], empties: [CARLA.empty, BRUNO.empty], dead: [4], charm: [6, 3, 0, 8], masks: [9], pts: { 8: { n: 1, of: 2 } },
+      arrows: [{ a: { t: 9 }, b: 2, k: 'ev', x: true }, { a: { t: 7 }, b: { t: 0 }, k: 'vio' }, { a: { t: 7 }, b: { t: 8 }, k: 'vio' }],
+      feet: [{ k: 'gd', a: 2, b: { t: 2 } }, { k: 'nt', a: 1, b: { t: 1 } }],
+      sdiscs: [{ at: PT_BRUNO, icon: 'fa-beer', cls: 'nt' }] }),
+    logs: () => [
+      L([2, 8], `<div class="log-main"><span class="log-who">${mini(2)}</span><span class="log-verb">va da</span>${mini(8)}</div>`),
+      L([9, 2], `<div class="log-main"><span class="log-who">${mini(9)}</span><span class="log-verb">attacca</span>${mini(2)}</div><div class="log-sub">${BADGE.casa}</div>`),
+      L([5, 1], `<div class="log-main"><span class="log-who">${mini(5)}</span><span class="log-verb">invita</span>${mini(1)}</div><div class="log-sub">${BADGE.oste}</div>`),
+      L([7, 0, 8], `<div class="log-main"><span class="log-who">${mini(7)}</span><span class="log-verb">incanta</span>${minis([0, 8])}${charmBadge(2)}</div>`),
+      L([6, 9], `<div class="log-main"><span class="log-who">${mini(6)}</span><span class="log-verb">trucca</span>${mini(9)}</div><div class="log-sub">${BADGE.trucco}</div>`),
+    ] },
+  { name: 'Giorno 2', day: true,
+    model: () => ({ dead: [4, 9], charm: [6, 3, 0, 8], pts: { 8: { n: 1, of: 2 } }, votes: { 9: 5 } }),
+    logs: () => [
+      L([9], `<div class="log-main"><span class="log-who">${mini(9)}</span><span class="log-verb">va al rogo</span>${BADGE.rogo}</div><div class="log-sub">5 voti</div>`),
+    ] },
+  { name: 'Fine', day: true,
+    model: () => ({ dead: [4, 9, 5], charm: [6, 3, 0, 8, 1, 2], pts: { 8: { n: 1, of: 2 } },
+      arrows: [{ a: { t: 7 }, b: { t: 1 }, k: 'vio' }, { a: { t: 7 }, b: { t: 2 }, k: 'vio' }] }),
+    logs: () => [
+      '<p class="note">Notte 3, fuori dal passo per passo:</p>',
+      L([1, 5], `<div class="log-main"><span class="log-who">${mini(1)}</span><span class="log-verb">attacca</span>${mini(5)}${BADGE.morto}</div>`),
+      L([7, 1, 2], `<div class="log-main"><span class="log-who">${mini(7)}</span><span class="log-verb">incanta</span>${minis([1, 2])}${charmBadge(2)}</div>`),
+      `<div class="result"><h3 class="result-title">Vince il pifferaio</h3>
+        <p>Tutti i giocatori vivi sono incantati, tranne Irene.</p>
+        <div class="mini">${mini(7)}</div>
+        <div class="seals">${[['fa-crow', 'Avvoltoio'], ['fa-gavel', 'Boia'], ['fa-music', 'Pifferaio'], ['fa-dice', 'Scommettitore']]
+          .map(([ic, lb]) => `<span class="seal-wrap"><span class="seal${ic === 'fa-music' ? ' win' : ''}" aria-hidden="true"><i class="fas ${ic}"></i></span><span class="seal-label">${lb}</span></span>`).join('')}</div></div>`,
+    ] },
+];
+
+function renderRegistro() {
+  const s = STEPS[state.step];
+  document.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.step === state.step));
+  $('#prev').disabled = state.step === 0;
+  $('#next').disabled = state.step === STEPS.length - 1;
+  renderTable($('#stage2'), s.model(), { day: s.day, label: `${s.name}: tavolo` });
+  $('#log-title').textContent = `Registro: ${s.name}`;
+  $('#log').innerHTML = s.logs().join('');
+}
+// Hovering or focusing a log line highlights its seats on the table
+function hlSeats(seats) {
+  $('#stage2').querySelectorAll('[data-i]').forEach(el => el.classList.toggle('hl-dim', !!seats && !seats.includes(+el.dataset.i)));
+}
+$('#log').addEventListener('mouseover', e => { const l = e.target.closest('.log-line'); if (l) hlSeats(l.dataset.seats.split(',').map(Number)); });
+$('#log').addEventListener('mouseout', e => { if (e.target.closest('.log-line')) hlSeats(null); });
+$('#log').addEventListener('focusin', e => { const l = e.target.closest('.log-line'); if (l) hlSeats(l.dataset.seats.split(',').map(Number)); });
+$('#log').addEventListener('focusout', () => hlSeats(null));
+$('#stepper').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i}" aria-pressed="false">${s.name}</button>`).join('')
+  + ' <button type="button" id="prev" aria-label="Passo precedente">Indietro</button><button type="button" id="next" aria-label="Passo successivo">Avanti</button>';
+$('#stepper').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.step !== undefined) state.step = +b.dataset.step;
+  else state.step += b.id === 'next' ? 1 : -1;
+  state.step = Math.max(0, Math.min(STEPS.length - 1, state.step));
+  renderRegistro(); setHash();
+};
+
+/* ---------- start ---------- */
+readHash();
+if (state.scene === 'all') state.phase = 'giorno';
+document.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === state.tab));
+document.querySelectorAll('[role=tab]').forEach(t => t.tabIndex = t.dataset.tab === state.tab ? 0 : -1);
+document.querySelectorAll('[role=tabpanel]').forEach(p => p.hidden = p.id !== 'p-' + state.tab);
+renderTab(true);
+window.addEventListener('hashchange', () => { readHash(); showTab(state.tab); });
+</script>
+</body></html>

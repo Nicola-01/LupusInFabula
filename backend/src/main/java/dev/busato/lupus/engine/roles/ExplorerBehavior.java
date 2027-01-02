@@ -11,7 +11,8 @@ import java.util.Set;
 
 /**
  * The explorer: a core pack member. Sends the pack's MAUL, or once per game an EXPLORE, which kills
- * through the knight's protection (rules.md 12, 2 and 21 for the immunities).
+ * through the knight's protection (rules.md 12, 2 and 21 for the immunities). The illusionist's block stops the
+ * MAUL but not the EXPLORE (rules.md 12, regola 27).
  */
 public final class ExplorerBehavior implements RoleBehavior {
 

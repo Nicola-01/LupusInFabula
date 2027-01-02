@@ -17,7 +17,7 @@ export function centroid(points: Point[]): Point {
   return { x: points.reduce((s, p) => s + p.x, 0) / n, y: points.reduce((s, p) => s + p.y, 0) / n };
 }
 
-type Quad = { x1: number; y1: number; cx: number; cy: number; x2: number; y2: number };
+export type Quad = { x1: number; y1: number; cx: number; cy: number; x2: number; y2: number };
 
 const at = (q: Quad, t: number): Point => {
   const u = 1 - t;
@@ -29,6 +29,9 @@ const slope = (q: Quad, t: number): Point => ({
   x: 2 * (1 - t) * (q.cx - q.x1) + 2 * t * (q.x2 - q.cx),
   y: 2 * (1 - t) * (q.cy - q.y1) + 2 * t * (q.y2 - q.cy),
 });
+
+/** A point of a quadratic at t, and its direction there (footprints, the disc in the middle of an arrow). */
+export const quadAt = (q: Quad, t: number): { p: Point; d: Point } => ({ p: at(q, t), d: slope(q, t) });
 
 /**
  * Every arrow is drawn as SEGMENTS cubics, listed as start, then control, control, end of each: CSS animates `d` only
@@ -112,4 +115,24 @@ export function bentArrow(a: Point, b: Point, padA = 4, padB = padA, lane = 1.5,
   const s = at(q, t0), e = at(q, t1), k = t1 - t0;
   const v = slope(q, t0);
   return { x1: s.x, y1: s.y, cx: s.x + (k / 2) * v.x, cy: s.y + (k / 2) * v.y, x2: e.x, y2: e.y };
+}
+
+/**
+ * A seat's token next to its host's seat, towards the centre: `d` away (13 to 20 units, from the token size), turned 25
+ * degrees to the side that goes up (left when level), like the mockup. `k` of `n` guests of one host alternate sides,
+ * so two of them do not overlap.
+ */
+export function besideHost(host: Point, pad: number, k = 0, n = 1): Point {
+  const d = Math.min(20, Math.max(13, 2.6 * pad));
+  const dl = Math.hypot(50 - host.x, 50 - host.y) || 1;
+  const ux = (50 - host.x) / dl, uy = (50 - host.y) / dl;
+  const turn = (sign: number): Point => {
+    const a = (sign * 25 * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return { x: ux * c - uy * s, y: ux * s + uy * c };
+  };
+  const [left, right] = [turn(-1), turn(1)];
+  // the side that goes up (smaller y); level: the one on the left (smaller x)
+  let side = left.y < right.y || (left.y === right.y && left.x < right.x) ? left : right;
+  if (n > 1 && k % 2 === 1) side = side === left ? right : left;
+  return { x: host.x + side.x * d, y: host.y + side.y * d };
 }

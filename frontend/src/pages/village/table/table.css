@@ -12,6 +12,7 @@
 @property --tbl-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --tbl-target { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --tbl-flame { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --tbl-charm { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
 .tbl-stage {
   position: relative;
@@ -30,12 +31,14 @@
   .tbl-stage {
     transition: color 800ms ease-in-out, --tbl-bg-0 800ms ease-in-out, --tbl-bg-1 800ms ease-in-out,
       --tbl-bg-2 800ms ease-in-out, --tbl-evil 800ms ease-in-out, --tbl-good 800ms ease-in-out, --tbl-stealer 800ms ease-in-out, --tbl-neutral 800ms ease-in-out,
-      --tbl-ink 800ms ease-in-out, --tbl-target 800ms ease-in-out, --tbl-flame 800ms ease-in-out;
+      --tbl-ink 800ms ease-in-out, --tbl-target 800ms ease-in-out, --tbl-flame 800ms ease-in-out,
+      --tbl-charm 800ms ease-in-out;
   }
 }
 
 /* Night: firelight in the dark (same in both themes). */
 .tbl-night {
+  --tbl-charm: #c9a6ff;
   --tbl-bg-0: #3b2a18;
   --tbl-bg-1: #140f0a;
   --tbl-bg-2: #060403;
@@ -52,6 +55,7 @@
 
 /* Day: the table in the sun (light); the dark variant of the day is the same table at dusk. */
 .tbl-day {
+  --tbl-charm: #6b3fa0;
   --tbl-bg-0: #fbe9c0;
   --tbl-bg-1: #ecd29c;
   --tbl-bg-2: #d9b775;
@@ -66,6 +70,7 @@
   --tbl-flame: #9a4a16;
 }
 .dark .tbl-day {
+  --tbl-charm: #c9a6ff;
   --tbl-bg-0: #4a3a24;
   --tbl-bg-1: #2f261c;
   --tbl-bg-2: #231c14;
@@ -319,6 +324,187 @@
 .tbl-head-neutral {
   fill: var(--tbl-neutral);
 }
+.tbl-arrow-brass {
+  stroke: var(--lf-brass);
+}
+.tbl-arrow-charm {
+  stroke: var(--tbl-charm);
+}
+.tbl-head-brass {
+  fill: var(--lf-brass);
+}
+.tbl-head-charm {
+  fill: var(--tbl-charm);
+}
+/* Nobody there: the path fades a little and an X sits on the empty place (ArrowLayer). */
+.tbl-arrow-miss {
+  opacity: 0.6;
+}
+.tbl-x {
+  fill: none;
+  stroke-width: 0.6;
+  stroke-linecap: round;
+}
+
+/* Night scene (nightScene.ts): layers under the tokens, the places of those who are out, the footprints. */
+.tbl-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+.tbl-light {
+  position: absolute;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 170, 0.5), rgba(255, 236, 170, 0) 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+.tbl-place {
+  position: absolute;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -1.375rem 0 0 -1.375rem;
+  border-radius: 50%;
+  border: 2px dashed var(--lf-brass);
+  display: grid;
+  place-items: center;
+  color: var(--tbl-ink);
+  pointer-events: none;
+  z-index: 2;
+}
+/* a swapped token: a bigger ring around it, on the seat it stands on */
+.tbl-place-swap {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: -1.75rem 0 0 -1.75rem;
+}
+.tbl-cap {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-shadow: var(--tbl-shadow);
+  pointer-events: none;
+  z-index: 2;
+}
+.tbl-cap-faded {
+  opacity: 0.5;
+  font-weight: 400;
+}
+.tbl-cap-it {
+  font-style: italic;
+  font-weight: 400;
+}
+/* out of home, destination unknown: the token is dimmed */
+.tbl-absent {
+  opacity: 0.45;
+}
+/* a disc on the table: marks on a token (SeatMarks.tsx), or the one at the middle of an arrow or a path */
+.tbl-disc,
+.tbl-arrow-disc {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--lf-paper);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #fbf6ea;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  z-index: 5;
+}
+.tbl-arrow-disc {
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+.tbl-disc-hunt {
+  background: var(--lf-rubric);
+}
+.tbl-disc-watch {
+  background: var(--lf-faction-good);
+  color: var(--lf-faction-good-ink);
+}
+.tbl-disc-coin {
+  background: radial-gradient(circle, #e5c76a, #a8842c);
+  border-color: #7a5a10;
+  color: #2a2218;
+  font-size: 11px;
+}
+.tbl-hunt-ring {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px dashed var(--tbl-evil);
+  pointer-events: none;
+}
+.tbl-charm-ring {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 52px;
+  height: 52px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.tbl-charm-ring circle {
+  fill: none;
+  stroke: var(--tbl-charm);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.tbl-charm-note {
+  position: absolute;
+  font-size: 12px;
+  color: var(--tbl-charm);
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+  z-index: 6;
+}
+/* the vulture's points: feathers in a pill, lower left */
+.tbl-pts {
+  position: absolute;
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  padding: 2px 4px;
+  border-radius: 9999px;
+  background: var(--lf-paper);
+  border: 1.5px solid var(--lf-brass);
+  pointer-events: none;
+  z-index: 6;
+}
+.tbl-pts-on {
+  color: var(--lf-brass);
+}
+.tbl-pts-off {
+  color: var(--lf-ink2);
+}
+/* the light half mask over the top of the role card (the disguise) */
+.tbl-mask {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+}
+.tbl-feet-evil,
+.tbl-feet-good,
+.tbl-feet-stealer,
+.tbl-feet-neutral {
+  color: var(--tbl-neutral);
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .tbl-glow {
@@ -361,6 +547,22 @@
   .tbl-plague-caught {
     animation: tbl-plague-caught 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) 2.4s both;
   }
+  /* a moved token travels once, from its seat place to where it is now (GameTable moveOf) */
+  .tbl-moving {
+    animation: tbl-move 1.2s ease-in-out;
+  }
+  .tbl-spin {
+    transform-box: view-box;
+    transform-origin: 26px 26px;
+    animation: tbl-spin 12s linear infinite;
+  }
+  .tbl-charm-note {
+    transform-origin: 50% 100%;
+    animation: tbl-sway 2.4s ease-in-out infinite alternate;
+  }
+  .tbl-disc-coin {
+    animation: tbl-flip 0.9s ease-out both;
+  }
   .tbl-arrow {
     animation: tbl-march 1.2s linear infinite;
     transition: d 500ms ease-in-out, opacity 300ms;
@@ -383,6 +585,34 @@
   }
 }
 
+@keyframes tbl-move {
+  from {
+    left: var(--tbl-x0);
+    top: var(--tbl-y0);
+  }
+  50% {
+    left: var(--tbl-xm);
+    top: var(--tbl-ym);
+  }
+}
+@keyframes tbl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes tbl-sway {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+@keyframes tbl-flip {
+  from {
+    transform: rotateY(90deg);
+  }
+}
 @keyframes tbl-march {
   to {
     stroke-dashoffset: -6.4;

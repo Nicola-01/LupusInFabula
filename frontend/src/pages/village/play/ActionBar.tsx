@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from "react";
-import type { S } from "@/api/types";
+import { Fragment, useState, type CSSProperties } from "react";
+import type { RoleName, S } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { useI18n, type TranslateFn } from "@/i18n";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -18,7 +18,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Panel, UserToken, factionOf } from "@/components/lupus";
 import { useLabels } from "@/lib/labels";
 import { useRoles } from "@/lib/useRoles";
-import { entryDone, isActionEntry, pickAt, playBody, targetsOf, voteBody } from "./playState";
+import { entryDone, pickAt, playBody, targetsOf, voteBody } from "./playState";
+import { nightCalls } from "./masterCalls";
+import { PackChoices } from "./PackChoices";
 import type { PlayApi } from "./usePlay";
 
 type Options = S["ActionsResponse"];
@@ -46,8 +48,26 @@ function ChoiceSelect(props: {
   );
 }
 
-/** One action to choose, as a sentence: "Kevin mauls Bubis", with a blank where a name is missing. Highlighted (in the actor's faction colour) = the one the table taps go to; check = chosen. */
-function ActionRow({ play, options, index, color }: { play: PlayApi; options: Options; index: number; color: string }) {
+const FADE = "animate-in fade-in duration-300 motion-reduce:animate-none";
+
+/**
+ * A chosen name in a sentence. Keyed by the name at the call site, so it fades in again when it changes. `token`: a target, shown
+ * with its token (the actors' tokens are at the start of the row).
+ */
+function Chosen({ name, className, token }: { name: string; className?: string; token?: boolean }) {
+  if (token)
+    return (
+      // ml-1 plus the text space before it = the gap-2 after the token; -top-px lines the name up with the sentence
+      <span className={cn("relative -top-px ml-1 inline-flex max-w-full items-center gap-2 align-middle", FADE)}>
+        <UserToken username={name} size="sm" />
+        <b className="min-w-0 break-words">{name}</b>
+      </span>
+    );
+  return <b className={cn(FADE, className)}>{name}</b>;
+}
+
+/** One action to choose, as a sentence: "Kevin mauls Bubis", with a blank where a name is missing. Highlighted (in the actor's faction colour) = the one the table taps go to; check = chosen. A pack row (with a master) shows its wolf and attack choices between the heading and the sentence. */
+function ActionRow({ play, options, index, color, heading, players }: { play: PlayApi; options: Options; index: number; color: string; heading: string; players: S["GamePlayerResponse"][] }) {
   const { t } = useI18n();
   const { verbLabel } = useLabels();
   const o = options.actions[index];
@@ -55,16 +75,24 @@ function ActionRow({ play, options, index, color }: { play: PlayApi; options: Op
   const label = t(`action.${o.type}`);
   const active = play.active === index;
   const done = !p.skip && entryDone(o, p);
+  const pack = play.masterPack?.index === index;
   const pickActor = o.actors.length > 1 && !o.collective;
   const who = o.collective ? o.actors : p.actor ? [p.actor] : [];
   const targets = targetsOf(p);
-  const blank = <span className="border-b border-dashed border-lf-ink2 text-lf-ink2">{t("game.bar.blank")}</span>;
+  const blank = <span className={cn("border-b border-dashed border-lf-ink2 text-lf-ink2", FADE)}>{t("game.bar.blank")}</span>;
   return (
     <li
       style={{ "--row": color } as CSSProperties}
-      className={cn("flex min-h-11 items-center gap-2 rounded-md px-2 py-1", active && "bg-[color-mix(in_srgb,var(--row)_18%,transparent)] ring-1 ring-(--row)")}
+      className={cn(
+        "flex min-h-11 flex-wrap items-center gap-2 rounded-md px-2 py-1 transition-colors duration-300 motion-reduce:transition-none",
+        active && "bg-[color-mix(in_srgb,var(--row)_18%,transparent)] ring-1 ring-(--row)",
+      )}
     >
-      {pickActor && (
+      <div className="w-full">
+        <span className="block font-lf-heading text-sm font-bold text-(--row)">{heading}</span>
+        {pack && <PackChoices play={play} options={options} index={index} heading={heading} players={players} />}
+      </div>
+      {!pack && pickActor && (
         <ChoiceSelect
           label={t("game.bar.who", { label })}
           placeholder={t("game.bar.whoPlaceholder")}
@@ -79,25 +107,54 @@ function ActionRow({ play, options, index, color }: { play: PlayApi; options: Op
         onClick={() => play.selectEntry(index)}
         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lf-brass"
       >
-        {!pickActor && who[0] && <UserToken username={who[0]} size="sm" />}
+        {who.length > 0 && (pack || !pickActor) && (
+          <span className="flex shrink-0 -space-x-2">
+            {who.map((w) => (
+              <UserToken key={w} username={w} size="sm" />
+            ))}
+          </span>
+        )}
         <span className={cn("min-w-0 break-words", p.skip && "text-lf-ink2")}>
-          <b className={cn(pickActor && "sr-only")}>{who.join(", ")}</b>{" "}
+          {who.length > 0
+            ? who.map((w, i) => (
+                <Fragment key={w}>
+                  {i > 0 && ", "}
+                  <Chosen name={w} className={pickActor && !pack ? "sr-only" : undefined} />
+                </Fragment>
+              ))
+            : pack && blank}{" "}
           {p.skip ? (
-            t("game.bar.skipped")
+            t(o.type === "VISIT" ? "game.bar.staysHome" : "game.bar.skipped")
           ) : (
             <>
-              <span className="text-(--row)">{o.type === "MAUL" && who.length > 1 ? t("verb.MAUL_MANY") : verbLabel[o.type]}</span>{" "}
-              {o.targets.length > 0 && (targets.length > 0 ? <b>{targets.join(", ")}</b> : blank)}
-              {o.type === "RAGE" && targets.length === 1 && <>, {blank}</>}
+              <span className="text-(--row)">
+                {o.collective && o.type === "MAUL" && o.actors.length > 1 ? t("verb.MAUL_MANY") : verbLabel[o.type]}
+              </span>{" "}
+              {o.targets.length > 0 &&
+                (targets.length > 0 ? (
+                  // a SWAP reads "x <exchange> y": the two places change
+                  o.type === "SWAP" ? (
+                    <>
+                      <Chosen key={targets[0]} name={targets[0]} token /> <i className="ml-1 fas fa-exchange-alt" aria-hidden="true" />{" "}
+                      {targets[1] ? <Chosen key={targets[1]} name={targets[1]} token /> : blank}
+                    </>
+                  ) : (
+                    targets.map((x, i) => (
+                      <Fragment key={x}>
+                        {i > 0 && ", "}
+                        <Chosen name={x} token />
+                      </Fragment>
+                    ))
+                  )
+                ) : (
+                  blank
+                ))}
+              {/* a second blank for the second target of an entry that takes two (RAGE, CHARM); a SWAP shows its blank above */}
+              {o.count === 2 && o.type !== "SWAP" && targets.length === 1 && <>, {blank}</>}
             </>
           )}
         </span>
       </button>
-      {!o.required && (
-        <Button size="sm" variant="ghost" onClick={() => play.skip(index)}>
-          {p.skip ? t("game.bar.undo") : t("game.bar.skip")}
-        </Button>
-      )}
       <span className="grid w-5 shrink-0 place-items-center">
         {done && (
           <>
@@ -106,19 +163,53 @@ function ActionRow({ play, options, index, color }: { play: PlayApi; options: Op
           </>
         )}
       </span>
+      {!o.required && (
+        <Button size="sm" variant="ghost" className="-mr-2 px-2" onClick={() => play.skip(index)}>
+          {p.skip ? t("game.bar.undo") : t(o.type === "VISIT" ? "game.bar.stayHome" : "game.bar.skip")}
+        </Button>
+      )}
     </li>
   );
 }
 
+/** A player with nothing to send tonight (or dead): no select, not tappable. The master still calls the role. */
+function CallRow({ role, player, dead, color }: { role: RoleName; player: string; dead: boolean; color: string }) {
+  const { t } = useI18n();
+  const { roleLabel } = useLabels();
+  return (
+    <li
+      style={{ "--row": color } as CSSProperties}
+      className="flex min-h-11 flex-wrap items-center gap-2 rounded-md px-2 py-1 text-lf-ink2"
+    >
+      <span className="w-full font-lf-heading text-sm font-bold text-(--row)">{roleLabel(role)}</span>
+      <span className={cn("inline-flex", dead && "grayscale")}>
+        <UserToken username={player} size="sm" />
+      </span>
+      <span className="min-w-0 flex-1 break-words">
+        <b className={cn(dead && "line-through decoration-lf-wax")}>{player}</b>{" "}
+        {t(dead ? "call.dead" : "call.idle")}
+      </span>
+    </li>
+  );
+}
+
+/** The master's call list, in call order: the role name first on every row (the pack: "Wolves"), then the entries to choose, or the players to call anyway. */
 function NowActing({ play, options, players }: { play: PlayApi; options: Options; players: S["GamePlayerResponse"][] }) {
   const { t } = useI18n();
+  const { roleLabel } = useLabels();
   const roles = useRoles();
-  const indexes = options.actions.flatMap((o, i) => (isActionEntry(o, options.subphase) ? [i] : []));
-  if (indexes.length === 0) return null;
+  const calls = nightCalls(options, players, t);
+  if (calls.length === 0) return null;
   return (
     <Panel className="mx-auto w-full max-w-lg p-2">
       <ul aria-label={t("game.nowActing")} className="flex list-none flex-col gap-0.5 p-0">
-        {indexes.map((i) => {
+        {calls.map((c) => {
+          if (!("index" in c)) {
+            const type = roles?.get(c.role)?.type;
+            const color = type ? factionOf(type).color : "var(--lf-ink2)";
+            return <CallRow key={`${c.role}-${c.player}`} role={c.role} player={c.player} dead={c.dead} color={color} />;
+          }
+          const i = c.index;
           const o = options.actions[i];
           const p = pickAt(options, play.picks, i);
           // the colour is the acting player's faction; no visible role (or unknown type) = neutral ink
@@ -126,7 +217,8 @@ function NowActing({ play, options, players }: { play: PlayApi; options: Options
           const role = players.find((pl) => pl.username === actor)?.role;
           const type = role ? roles?.get(role)?.type : undefined;
           const color = type ? factionOf(type).color : "var(--lf-ink2)";
-          return <ActionRow key={i} play={play} options={options} index={i} color={color} />;
+          const heading = c.role ? roleLabel(c.role) : t("call.wolves");
+          return <ActionRow key={i} play={play} options={options} index={i} color={color} heading={heading} players={players} />;
         })}
       </ul>
     </Panel>
@@ -167,6 +259,11 @@ export function SubmitButton({ play, options, confirmed = false, className }: { 
     <>
       <Button className={cn("min-h-11 w-full", className)} disabled={confirmed || !play.ready || play.sending} onClick={() => setOpen(true)}>
         {confirmed ? t("game.bar.confirmed") : label}
+        {options.confirmTotal > 0 && (
+          <span className="tabular-nums">
+            {options.confirmed}/{options.confirmTotal}
+          </span>
+        )}
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>

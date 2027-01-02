@@ -62,9 +62,8 @@ export const onlyMyVote = (options: Options, me: string | undefined): Options =>
 /** The targets chosen, in order (RAGE has two). */
 export const targetsOf = (p: Pick) => [p.target, p.target2].filter((t): t is string => !!t);
 
-/** Has an actor, and a target when the entry has targets (RAGE: two different ones). */
-export const entryDone = (o: Option, p: Pick) =>
-  p.actor !== null && (o.targets.length === 0 || (o.type === "RAGE" ? targetsOf(p).length === 2 : p.target !== null));
+/** Has an actor, and as many targets as `count` (RAGE and SWAP: two different ones). */
+export const entryDone = (o: Option, p: Pick) => p.actor !== null && (o.targets.length === 0 || targetsOf(p).length === o.count);
 
 /** An entry still needs a decision: not chosen, not skipped. */
 const isPending = (options: Options, picks: Picks, i: number) => {
@@ -74,15 +73,17 @@ const isPending = (options: Options, picks: Picks, i: number) => {
   return !p.skip && !entryDone(o, p);
 };
 
-/** Request rows of an entry (RAGE: one per target), none when skipped or not fully chosen. */
+/** Request rows of an entry (one per target), none when skipped or not fully chosen. */
 function toRequests(o: Option, p: Pick, masterFree: boolean): ActionRequest[] {
   if (p.actor === null) return [];
   // MASTER_FREE: a sheriff who does not shoot still sends his SHOT, without a target (the server wants a night action)
   if (masterFree && o.type === "SHOT" && (p.skip || p.target === null)) return [{ actor: p.actor, type: o.type }];
+  // MASTER_FREE: the harlot who stays home says so with a VISIT without target
+  if (masterFree && o.type === "VISIT" && p.skip) return [{ actor: p.actor, type: o.type }];
   if (p.skip) return [];
   if (o.targets.length === 0) return [{ actor: p.actor, type: o.type }];
-  if (o.type === "RAGE") return targetsOf(p).length === 2 ? targetsOf(p).map((target) => ({ actor: p.actor!, type: o.type, target })) : [];
-  return p.target === null ? [] : [{ actor: p.actor, type: o.type, target: p.target }];
+  const targets = targetsOf(p);
+  return targets.length === o.count ? targets.map((target) => ({ actor: p.actor!, type: o.type, target })) : [];
 }
 
 /** Index of the first pending entry at or after `from` (wraps around), null if none. */
@@ -105,7 +106,7 @@ export function tapForEntry(options: Options, picks: Picks, index: number, usern
     if (o.collective || !o.actors.includes(username) || p.actor === username) return picks;
     return { ...picks, [index]: { ...p, actor: username, skip: false } };
   }
-  if (o.type === "RAGE") {
+  if (o.count === 2) {
     // two different targets: a chosen one is removed, otherwise added (a third replaces the second)
     const chosen = targetsOf(p);
     const next = chosen.includes(username) ? chosen.filter((t) => t !== username) : chosen.length < 2 ? [...chosen, username] : [chosen[0], username];
@@ -186,11 +187,14 @@ export function plagueTargets(options: Options, me: string | undefined, masterFr
   return out;
 }
 
-/** Every required action entry is chosen. */
-export function isReady(options: Options, picks: Picks): boolean {
-  return options.actions.every(
-    (o, i) => !isActionEntry(o, options.subphase) || !o.required || entryDone(o, pickAt(options, picks, i)),
-  );
+/** Every required action entry is chosen. MASTER_FREE: a VISIT must be chosen or skipped (staying home is a choice). */
+export function isReady(options: Options, picks: Picks, masterFree = false): boolean {
+  return options.actions.every((o, i) => {
+    if (!isActionEntry(o, options.subphase)) return true;
+    const p = pickAt(options, picks, i);
+    if (masterFree && o.type === "VISIT") return entryDone(o, p) || p.skip;
+    return !o.required || entryDone(o, p);
+  });
 }
 
 /** Every voter has a target (and there is at least one voter). */
@@ -215,14 +219,42 @@ export function voteArrows(votes: Votes): Arrow[] {
 
 /** shortcut: every action is drawn "evil" because ActionOptionResponse has no side, upgrade when the table needs good/evil colours. */
 export function pickArrows(options: Options, picks: Picks): Arrow[] {
-  return options.actions.flatMap((o, i) => {
+  return options.actions.flatMap((o, i): Arrow[] => {
     if (!isActionEntry(o, options.subphase)) return [];
     const p = pickAt(options, picks, i);
     if (p.skip) return [];
+    // a SWAP: one brass arrow between the two players who change places
+    if (o.type === "SWAP") {
+      const [a, b] = targetsOf(p);
+      return a && b ? [{ from: a, to: b, tone: "brass" as const, both: true, place: true, icon: "fa-exchange-alt" }] : [];
+    }
     // a collective MAUL: one arrow from each member of the pack
     const froms = o.collective ? o.actors : p.actor ? [p.actor] : [];
-    return targetsOf(p).flatMap((to) => froms.map((from) => ({ from, to, tone: "evil" as const })));
+    const tone = o.type === "CHARM" ? ("charm" as const) : ("evil" as const);
+    return targetsOf(p).flatMap((to) => froms.map((from) => ({ from, to, tone })));
   });
+}
+
+/** Entries where the server refuses last night's choice again: the UI says who it is. */
+const REPEATABLE_NOW = ["VISIT", "INVITE", "DISGUISE"];
+
+/**
+ * The living player `me` chose last night with the first VISIT/INVITE/DISGUISE entry, when that player is no longer a target
+ * now (the name to show in the reminder). Null otherwise.
+ */
+export function yesterdayTarget(options: Options, logs: S["LogEntryResponse"][], me: string | undefined, players: S["GamePlayerResponse"][]): string | null {
+  const o = options.actions.find((e) => REPEATABLE_NOW.includes(e.type));
+  if (!o || me === undefined) return null;
+  const chosen = logs.find(
+    (l) =>
+      l.round === options.round - 1 &&
+      l.type === o.type &&
+      l.actor === me &&
+      l.target !== null &&
+      !o.targets.includes(l.target) &&
+      players.some((p) => p.username === l.target && !p.dead),
+  );
+  return chosen?.target ?? null;
 }
 
 /**

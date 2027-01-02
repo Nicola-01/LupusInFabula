@@ -163,7 +163,10 @@ con un altro:
 - **blocchi** (`block`, `isBlocked`): chi è bloccato dall'illusionista;
 - **protezioni** (`protect`, `isProtected`): chi è protetto dal cavaliere;
 - **morti** (`kill`, `deaths`): raccolte e applicate alla fine;
-- **visite** (`visit`, `visitorsOf`): chi è andato a casa di chi (serviranno al kamikaze);
+- **visite**: non sono più qui. Le ricava `Visits` dal risultato (vedi "Ruoli nuovi");
+- **fuori casa e scambi** (`invite`, `leave`, `isAway`, `disguise`): chi è dall'oste o uscito, chi è truccato;
+  `isPackKilled` e `isDefused` dicono se un attacco del branco ha ucciso qualcuno, e se il kamikaze è
+  stato ucciso da un lupo artificiere;
 - **risposte private** (`insight`): veggente e medium, consegnate al mattino;
 - **unto** (`anoint`): chi ha ricevuto la peste.
 
@@ -186,8 +189,9 @@ lista (il master invia tutte le azioni insieme):
 - `checkAction`: l'attore esiste ed è vivo (`checkActor`); il ruolo può mandare quel tipo di azione
   stanotte (`nightActions`); senza bersaglio solo se `mayPass`, con bersaglio passa `validate`
   (`checkTarget`, che controlla `targets`);
-- `checkOneActionPerSeat`: un'azione per posto, tranne il berserker con **due** `RAGE` su bersagli
-  diversi;
+- `checkOneActionPerSeat` (che chiama `checkCount`): un posto manda tante azioni quante ne dà il
+  ruolo (`RoleBehavior.count`: 1, o 2 per la furia e lo scambio, 1 o 2 per il pifferaio). Più azioni: stesso
+  tipo, bersagli diversi, numero uguale a `count`. Una sola `RAGE` la lascia a `checkAtMostOneAttack`;
 - `checkAtMostOneAttack`: il branco manda **al più un attacco**: un `MAUL`, o un `EXPLORE`, o due
   `RAGE`. Niente miscele, niente doppi;
 - `checkPackSentAttack`: se un membro vivo del branco può attaccare, la notte completa deve contenere
@@ -208,27 +212,72 @@ una parte degli effetti sarebbe già scritta. Con la validazione prima, il motor
 
 **2. Applicazione in ordine fisso** (`applyInOrder`, `rules.md` sezione 5):
 
-`BLOCK → PROTECT → MAUL → EXPLORE → RAGE → INVESTIGATE → SHOT → PLAGUE → LOOK → POINT`
+`BLOCK → SWAP → INVITE → VISIT → DISGUISE → PROTECT → MAUL → EXPLORE → RAGE → INVESTIGATE → SHOT → PLAGUE → CHARM → BET → LOOK → POINT → SCAVENGE → WATCH → TRACK`
 
 Poi, nell'ordine:
 - `berserkerDeath`: il berserker muore se la sua furia non è stata bloccata (il berserker bloccato
   non muore, e la furia è consumata);
+- `packDeaths`: l'attacco del branco che uccide l'oste uccide anche il suo invitato; quello che uccide
+  il padrone di casa di una cortigiana uccide anche lei;
 - `kamikazeExplosion`: se il kamikaze è tra i morti di stanotte, per qualunque causa, muoiono anche
-  tutti quelli che sono andati a casa sua (`visitorsOf`: contano anche i bloccati, e l'illusionista
-  che lo ha bloccato). Un solo livello: chi muore nell'esplosione non esplode a sua volta.
-- `toldBlocked`: chi è bloccato e viene avvisato (regola 23).
+  tutti quelli che sono andati a casa sua (`Visits`: contano anche i bloccati, e l'illusionista
+  che lo ha bloccato). Non esplode se a ucciderlo è stato un lupo artificiere. Un solo livello: chi muore
+  nell'esplosione non esplode a sua volta.
+- `scoredByVultures`: dopo tutte le morti, un `SCAVENGE` riuscito su chi è morto stanotte dà un punto
+  (se l'avvoltoio è vivo e non è invitato);
+- `toldBlocked`: chi è bloccato e viene avvisato (regola 23); non l'esploratore che ha esplorato (regola 27).
 
 - L'ordine è una `List<ActionType>` e le azioni vengono ordinate con `indexOf`. Il blocco viene
   per primo perché decide chi è bloccato; la protezione prima dell'attacco perché il cavaliere deve
   essere già "in casa" quando il branco arriva.
 - Un'azione di un attore **bloccato** non ha effetto, ma la sua visita conta (`visit` viene chiamato
-  comunque). Il risultato la riporta con `blocked = true`.
+  comunque). Il risultato la riporta con `blocked = true`. Eccezione (regola 27): l'`EXPLORE` non si
+  blocca mai, quindi l'esploratore bloccato che esplora riesce e non viene avvisato; il suo `MAUL` sì.
+  Sta in un solo punto, la decisione di `blocked` in `applyOne`, perché è lì che si decide l'effetto di
+  un'azione: così non serve un controllo in ogni ruolo né in ogni lettura del log.
 - Le **morti si applicano alla fine**, nello `NightState`. Quindi chi muore stanotte agisce comunque:
   il veggente ucciso dal branco ha già investigato. È la regola di sezione 5 e il motivo per cui le
   morti non escono dal ciclo dentro gli effetti.
 
 Il risultato è un `NightResult` (vedi sotto). Il `NightResolver` non scrive nulla: il service
 salva.
+
+## Ruoli nuovi: bersaglio scelto e bersaglio reale
+
+Ogni azione ha due bersagli. `Action.target()` (e `PastAction.target()`) è quello **scelto** dal giocatore:
+è lui che il master vede e che il divieto "non lo stesso di ieri" legge. `ResolvedAction.landed()` (e
+`PastAction.landed()`) è quello **reale**: uguale al scelto, salvo uno scambio del traghettatore, che lo
+sposta sull'altro posto (`landedOn` vale `null` se non è cambiato). Il motore applica sempre l'effetto al
+reale, quindi l'`Action` passata a `RoleBehavior.apply` ha come bersaglio il reale. Il veggente fa
+eccezione solo nella risposta: `NightState.choose` ricorda lo scelto, così l'`Insight` lo nomina e la
+risposta riguarda il reale.
+
+**Esito** (`ActionOutcome`, campo `outcome`): `null` se niente di speciale.
+- `NOBODY_HOME`: l'azione arriva a una casa vuota (un invitato dell'oste, una cortigiana uscita). Non ha
+  effetto, e per il bersaglio è come se nessuno fosse in casa. Non lo ricevono `BLOCK`, `SWAP`, `INVITE`,
+  `POINT`, `LOOK`, `WATCH`, `TRACK`, `BET`, `SCAVENGE`: non dipendono dalla casa.
+- `INVITED`: chi agisce è stato invitato all'oste quella notte: l'azione non ha effetto. Il traghettatore
+  e il blocco prima dell'invito restano validi.
+- `SCORED`: l'avvoltoio ha fatto punto (il bersaglio è morto stanotte, l'avvoltoio è vivo).
+
+**Ordine.** Il blocco prima, poi lo scambio (letto una volta, dopo i blocchi), poi l'invito (che decide chi è
+fuori), poi le visite. `POINT`, `LOOK`, `WATCH` e `TRACK` leggono il risultato; le morti e lo `SCAVENGE`
+vengono dopo. Le azioni che lo scambio non muove sono in `NOT_SWAPPED`.
+
+**Visite** (`Visits`). Ogni azione con bersaglio visita la casa reale, anche bloccata o vuota. Non contano:
+la visita bloccata della cortigiana (resta a casa), chi è `INVITED`, la visita a sé stesso, e l'`INVITE`,
+che è l'invitato che va dall'oste (solo se non bloccato e non sull'oste). `Visits.visitorsOf(actions, casa,
+escluso)` (chi è andato a casa, per il sorvegliato) e `Visits.housesOf(actions, chi)` (dove è andato, per il
+pedinato) sono i due aiuti per la risposta del mattino.
+
+**Il pifferaio, il boia, lo scommettitore** non hanno effetto di notte: il loro stato sta nel log.
+`Table.charmed()` (incantati), `Table.bet()` (puntato valido), `Table.hangmanTarget()` (il bersaglio del boia,
+scelto dall'hash dell'id partita nel `GameTables`, come il lupo di Giuda). `Table.vulturePoints()` e
+`vulturePointsNeeded()` contano i punti dell'avvoltoio.
+
+**Vittoria** (`VictoryChecker.check`): prima il giullare, il boia, l'avvoltoio, il pifferaio (ruba-vittoria),
+poi lupi o contadini. Lo scommettitore vince sopra questi due se il puntato è vivo (`withGambler`); criceto
+e ruba-vittoria battono lo scommettitore.
 
 ## Risultato della notte
 
@@ -241,7 +290,8 @@ salva.
   - `insights` — le risposte private;
   - `anointed` — il posto unto stanotte (o `null`);
   - `toldBlocked` — i bloccati a cui al mattino viene detto "sei stato bloccato". Con
-    l'impostazione `ILLUSIONIST_BLOCK` è vuoto (regola 23): il bloccato non lo sa.
+    l'impostazione `ILLUSIONIST_BLOCK` è vuoto (regola 23): il bloccato non lo sa. Non contiene
+    l'esploratore che ha esplorato (regola 27).
 
 ## Giorno: `DayResolver`
 

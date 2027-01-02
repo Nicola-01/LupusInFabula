@@ -66,7 +66,7 @@ public class GamePlayService {
 
   private ActionsResponse masterOptions(Game game) {
     if (game.getEndedAt() != null) {
-      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of(), List.of());
+      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of(), List.of(), 0, 0);
     }
     GameSteps.Board b = steps.board(game);
     GameSubPhase subphase = game.getSubphase();
@@ -75,8 +75,8 @@ public class GamePlayService {
     List<ActionOptionResponse> options =
         ActionOptions.of(b.table(), subphase, game.getEliminatedSeat(), candidates).stream()
             .map(o -> new ActionOptionResponse(
-                o.type(), GameSteps.names(b, o.actors()), GameSteps.names(b, o.targets()), o.required(), o.type() == ActionType.MAUL && collective))
+                o.type(), GameSteps.names(b, o.actors()), GameSteps.names(b, o.targets()), o.required(), o.type() == ActionType.MAUL && collective, o.count()))
             .toList();
-    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, options, List.of(), List.of(), List.of());
+    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, options, List.of(), List.of(), List.of(), 0, 0);
   }
 }

@@ -486,3 +486,10 @@ nella firma del cookie. Il cambio della sola password non tocca lo username; lo 
 - `GET /game/logs/{publicId}`: il log filtrato per chi chiede (`@AuthenticationPrincipal` può essere null: passante).
   Pubblico, come le altre letture della partita.
 - `GET /user/{username}/logs` e `GET /user/{username}/statistic`: solo partite finite; pubblici, come il profilo.
+
+## `GET /game/marks/{publicId}` (ruoli nuovi)
+
+Pubblico, come `/game/logs/*`: il principal può essere `null` (anonimo, spettatore = `marks: []`). Il 404 per partita
+sconosciuta arriva dal service. Il controller passa l'id del viewer (o `null`) a `MarkService` e restituisce il
+`MarksResponse`. I segni non sono salvati: si ricalcolano dal log a ogni richiesta, quindi un rewind li toglie senza
+codice in più. Vedi `service/README.md` e `docs/new-roles-api.md` §3.3.

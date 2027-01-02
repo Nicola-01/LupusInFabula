@@ -9,6 +9,10 @@ public enum WinFaction {
   WOLVES,
   HAMSTER,
   JESTER,
+  VULTURE,
+  HANGMAN,
+  PIPER,
+  GAMBLER,
   /** Only as a game result: nobody won. */
   DRAW
 }

@@ -8,8 +8,11 @@ import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
 import dev.busato.lupus.model.GamePlayer;
 import dev.busato.lupus.model.GameSetting;
+import dev.busato.lupus.model.Role;
+import dev.busato.lupus.model.RoleType;
 import dev.busato.lupus.repository.GameRepository;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -53,8 +56,24 @@ final class GameTables {
                 a.getActor().getSeat(),
                 a.getType(),
                 a.getTarget() == null ? null : a.getTarget().getSeat(),
-                a.isBlocked()))
+                a.isBlocked(),
+                a.getLandedOn() == null ? null : a.getLandedOn().getSeat(),
+                a.getOutcome()))
             .toList();
-    return new Table(game.getRound(), engineSeats, history, game.getSettings());
+    return new Table(game.getRound(), engineSeats, history, game.getSettings(), hangmanTarget(game, engineSeats));
+  }
+
+  /**
+   * The seat the hangman must see burnt: one of the GOOD seats, chosen by the hash of the game id (as the judas wolf).
+   * Null if there is no hangman, no GOOD seat, or no game id yet.
+   */
+  static Integer hangmanTarget(Game game, List<Seat> seats) {
+    if (game.getId() == null || seats.stream().noneMatch(s -> s.role() == Role.HANGMAN)) return null;
+    List<Seat> good = seats.stream()
+        .filter(s -> s.role().getType() == RoleType.GOOD)
+        .sorted(Comparator.comparingInt(Seat::seat))
+        .toList();
+    if (good.isEmpty()) return null;
+    return good.get(Math.floorMod(game.getId().hashCode(), good.size())).seat();
   }
 }

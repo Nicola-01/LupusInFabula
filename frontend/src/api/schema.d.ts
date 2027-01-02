@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/marks/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["marks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/players/{publicId}": {
         parameters: {
             query?: never;
@@ -454,19 +470,25 @@ export interface components {
         ActionOptionResponse: {
             actors: string[];
             collective: boolean;
+            /** Format: int32 */
+            count: number;
             required: boolean;
             targets: string[];
             /** @enum {string} */
-            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "SLEEP";
+            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "WATCH" | "TRACK" | "VISIT" | "SWAP" | "INVITE" | "DISGUISE" | "SCAVENGE" | "CHARM" | "BET" | "SLEEP";
         };
         ActionRequest: {
             actor: string;
             target?: string;
             /** @enum {string} */
-            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "SLEEP";
+            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "WATCH" | "TRACK" | "VISIT" | "SWAP" | "INVITE" | "DISGUISE" | "SCAVENGE" | "CHARM" | "BET" | "SLEEP";
         };
         ActionsResponse: {
             actions: components["schemas"]["ActionOptionResponse"][];
+            /** Format: int32 */
+            confirmTotal: number;
+            /** Format: int32 */
+            confirmed: number;
             pack: string[];
             pending: components["schemas"]["PendingResponse"][];
             /** @enum {string} */
@@ -551,7 +573,7 @@ export interface components {
             /** @enum {string|null} */
             deathSubphase: "NIGHT" | "VOTE" | "BALLOT_1" | "BALLOT_2" | "EXTRA" | null;
             /** @enum {string|null} */
-            role: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "HAMSTER" | "JESTER" | "ILLUSIONIST" | "PLAGUE_SPREADER" | null;
+            role: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "WATCHMAN" | "TRACKER" | "HARLOT" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "WOLF_BOMBER" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "ILLUSIONIST" | "PLAGUE_SPREADER" | "FERRYMAN" | "INNKEEPER" | "FORGER" | null;
             /** Format: int32 */
             seat: number;
             username: string;
@@ -575,7 +597,7 @@ export interface components {
             /** Format: int32 */
             timerMinutes: number | null;
             /** @enum {string|null} */
-            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW" | null;
+            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW" | null;
         };
         GameSummaryResponse: {
             /** Format: date-time */
@@ -594,7 +616,7 @@ export interface components {
             /** @enum {string} */
             subphase: "NIGHT" | "VOTE" | "BALLOT_1" | "BALLOT_2" | "EXTRA";
             /** @enum {string|null} */
-            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW" | null;
+            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW" | null;
         };
         InsightResponse: {
             player: string;
@@ -625,28 +647,45 @@ export interface components {
             actor: string | null;
             actors: string[];
             blocked: boolean | null;
+            landedOn: string | null;
+            /** @enum {string|null} */
+            outcome: "NOBODY_HOME" | "INVITED" | "SCORED" | null;
             /** @enum {string} */
             phase: "NIGHT" | "DAY";
             /** Format: int32 */
             round: number;
+            seen: string[] | null;
             seenWolf: boolean | null;
             /** @enum {string} */
             subphase: "NIGHT" | "VOTE" | "BALLOT_1" | "BALLOT_2" | "EXTRA";
             target: string | null;
             /** @enum {string} */
-            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "SLEEP";
+            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "WATCH" | "TRACK" | "VISIT" | "SWAP" | "INVITE" | "DISGUISE" | "SCAVENGE" | "CHARM" | "BET" | "SLEEP";
         };
         LoginRequest: {
             keepLogged?: boolean;
             password: string;
             user: string;
         };
+        MarkResponse: {
+            owner: string | null;
+            /** Format: int32 */
+            round: number;
+            target: string;
+            /** @enum {string} */
+            type: "CHARMED" | "HUNTED" | "BET" | "POINT" | "INVITED";
+        };
+        MarksResponse: {
+            marks: components["schemas"]["MarkResponse"][];
+            /** Format: int32 */
+            pointsNeeded: number | null;
+        };
         PendingResponse: {
             actor: string;
             sender: string;
             target: string | null;
             /** @enum {string} */
-            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "SLEEP";
+            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "WATCH" | "TRACK" | "VISIT" | "SWAP" | "INVITE" | "DISGUISE" | "SCAVENGE" | "CHARM" | "BET" | "SLEEP";
         };
         PlagueReportResponse: {
             /** Format: int32 */
@@ -672,7 +711,7 @@ export interface components {
             subphase: "NIGHT" | "VOTE" | "BALLOT_1" | "BALLOT_2" | "EXTRA";
             toldBlocked: string[];
             /** @enum {string|null} */
-            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW" | null;
+            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW" | null;
         };
         PlayerResponse: {
             color: string | null;
@@ -690,7 +729,7 @@ export interface components {
             round: number;
             target: string;
             /** @enum {string} */
-            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "SLEEP";
+            type: "VOTE" | "MAUL" | "INVESTIGATE" | "PROTECT" | "SHOT" | "RAGE" | "POINT" | "EXPLORE" | "BLOCK" | "PLAGUE" | "LOOK" | "REVENGE" | "LAST_CHANCE" | "BLOWUP" | "WATCH" | "TRACK" | "VISIT" | "SWAP" | "INVITE" | "DISGUISE" | "SCAVENGE" | "CHARM" | "BET" | "SLEEP";
             wolf: boolean;
         };
         ProblemDetail: {
@@ -734,22 +773,22 @@ export interface components {
             /** Format: int32 */
             minNumber: number;
             /** @enum {string} */
-            name: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "HAMSTER" | "JESTER" | "ILLUSIONIST" | "PLAGUE_SPREADER";
+            name: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "WATCHMAN" | "TRACKER" | "HARLOT" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "WOLF_BOMBER" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "ILLUSIONIST" | "PLAGUE_SPREADER" | "FERRYMAN" | "INNKEEPER" | "FORGER";
             shortDescription: {
                 [key: string]: string;
             };
             /** @enum {string} */
             type: "GOOD" | "EVIL" | "VICTORY_STEALER" | "NEUTRAL";
             /** @enum {string} */
-            withWhoWins: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW";
+            withWhoWins: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW";
         };
         RoleStatResponse: {
             /** @enum {string} */
-            faction: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW";
+            faction: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW";
             /** Format: int64 */
             played: number;
             /** @enum {string} */
-            role: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "HAMSTER" | "JESTER" | "ILLUSIONIST" | "PLAGUE_SPREADER";
+            role: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "WATCHMAN" | "TRACKER" | "HARLOT" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "WOLF_BOMBER" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "ILLUSIONIST" | "PLAGUE_SPREADER" | "FERRYMAN" | "INNKEEPER" | "FORGER";
             /** Format: int64 */
             wins: number;
         };
@@ -788,18 +827,18 @@ export interface components {
             /** Format: date-time */
             endedAt: string;
             /** @enum {string} */
-            faction: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW";
+            faction: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW";
             /** Format: int32 */
             players: number;
             publicId: string;
             /** @enum {string} */
-            role: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "HAMSTER" | "JESTER" | "ILLUSIONIST" | "PLAGUE_SPREADER";
+            role: "CARPENTER" | "FARMER" | "HOBBIT" | "KAMIKAZE" | "KNIGHT" | "MASON" | "MEDIUM" | "SAM" | "SEER" | "SHERIFF" | "WATCHMAN" | "TRACKER" | "HARLOT" | "BERSERKER" | "DORKY" | "EXPLORER" | "GIUDA" | "PUPPY" | "WOLF" | "WOLF_BOMBER" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "ILLUSIONIST" | "PLAGUE_SPREADER" | "FERRYMAN" | "INNKEEPER" | "FORGER";
             /** Format: int32 */
             rounds: number;
             /** Format: date-time */
             startedAt: string;
             /** @enum {string} */
-            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW";
+            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW";
             won: boolean;
         };
         VillageResponse: {
@@ -807,7 +846,7 @@ export interface components {
             publicId: string;
             settings: ("MASTER_FREE" | "ILLUSIONIST_BLOCK" | "LARGER_ROLE_NUMBER" | "DORKY_SEEN_AS_WOLF" | "WOLVES_KNOW_DORKY" | "TIE_WOLVES_WIN")[];
             /** @enum {string|null} */
-            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "DRAW" | null;
+            winner: "FARMERS" | "WOLVES" | "HAMSTER" | "JESTER" | "VULTURE" | "HANGMAN" | "PIPER" | "GAMBLER" | "DRAW" | null;
         };
         VoteRequest: {
             target: string;
@@ -1148,6 +1187,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogEntryResponse"][];
+                };
+            };
+            /** @description Error (RFC 9457 ProblemDetail) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    marks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarksResponse"];
                 };
             };
             /** @description Error (RFC 9457 ProblemDetail) */

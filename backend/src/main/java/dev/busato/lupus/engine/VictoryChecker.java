@@ -15,12 +15,66 @@ public final class VictoryChecker {
 
   private VictoryChecker() {}
 
-  /** table must already reflect today's/tonight's deaths. executedToday = the seat burnt at the stake this day, or null. */
+  /**
+   * table must already reflect today's/tonight's deaths. executedToday = the seat burnt at the stake this day, or null.
+   * Order: jester, hangman, vulture, piper (they beat everybody), then wolves or farmers, which the gambler may turn into his win.
+   */
   public static Optional<WinFaction> check(Table table, Integer executedToday) {
+    Optional<WinFaction> special = specialWin(table, executedToday);
+    if (special.isPresent()) return special;
+    return sidesWin(table).map(winner -> withGambler(table, winner));
+  }
+
+  /** The gambler's rule: when wolves or farmers would win and his bet is alive, he wins instead (even if he is dead). */
+  public static WinFaction withGambler(Table table, WinFaction winner) {
+    boolean sideWins = winner == WinFaction.FARMERS || winner == WinFaction.WOLVES;
+    Integer bet = table.bet();
+    boolean betAlive = bet != null && table.seat(bet).alive();
+    return sideWins && betAlive ? WinFaction.GAMBLER : winner;
+  }
+
+  /** The victory stealers and the jester: they win before the sides. */
+  private static Optional<WinFaction> specialWin(Table table, Integer executedToday) {
     // rule 12: the jester wins only if burnt at the stake
     if (executedToday != null && table.seat(executedToday).role() == Role.JESTER) {
       return Optional.of(WinFaction.JESTER);
     }
+    if (executedToday != null && hangmanWins(table, executedToday)) {
+      return Optional.of(WinFaction.HANGMAN);
+    }
+    if (vultureWins(table)) {
+      return Optional.of(WinFaction.VULTURE);
+    }
+    if (piperWins(table)) {
+      return Optional.of(WinFaction.PIPER);
+    }
+    return Optional.empty();
+  }
+
+  /** The hangman wins if his target is burnt while he lives, or if he is burnt and his target is dead. */
+  private static boolean hangmanWins(Table table, int executed) {
+    Integer target = table.hangmanTarget();
+    Optional<Seat> hangman = table.seats().stream().filter(s -> s.role() == Role.HANGMAN).findFirst();
+    if (target == null || hangman.isEmpty()) return false;
+    if (executed == target) return hangman.get().alive();
+    return executed == hangman.get().seat() && !table.seat(target).alive();
+  }
+
+  /** The vulture, alive, has reached the points it needs. */
+  private static boolean vultureWins(Table table) {
+    boolean alive = table.alive().stream().anyMatch(s -> s.role() == Role.VULTURE);
+    return alive && table.vulturePoints() >= table.vulturePointsNeeded();
+  }
+
+  /** The piper, alive, and every other living seat is charmed. */
+  private static boolean piperWins(Table table) {
+    boolean alive = table.alive().stream().anyMatch(s -> s.role() == Role.PIPER);
+    Set<Integer> charmed = table.charmed();
+    return alive && table.alive().stream().filter(s -> s.role() != Role.PIPER).allMatch(s -> charmed.contains(s.seat()));
+  }
+
+  /** Wolves, or farmers (the hamster if alive), when the pack is gone or outnumbers the others. */
+  private static Optional<WinFaction> sidesWin(Table table) {
     long pack = packSize(table);
     // rule 15: no wolves left, the farmers win (the hamster if it is alive, section 7.2)
     if (pack == 0) {

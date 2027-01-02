@@ -429,16 +429,28 @@ class NightResolverTest {
   }
 
   @Test
-  void blockedExploreIsConsumedWithoutEffect() {
+  void exploreIgnoresTheIllusionist() {
     Table t = table(alive(1, Role.ILLUSIONIST), alive(2, Role.EXPLORER), alive(3, Role.FARMER), alive(4, Role.WOLF));
 
     NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.BLOCK, 2), act(2, ActionType.EXPLORE, 3)));
 
-    assertTrue(r.deaths().isEmpty());
-    assertTrue(r.actions().stream().anyMatch(a -> a.action().type() == ActionType.EXPLORE && a.blocked()));
-    List<PastAction> history = List.of(new PastAction(2, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.EXPLORE, 3, true));
+    assertEquals(Set.of(3), r.deaths());
+    assertTrue(r.actions().stream().anyMatch(a -> a.action().type() == ActionType.EXPLORE && !a.blocked()));
+    assertTrue(r.toldBlocked().isEmpty());
+    List<PastAction> history = List.of(new PastAction(2, GamePhase.NIGHT, GameSubPhase.NIGHT, 2, ActionType.EXPLORE, 3, false));
     Table next = new Table(3, t.seats(), history, NO_SETTINGS);
     assertThrows(InvalidActionException.class, () -> NightResolver.resolve(next, List.of(act(2, ActionType.EXPLORE, 3))));
+  }
+
+  @Test
+  void blockedExplorerMaulHasNoEffect() {
+    Table t = table(alive(1, Role.ILLUSIONIST), alive(2, Role.EXPLORER), alive(3, Role.FARMER), alive(4, Role.WOLF));
+
+    NightResult r = NightResolver.resolve(t, List.of(act(1, ActionType.BLOCK, 2), act(2, ActionType.MAUL, 3)));
+
+    assertTrue(r.deaths().isEmpty());
+    assertTrue(r.actions().stream().anyMatch(a -> a.action().type() == ActionType.MAUL && a.blocked()));
+    assertEquals(Set.of(2), r.toldBlocked());
   }
 
   @Test

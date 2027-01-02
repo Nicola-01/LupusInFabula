@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mock: esito del turno</title>
+<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.8.1/css/all.css">
+<style>
+@font-face{font-family:Alegreya;font-weight:400;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-400-normal.woff2)}
+@font-face{font-family:Alegreya;font-weight:700;src:url(../../node_modules/@fontsource/alegreya/files/alegreya-latin-700-normal.woff2)}
+@font-face{font-family:Cinzel;font-weight:700;src:url(../../node_modules/@fontsource/cinzel/files/cinzel-latin-700-normal.woff2)}
+/* tokens copied from src/index.css (light :root, dark .dark) */
+:root{--lf-page:#e9dcc4;--lf-nav:#5a3d26;--lf-navtext:#f3e6c8;--lf-felt:#2f5d3a;--lf-on-felt:#f3e6c8;--lf-brass:#b08a2e;--lf-focus:#2f5d3a;--lf-hl:rgba(176,138,46,.22);--lf-paper:#f4e9d1;--lf-ink:#2b1d12;--lf-ink2:#5c4630;--lf-rubric:#8b1e1e;--lf-wax:#8b1e1e;--lf-wax-text:#f4e9d1;--lf-faction-good:#2f5d3a;--lf-faction-good-ink:#f3e6c8;--lf-faction-evil:#8b1e1e;--lf-faction-evil-ink:#f4e9d1;--lf-faction-neutral:#5a5148;--lf-faction-neutral-ink:#f4e9d1;--lf-faction-stealer:#7a5a10;--lf-faction-stealer-ink:#fbf6ea;--lf-shadow-paper:inset 0 0 40px rgba(120,80,30,.18),0 6px 14px rgba(60,40,20,.18);--lf-shadow-seal:inset 0 0 0 2px rgba(0,0,0,.25),0 0 0 2px var(--lf-brass),0 3px 6px rgba(0,0,0,.35);--lf-shadow-token:0 2px 4px rgba(0,0,0,.3)}
+.dark{--lf-page:#2a2119;--lf-nav:#1f160f;--lf-felt:#3f7a4d;--lf-on-felt:#fbf6ea;--lf-brass:#d4b25a;--lf-focus:#d4b25a;--lf-hl:rgba(212,178,90,.22);--lf-paper:#2f261c;--lf-ink:#efe2c4;--lf-ink2:#c9b48c;--lf-rubric:#e07a6e;--lf-wax:#d0574a;--lf-wax-text:#140e09;--lf-faction-good:#8fcf9c;--lf-faction-good-ink:#1a2a1e;--lf-faction-evil:#e8877b;--lf-faction-evil-ink:#140e09;--lf-faction-neutral:#b9b0a3;--lf-faction-neutral-ink:#1f1a14;--lf-faction-stealer:#d4b25a;--lf-faction-stealer-ink:#2a2218;--lf-shadow-paper:inset 0 0 40px rgba(120,80,30,.18),0 6px 14px rgba(0,0,0,.4);--lf-shadow-seal:inset 0 0 0 2px rgba(0,0,0,.25),0 0 0 2px var(--lf-brass),0 3px 6px rgba(0,0,0,.5);--lf-shadow-token:0 2px 4px rgba(0,0,0,.5)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--lf-page);color:var(--lf-ink)}
+body{padding:24px;font:17px/1.45 Alegreya,Georgia,serif}
+h1{margin:0 0 8px;font:700 28px/1.2 Cinzel,Georgia,serif}
+p{margin:0}
+button{font:inherit;color:inherit;min-height:40px;padding:4px 14px;border:1px solid var(--lf-brass);border-radius:6px;background:var(--lf-paper);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true]{background:var(--lf-felt);color:var(--lf-on-felt);border-color:var(--lf-felt)}
+:focus-visible{outline:3px solid var(--lf-focus);outline-offset:2px}
+.fas{font-family:"Font Awesome 5 Free";font-weight:900}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* page controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px 22px;margin:8px 0 14px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lbl{font-weight:700;margin-right:2px}
+.desc{max-width:80ch;margin:0 0 18px;color:var(--lf-ink2)}
+.stage{overflow-x:auto;padding:4px 2px 12px}
+
+/* frame */
+.frame{position:relative;background:var(--lf-page);overflow:hidden}
+.frame.phone{width:390px;height:800px;border:10px solid #1d1611;border-radius:36px;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.frame.desk{width:1100px;height:auto;overflow:visible;border:1px solid var(--lf-brass);border-radius:12px;padding:20px}
+.screen{height:100%;overflow-y:auto;padding:16px 14px 100px}
+.frame.desk .screen{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start;height:auto;overflow:visible;padding:0}
+.main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+.story{list-style:none;margin:0;padding:0;display:flex;gap:6px;flex-wrap:wrap;font-size:14px}
+.story li{padding:2px 10px;border-radius:999px;border:1px solid var(--lf-brass);color:var(--lf-ink2)}
+.story li.done{background:var(--lf-paper)}
+.story li.now{background:var(--lf-felt);color:var(--lf-on-felt);border-color:var(--lf-felt);font-weight:700}
+.title{margin:0;font:700 24px/1.2 Cinzel,Georgia,serif}
+.instr{display:flex;gap:10px;align-items:center;border-top:2px solid var(--lf-brass);border-bottom:2px solid var(--lf-brass);padding:8px 4px}
+
+/* table (copied from table.css, same look) */
+.tbl-stage{position:relative;width:100%;max-width:620px;aspect-ratio:1;margin:0 auto;border-radius:9999px;border:3px double var(--lf-brass);box-shadow:inset 0 0 40px rgba(0,0,0,.35),0 6px 14px rgba(60,40,20,.2);overflow:visible}
+.tbl-stage.tbl-day{background:radial-gradient(circle at 50% 50%,#fbe9c0 0%,#ecd29c 64%,#d9b775 100%);color:var(--lf-ink);--tbl-good:var(--lf-felt);--tbl-ink:var(--lf-ink);--tbl-shadow:0 0 3px var(--lf-paper)}
+.dark .tbl-stage.tbl-day{background:radial-gradient(circle at 50% 50%,#4a3a24 0%,#2f261c 64%,#231c14 100%);--tbl-good:#8fcf9c;--tbl-shadow:0 0 3px #2f261c}
+.tbl-seat{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:3;border-radius:50%;cursor:default}
+.tok{position:absolute;inset:0;border-radius:50%;border:2px solid #c29a3f;background:var(--c,#7a1f2b);color:#fbf6ea;display:grid;place-items:center;font:700 14px Cinzel,Georgia,serif;box-shadow:var(--lf-shadow-token);text-shadow:0 1px 2px #0008}
+.tok.dead{background:#6b6259;border-color:#8d7f63}
+.seat-name{position:absolute;top:47px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;text-shadow:var(--tbl-shadow)}
+.on{outline:2px solid var(--lf-brass);outline-offset:3px}
+.partita{position:absolute;top:8px;right:8px;z-index:12;min-height:32px;padding:2px 12px;border-radius:999px;font-size:14px;background:var(--lf-paper);box-shadow:var(--lf-shadow-paper)}
+
+/* shared bits */
+.ptok{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #c29a3f;background:var(--c,#7a1f2b);color:#fbf6ea;font:700 11px Cinzel,Georgia,serif}
+.ptok.dead{background:#6b6259;border-color:#8d7f63}
+.who{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap}
+.dead-name{text-decoration:line-through}
+.res{display:inline-flex;align-items:center;gap:6px;padding:1px 10px;border-radius:999px;font-weight:700;font-size:14px;line-height:22px;white-space:nowrap}
+.res.wolf{background:var(--lf-wax);color:var(--lf-wax-text)}
+.res.good{background:var(--lf-faction-good);color:var(--lf-faction-good-ink)}
+.facts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.facts li{display:flex;gap:8px;align-items:center}
+.facts li>span{min-width:0;overflow-wrap:anywhere}
+.facts li>i,.neutral i{width:1.2em;text-align:center;color:var(--lf-ink2);flex:none}
+.sub{margin:6px 0 2px;font:700 14px/1.2 Alegreya,Georgia,serif;color:var(--lf-ink2)}
+.neutral{font-style:italic;color:var(--lf-ink2);display:flex;gap:8px;align-items:center}
+.panel{background:var(--lf-paper);border:3px double var(--lf-brass);padding:12px 14px;box-shadow:var(--lf-shadow-paper)}
+.panel-h{margin:0 0 6px;font:700 18px/1.2 Cinzel,Georgia,serif}
+.mycard{display:flex;gap:12px;align-items:center}
+.mycard p{margin:0}
+.hand{flex:none;width:56px;aspect-ratio:5/7;border-radius:6px;border:2px solid var(--lf-brass);background:var(--lf-paper);color:var(--lf-faction-good);display:grid;place-items:center;text-align:center;font:700 12px/1.1 Cinzel,Georgia,serif;padding:2px}
+.hand.back{background:#6b1f1f;border-color:#8d7f63}
+
+/* collapsible: grid rows 0fr <-> 1fr, the script toggles .open */
+.collapse{display:grid;grid-template-rows:0fr;transition:grid-template-rows 300ms ease}
+.collapse.open{grid-template-rows:1fr}
+.collapse>.inner{min-height:0;overflow:hidden}
+.chev{transition:transform 300ms ease;flex:none}
+[aria-expanded=true]>.chev{transform:rotate(180deg)}
+
+/* design A: strip */
+.strip{border:2px solid var(--lf-brass);border-radius:8px;background:var(--lf-paper)}
+.strip-head{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:6px 12px;border:0;border-radius:8px;background:transparent;text-align:left}
+.strip-name{font-weight:700;white-space:nowrap;flex:none}
+.cfacts{flex:1;min-width:0;display:flex;gap:12px;overflow:hidden;white-space:nowrap;font-size:15px;align-items:center}
+.cfacts>span{display:inline-flex;gap:5px;align-items:center;flex:none}
+.strip-body{padding:0 12px 12px}
+
+/* design B: wax seal and parchment on the table */
+.seal-btn{position:absolute;left:4%;top:4%;z-index:11;width:48px;height:48px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--lf-wax);color:var(--lf-wax-text);box-shadow:var(--lf-shadow-seal);display:grid;place-items:center;font-size:18px}
+.seal-count{position:absolute;right:-6px;top:-6px;min-width:22px;height:22px;padding:0 4px;border-radius:999px;background:var(--lf-paper);color:var(--lf-ink);border:2px solid var(--lf-wax);font:700 13px/18px Alegreya,Georgia,serif;text-align:center}
+.parch{position:absolute;left:0;top:0;width:80%;max-height:82%;overflow-y:auto;z-index:10;display:flex;flex-direction:column;gap:6px;background:var(--lf-paper);color:var(--lf-ink);border:3px double var(--lf-brass);border-radius:6px;box-shadow:var(--lf-shadow-paper);padding:10px 12px;transform-origin:top left;transition:transform 300ms ease,opacity 300ms ease,visibility 300ms}
+.parch:not(.open){transform:scale(.12);opacity:0;visibility:hidden}
+.parch-head{min-height:48px;padding-left:58px;display:flex;align-items:center}
+.parch-head h3{margin:0;font:700 18px/1.2 Cinzel,Georgia,serif}
+.parch-foot{display:flex;justify-content:flex-end}
+
+/* design C: tab at the bottom (phone) or a block in the side column (desktop) */
+.foot-bar{position:absolute;left:14px;right:14px;bottom:14px;z-index:20;display:flex;align-items:flex-end;gap:8px}
+.frame.desk .foot-bar{position:static}
+.tab-btn{min-height:44px;padding:0 16px;border-radius:999px;display:inline-flex;align-items:center;gap:8px;font-weight:700;background:var(--lf-paper);box-shadow:var(--lf-shadow-paper)}
+.sheet{position:absolute;left:0;right:0;bottom:calc(100% + 10px)}
+.sheet-body{max-height:340px;overflow-y:auto;margin:0 4px 6px}
+.blk{padding:0}
+.blk-head{width:100%;min-height:44px;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;border-radius:0;background:transparent;font:700 18px/1.2 Cinzel,Georgia,serif;text-align:left;padding:10px 14px}
+.blk-body{padding:0 14px 12px}
+.confirm{margin-left:auto;min-height:44px;padding:0 20px;border-radius:999px;background:var(--lf-felt);color:var(--lf-on-felt);border-color:var(--lf-felt);font-weight:700}
+</style>
+</head>
+<body>
+<h1>Esito del turno: tre proposte</h1>
+<div id="app"></div>
+
+<script>
+const PL = [
+  {n:'Anna', c:'#7a1f2b'}, {n:'Bruno', c:'#2f5d3a'}, {n:'Carla', c:'#3b5b8a'}, {n:'Dario', c:'#7a4e1f'},
+  {n:'Elena', c:'#5b3a7a'}, {n:'Fabio', c:'#2c6b6b'}, {n:'Gaia', c:'#8a5a2b'}, {n:'Nico', c:'#6b2f4a'}
+];
+const DEAD = ['Bruno'];                       // dead at the table
+const NEW_DEATHS = {n2:['Bruno'], v2:[]};     // deaths of the step itself
+const WHO = {
+  veggente:  {label:'Veggente',  me:'Nico', role:'Veggente'},
+  master:    {label:'Master',    me:null},
+  contadino: {label:'Contadino', me:'Anna', role:'Contadino'}
+};
+const STEP = {
+  n2: {name:'Notte 2',        label:'Esito notte 2',      now:'Giorno 2', instr:'Discutete e votate chi eliminare.'},
+  v2: {name:'Voto giorno 2',  label:'Esito voto giorno 2', now:'Notte 3',  instr:'Il master chiama i ruoli uno per uno.'}
+};
+const NEUTRAL = 'Gira la carta per vedere i risultati privati';
+const DESC = {
+  A: 'Striscia: una fascia a tutta larghezza tra la linea del tempo e il titolo. Chiusa mostra in una riga il passo e i fatti principali; aperta scende e il tavolo scivola giù. Vantaggio: l\'esito c\'è sempre e non copre nulla. Svantaggio: aperta sposta il tavolo in basso, e sul telefono bisogna scorrere per arrivare alla carta.',
+  B: 'Sigillo sul tavolo: un sigillo di ceralacca nell\'angolo alto del tavolo, con il numero dei morti. Aperto, un foglio si srotola dal sigillo sulla parte alta del tavolo, senza spostare nulla. Vantaggio: chiuso non occupa spazio e il tavolo resta fermo. Svantaggio: il foglio copre alcuni giocatori in alto e il sigillo è piccolo da trovare.',
+  C: 'Linguetta in basso: sul telefono una linguetta accanto a Conferma; aperta sale sulla metà bassa dello schermo. Sul desktop diventa un blocco pieghevole in cima alla colonna laterale. Vantaggio: si raggiunge con il pollice senza scorrere. Svantaggio: aperta copre metà tavolo e compete con Conferma.'
+};
+
+const S = {design:'A', who:'veggente', card:'up', step:'n2', screen:'phone', theme:'light',
+           open:{strip:true, seal:true, tab:true, side:true}};
+const last = {};
+
+const ic = c => `<i class="fas ${c}" aria-hidden="true"></i>`;
+const who = n => {
+  const p = PL.find(x => x.n === n), d = DEAD.includes(n);
+  return `<span class="who${d ? ' dead-name' : ''}"><span class="ptok${d ? ' dead' : ''}" style="--c:${p.c}">${d ? ic('fa-skull') : n[0]}</span><b>${n}</b></span>`;
+};
+const res = wolf => wolf
+  ? `<span class="res wolf">${ic('fa-paw')}Lupo</span>`
+  : `<span class="res good">${ic('fa-check')}Non lupo</span>`;
+
+/* one list of facts for every design: public lines, then the private ones for this viewer */
+function facts() {
+  const n2 = S.step === 'n2';
+  const pub = n2
+    ? [{icon:'fa-skull', html:`${who('Bruno')} è morto`, short:'Bruno è morto'}]
+    : [{icon:'fa-skull', html:'Nessun morto', short:'Nessun morto'},
+       {icon:'fa-balance-scale', html:`Ballottaggio: ${who('Dario')}${who('Gaia')}`, short:'Ballottaggio Dario e Gaia'}];
+  const seer = {icon:'fa-search', html:`${who('Nico')} ha indagato ${who('Dario')} ${res(true)}`, short:`${who('Dario')}${res(true)}`};
+  const blocked = {icon:'fa-ban', html:`Bloccati: ${who('Elena')}`};
+  let priv;                                   // 'hidden' = face-down card: same neutral line for everyone
+  if (S.who !== 'master' && S.card !== 'up') priv = 'hidden';
+  else if (S.who === 'master') priv = n2 ? [seer, blocked] : [];
+  else priv = n2 && S.who === 'veggente' ? [seer] : [];
+  return {pub, priv, n: NEW_DEATHS[S.step].length};
+}
+const list = items => `<ul class="facts">${items.map(i => `<li>${ic(i.icon)}<span>${i.html}</span></li>`).join('')}</ul>`;
+function body(f) {
+  let h = `<h4 class="sub">Per tutti</h4>${list(f.pub)}`;
+  if (f.priv === 'hidden') h += `<h4 class="sub">Risultati privati</h4><p class="neutral">${ic('fa-lock')}${NEUTRAL}</p>`;
+  else if (f.priv.length) h += `<h4 class="sub">Risultati privati</h4>${list(f.priv)}`;
+  return h;
+}
+function compact(f) {
+  const priv = f.priv === 'hidden'
+    ? `<span class="neutral">${ic('fa-lock')}${NEUTRAL}</span>`
+    : f.priv.filter(i => i.short).map(i => `<span>${i.short}</span>`).join('');
+  return priv + f.pub.map(i => `<span>${ic(i.icon)}${i.short}</span>`).join('');
+}
+
+/* disclosure helpers: a collapsible body and its toggle button */
+const coll = (key, content) => `<div class="collapse${S.open[key] ? ' open' : ''}" data-key="${key}" id="body-${key}"${S.open[key] ? '' : ' inert'}><div class="inner">${content}</div></div>`;
+const tg = (key, cls, head) => `<button type="button" class="${cls}" id="tg-${key}" data-toggle="${key}" aria-expanded="${S.open[key]}" aria-controls="body-${key}">${head}</button>`;
+
+function table(extra) {
+  const me = S.who !== 'master' ? WHO[S.who].me : null;
+  const seats = PL.map((p, i) => {
+    const a = (-90 + i * 45) * Math.PI / 180, d = DEAD.includes(p.n);
+    return `<div class="tbl-seat${p.n === me ? ' on' : ''}" style="left:${(50 + 36 * Math.cos(a)).toFixed(2)}%;top:${(50 + 36 * Math.sin(a)).toFixed(2)}%"><span class="tok${d ? ' dead' : ''}" style="--c:${p.c}">${d ? ic('fa-skull') : p.n[0]}</span><span class="seat-name${d ? ' dead-name' : ''}">${p.n}</span></div>`;
+  }).join('');
+  return `<div class="tbl-stage tbl-day" role="group" aria-label="Tavolo">${seats}${extra}</div>`;
+}
+function mycard() {
+  if (S.who === 'master') return `<section class="panel mycard" aria-label="La tua carta"><p>Il master non ha una carta.</p></section>`;
+  const w = WHO[S.who], up = S.card === 'up';
+  return `<section class="panel mycard" aria-label="La tua carta"><div class="hand${up ? '' : ' back'}">${up ? w.role : ''}</div><div><b>${w.me}</b><p>${up ? `Ruolo: ${w.role}` : 'Carta coperta: il ruolo non si vede'}</p></div></section>`;
+}
+function sealHtml(f) {
+  const st = STEP[S.step].label;
+  return tg('seal', 'seal-btn', ic(f.n ? 'fa-skull' : 'fa-balance-scale') + (f.n ? `<span class="seal-count">${f.n}</span>` : ''))
+    .replace('<button type="button"', `<button type="button" aria-label="${st}${f.n ? `, ${f.n} morto` : ''}"`)
+    + `<div class="parch${S.open.seal ? ' open' : ''}" data-key="seal" id="body-seal" role="region" aria-label="${st}"${S.open.seal ? '' : ' inert'}>`
+    + `<div class="parch-head"><h3>${st}</h3></div>${body(f)}`
+    + `<div class="parch-foot"><button type="button" id="tg-seal-close" data-toggle="seal" aria-expanded="${S.open.seal}" aria-controls="body-seal">Riduci</button></div></div>`;
+}
+const tabHtml = f => `<div class="sheet">${coll('tab', `<div class="sheet-body panel"><h3 class="panel-h">${STEP[S.step].label}</h3>${body(f)}</div>`)}</div>`
+  + tg('tab', 'tab-btn', ic('fa-chevron-up chev') + STEP[S.step].label);
+const sideBlock = f => `<div class="panel blk">${tg('side', 'blk-head', `<span>${STEP[S.step].label}</span>${ic('fa-chevron-down chev')}`)}${coll('side', `<div class="blk-body">${body(f)}</div>`)}</div>`;
+const details = f => `<section class="panel"><h3 class="panel-h">Dettagli partita</h3><ul class="facts"><li>Giocatori in vita: ${PL.length - DEAD.length} di ${PL.length}</li><li>Passo: ${STEP[S.step].name}</li></ul></section>`;
+
+function frame(f) {
+  const desk = S.screen === 'desk', D = S.design;
+  const story = `<ol class="story" aria-label="Linea del tempo"><li class="done">Notte 1</li><li class="done">Giorno 1</li><li class="done">Notte 2</li><li class="now" aria-current="step">Adesso</li></ol>`;
+  const strip = D === 'A' ? `<div class="strip">${tg('strip', 'strip-head', `<span class="strip-name">${STEP[S.step].name}</span><span class="cfacts">${compact(f)}</span>${ic('fa-chevron-down chev')}`)}${coll('strip', `<div class="strip-body">${body(f)}</div>`)}</div>` : '';
+  const head = `<h2 class="title">${STEP[S.step].now}</h2><p class="instr">${ic('fa-hand-point-right')}<span>${STEP[S.step].instr}</span></p>`;
+  const partita = desk ? '' : '<button type="button" class="partita">Partita</button>';
+  const table_ = table(partita + (D === 'B' ? sealHtml(f) : ''));
+  const confirm = '<button type="button" class="confirm">Conferma</button>';
+  const foot = `<div class="foot-bar">${!desk && D === 'C' ? tabHtml(f) : ''}${confirm}</div>`;
+  const side = `<aside class="side" aria-label="Dettagli">${desk && D === 'C' ? sideBlock(f) : ''}${details(f)}</aside>`;
+  return `<div class="frame ${desk ? 'desk' : 'phone'}">`
+    + `<div class="screen"><div class="main">${story}${strip}${head}${table_}${mycard()}${desk ? foot : ''}</div>${desk ? side : ''}</div>`
+    + `${desk ? '' : foot}</div>`;
+}
+
+const btn = (k, v, label, extra = '') => `<button type="button" id="c-${k}-${v}" data-set="${k}=${v}" aria-pressed="${S[k] === v}"${extra}>${label}</button>`;
+const grp = (name, items) => `<div class="grp" role="group" aria-label="${name}"><span class="lbl" aria-hidden="true">${name}</span>${items}</div>`;
+function controls() {
+  const dis = S.who === 'master' ? ' disabled' : '';
+  return `<div class="controls">`
+    + grp('Design', btn('design', 'A', 'A', ' title="Striscia"') + btn('design', 'B', 'B', ' title="Sigillo sul tavolo"') + btn('design', 'C', 'C', ' title="Linguetta in basso"'))
+    + grp('Chi guarda', btn('who', 'veggente', 'Veggente (Nico)') + btn('who', 'master', 'Master') + btn('who', 'contadino', 'Contadino (Anna)'))
+    + grp('Carta', btn('card', 'up', 'Girata', dis) + btn('card', 'down', 'Coperta', dis))
+    + grp('Passo', btn('step', 'n2', 'Notte 2') + btn('step', 'v2', 'Voto giorno 2'))
+    + grp('Schermo', btn('screen', 'phone', 'Telefono') + btn('screen', 'desk', 'Desktop'))
+    + grp('Tema', btn('theme', 'light', 'Chiaro') + btn('theme', 'dark', 'Scuro'))
+    + `</div>`;
+}
+
+function render() {
+  const fid = document.activeElement && document.activeElement.id;
+  document.documentElement.classList.toggle('dark', S.theme === 'dark');
+  document.getElementById('app').innerHTML = controls()
+    + `<p class="desc">${DESC[S.design]}</p><div class="stage">${frame(facts())}</div>`;
+  // re-inserted nodes would skip the transition: start from the previous state, reflow, then switch
+  document.querySelectorAll('[data-key]').forEach(el => {
+    const k = el.dataset.key, was = last[k];
+    if (was !== undefined && was !== S.open[k]) {
+      el.classList.toggle('open', was); void el.offsetWidth; el.classList.toggle('open', S.open[k]);
+    }
+  });
+  Object.assign(last, S.open);
+  if (fid) document.getElementById(fid)?.focus({preventScroll: true});
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.set) {
+    const [k, v] = b.dataset.set.split('=');
+    S[k] = v;
+    if (k === 'step') for (const x in S.open) S.open[x] = true;   // a new turn starts expanded
+  } else if (b.dataset.toggle) {
+    const k = b.dataset.toggle; S.open[k] = !S.open[k];
+  } else return;
+  render();
+});
+render();
+</script>
+</body></html>

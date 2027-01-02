@@ -24,7 +24,7 @@ public final class SeerBehavior implements RoleBehavior {
    */
   public static boolean seenAsWolf(Table table, Seat target) {
     return switch (target.role()) {
-      case WOLF, BERSERKER, EXPLORER -> true;
+      case WOLF, WOLF_BOMBER, BERSERKER, EXPLORER -> true;
       case PUPPY -> table.puppyMayAttack();
       case DORKY -> table.inPack(target) || table.settings().contains(GameSetting.DORKY_SEEN_AS_WOLF);
       default -> false;
@@ -45,6 +45,8 @@ public final class SeerBehavior implements RoleBehavior {
   public void apply(Table table, Seat me, Action action, NightState state) {
     Seat target = table.seat(action.target());
     if (target.role() == Role.HAMSTER) state.kill(target.seat());
-    state.insight(me.seat(), target.seat(), seenAsWolf(table, target));
+    // the forger's disguise turns the answer over: the seer reads the landed seat
+    boolean wolf = seenAsWolf(table, target) != state.isDisguised(target.seat());
+    state.insight(me.seat(), target.seat(), wolf);
   }
 }

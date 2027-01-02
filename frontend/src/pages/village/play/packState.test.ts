@@ -5,6 +5,7 @@ import {
   chooseAttack,
   draftFromPending,
   isConfirmed,
+  mergePack,
   needsWolf,
   packArrows,
   packRequest,
@@ -19,9 +20,9 @@ import {
 } from "./packState";
 
 const targets = ["carl", "dina"];
-const maul = (actors: string[], collective = false): Option => ({ type: "MAUL", actors, targets, collective, required: true });
-const explore = (actor: string): Option => ({ type: "EXPLORE", actors: [actor], targets, collective: false, required: true });
-const rage = (actor: string): Option => ({ type: "RAGE", actors: [actor], targets: ["carl", "dina", "eva"], collective: false, required: true });
+const maul = (actors: string[], collective = false): Option => ({ type: "MAUL", actors, targets, count: 1, collective, required: true });
+const explore = (actor: string): Option => ({ type: "EXPLORE", actors: [actor], targets, count: 1, collective: false, required: true });
+const rage = (actor: string): Option => ({ type: "RAGE", actors: [actor], targets: ["carl", "dina", "eva"], count: 1, collective: false, required: true });
 
 const opts = (actions: Option[], pack: string[], pending: Options["pending"] = []): Options =>
   ({ round: 1, phase: "NIGHT", subphase: "NIGHT", actions, pack, pending, plagueReports: [] }) as unknown as Options;
@@ -257,5 +258,26 @@ describe("tapping and draft helpers", () => {
     expect(rageTargets(pack, "bob", d("RAGE", "bob", ["dina", "carl"]), { anna: d("RAGE", "bob", ["eva"]) })).toEqual(["dina", "carl"]);
     expect(rageTargets(pack, "anna", d("RAGE", "bob", ["eva"]), bobRage)).toEqual(["dina", "carl"]);
     expect(rageTargets(pack, "bob", d("MAUL", "bob", ["dina", "carl"]), { anna: d(null, "bob", ["eva"]) })).toEqual([]);
+  });
+});
+
+describe("mergePack", () => {
+  const look: Option = { type: "LOOK", actors: ["mia"], targets: ["carl"], count: 1, collective: false, required: true };
+
+  it("MAUL, EXPLORE and RAGE become one entry in the first one's place, with every wolf; the attack sets the count", () => {
+    const o = opts([look, maul(["anna", "bob"]), explore("bob"), { ...rage("bob"), count: 2 }], ["anna", "bob"]);
+    const m = mergePack(o, "RAGE");
+    expect(m.actions.map((a) => a.type)).toEqual(["LOOK", "RAGE"]);
+    expect(m.actions[1]).toMatchObject({ actors: ["anna", "bob"], count: 2, collective: false, required: true });
+  });
+
+  it("stays collective with only a collective MAUL, and stops being collective once an EXPLORE is there too", () => {
+    expect(mergePack(opts([maul(["anna", "bob"], true)], ["anna", "bob"]), "MAUL").actions[0].collective).toBe(true);
+    expect(mergePack(opts([maul(["anna", "bob"], true), explore("bob")], ["anna", "bob"]), "MAUL").actions[0].collective).toBe(false);
+  });
+
+  it("without a pack action the options are the same object", () => {
+    const o = opts([look], ["mia"]);
+    expect(mergePack(o, "MAUL")).toBe(o);
   });
 });

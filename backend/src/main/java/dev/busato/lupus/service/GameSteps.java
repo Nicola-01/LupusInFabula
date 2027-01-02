@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -151,11 +152,12 @@ class GameSteps {
   }
 
   /**
-   * True if the deck has neither ILLUSIONIST nor KAMIKAZE: the pack's maul is collective, no wolf is chosen. Reads the
-   * public deck, not the living or dealt roles, which would tell the wolves who is dead or in play.
+   * True if the deck has neither ILLUSIONIST, KAMIKAZE, WATCHMAN, TRACKER nor INNKEEPER: the pack's maul is collective, no
+   * wolf is chosen. Reads the public deck, not the living or dealt roles, which would tell the wolves who is dead or in play.
    */
   static boolean collectiveMaul(Game game) {
-    return game.getDeck().getOrDefault(Role.ILLUSIONIST, 0) == 0 && game.getDeck().getOrDefault(Role.KAMIKAZE, 0) == 0;
+    return Stream.of(Role.ILLUSIONIST, Role.KAMIKAZE, Role.WATCHMAN, Role.TRACKER, Role.INNKEEPER)
+        .allMatch(role -> game.getDeck().getOrDefault(role, 0) == 0);
   }
 
   /** Logs every night action, with the flag that tells whether the blocker stopped it and the answer it gave. */
@@ -164,6 +166,8 @@ class GameSteps {
       Action a = r.action();
       GameAction row = save(b, GamePhase.NIGHT, GameSubPhase.NIGHT, a.type(), a.actor(), a.target(), r.blocked());
       row.setSeenWolf(seenWolf(result, a));
+      row.setLandedOn(r.landedOn() == null ? null : b.bySeat().get(r.landedOn()));
+      row.setOutcome(r.outcome());
     }
   }
 
@@ -250,7 +254,7 @@ class GameSteps {
       save(b, GamePhase.DAY, step, ActionType.VOTE, v.voter(), v.target(), false);
     }
     if (step == GameSubPhase.BALLOT_2 && game.getSettings().contains(GameSetting.TIE_WOLVES_WIN) && DayResolver.tied(outcome.counts())) {
-      finish(game, WinFaction.WOLVES); // setting TIE_WOLVES_WIN: the last tie ends the game
+      finish(game, VictoryChecker.withGambler(b.table(), WinFaction.WOLVES)); // setting TIE_WOLVES_WIN: the last tie ends the game
       return respond(b, List.of(), null, List.of(), List.of(), List.of());
     }
     if (outcome.eliminated() != null) {

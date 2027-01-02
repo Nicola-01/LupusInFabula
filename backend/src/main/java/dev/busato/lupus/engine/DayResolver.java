@@ -152,7 +152,7 @@ public final class DayResolver {
         .toList();
   }
 
-  /** The target of the last PLAGUE of tonight that the blocker did not stop, or null. */
+  /** The seat the last PLAGUE of tonight reached, if the blocker and the invitation did not stop it; else null. */
   private static Integer lastNightPlagueTarget(Table table) {
     Integer nightTarget = null;
     for (PastAction past : table.history()) {
@@ -160,8 +160,9 @@ public final class DayResolver {
           && past.phase() == GamePhase.NIGHT
           && past.subphase() == GameSubPhase.NIGHT
           && past.type() == ActionType.PLAGUE
-          && !past.blocked()) {
-        nightTarget = past.target();
+          && !past.blocked()
+          && past.outcome() == null) {
+        nightTarget = past.landed();
       }
     }
     return nightTarget;

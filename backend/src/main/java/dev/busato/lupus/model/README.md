@@ -494,3 +494,24 @@ libera, così chi la usava può registrarsi di nuovo. Per questo `UserService.de
   l'azione (per `GET /game/insights`, sezione 4). `null` se l'azione è bloccata o non dà risposta.
 - **`GameCommand.TIMEOUT`**: il timer è scaduto. Lo può mandare un giocatore seduto, solo in
   MASTER_FREE (vedi `service/MasterFreeService`).
+
+## Ruoli nuovi: valori enum, `landedOn`, `outcome`
+
+- **`Role`**: 11 ruoli nuovi (`WATCHMAN`, `TRACKER`, `HARLOT`, `WOLF_BOMBER`, `FERRYMAN`, `INNKEEPER`,
+  `FORGER`, `VULTURE`, `HANGMAN`, `PIPER`, `GAMBLER`), ognuno con `maxNumber` e `minNumber` 1. Le regole
+  complete sono in `docs/new-roles-api.md` (sezione 2).
+- **`WinFaction`**: `VULTURE`, `HANGMAN`, `PIPER`, `GAMBLER`, per chi vince con quel ruolo.
+- **`ActionType`**: `WATCH`, `TRACK`, `VISIT`, `SWAP`, `INVITE`, `DISGUISE`, `SCAVENGE`, `CHARM`, `BET`.
+  Un'azione con più bersagli (es. `CHARM` a due giocatori) è più righe nel log, una per bersaglio.
+- **`ActionOutcome`** (nuovo enum, `GameAction.outcome`): `NOBODY_HOME` (bersaglio fuori casa), `INVITED`
+  (chi agiva era dall'oste), `SCORED` (punto dell'avvoltoio). Nullable: `null` = niente di speciale.
+- **`MarkType`** (nuovo enum): `CHARMED`, `HUNTED`, `BET`, `POINT`, `INVITED`. Non è una colonna: serve per la
+  risposta di `GET /game/marks/{publicId}`, calcolata dal log.
+- **`GameAction.landedOn`** (nuovo, `ManyToOne` LAZY, colonna `landed_on_id`): il bersaglio **reale** dopo lo
+  scambio del traghettatore. `null` = uguale a `target`. Stessa forma di `target`, incluso
+  `@OnDelete(CASCADE)`.
+
+Perché serve lo script `database/04_newRoles.sql`: Hibernate aggiunge colonne (`landed_on_id`, `outcome`) e
+valori no, perché i valori dei `CHECK` sono scritti nel database quando la tabella viene creata. Per gli enum
+salvati come testo (`EnumType.STRING`) il vincolo `CHECK` è l'unico controllo sui valori nel database: va
+aggiornato a mano sui database esistenti, altrimenti un ruolo nuovo viene rifiutato al salvataggio.

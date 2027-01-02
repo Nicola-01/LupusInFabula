@@ -1,6 +1,7 @@
 // Messages of the "newGame" area: the village creation wizard. Add keys in both en and it.
 export const en = {
   "newGame.title": "Create a new village",
+  "newGame.prefill.failed": "The settings of the previous game could not be loaded. You can still fill them in by hand.",
   "newGame.back": "Back",
   "newGame.next": "Next",
   "newGame.create": "Create village",
@@ -95,6 +96,7 @@ export const en = {
 
 export const it: Record<keyof typeof en, string> = {
   "newGame.title": "Crea un nuovo villaggio",
+  "newGame.prefill.failed": "Non è stato possibile caricare le impostazioni della partita precedente. Puoi comunque inserirle a mano.",
   "newGame.back": "Indietro",
   "newGame.next": "Avanti",
   "newGame.create": "Crea villaggio",

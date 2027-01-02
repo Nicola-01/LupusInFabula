@@ -60,6 +60,12 @@ public class GameAction {
   @OnDelete(action = OnDeleteAction.CASCADE)
   private GamePlayer target;
 
+  /** The real target after the ferryman's swap; null = same as target. */
+  @ManyToOne(fetch = FetchType.LAZY, optional = true)
+  @JoinColumn(name = "landed_on_id")
+  @OnDelete(action = OnDeleteAction.CASCADE)
+  private GamePlayer landedOn;
+
   @Column(nullable = false)
   private int round;
 
@@ -83,4 +89,9 @@ public class GameAction {
 
   /** For INVESTIGATE, LOOK and POINT not blocked: the answer given in the morning (true = wolf). Null otherwise. */
   private Boolean seenWolf;
+
+  /** NOBODY_HOME, INVITED or SCORED (see ActionOutcome). Null when nothing special happened. */
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20)
+  private ActionOutcome outcome;
 }

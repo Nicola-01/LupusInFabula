@@ -11,6 +11,7 @@ import dev.busato.lupus.repository.GameActionRepository;
 import dev.busato.lupus.repository.GameRepository;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -55,14 +56,29 @@ public class InsightService {
 
   /**
    * The rounds in which a player was blocked (a BLOCK that landed on him, with or without an action of his);
-   * none with ILLUSIONIST_BLOCK, where the blocked does not know (rule 23).
+   * none with ILLUSIONIST_BLOCK, where the blocked does not know (rule 23). A block on an explorer who explored
+   * that round is not shown either: the exploration ignores the illusionist (regola 27).
    */
   private static List<BlockedResponse> blocked(Game game, UUID viewerId, List<GameAction> log) {
     if (game.getSettings().contains(GameSetting.ILLUSIONIST_BLOCK)) return List.of();
     return log.stream()
         .filter(a -> a.getType() == ActionType.BLOCK && !a.isBlocked() && a.getTarget() != null)
+        .filter(a -> !exploredAnyway(a, log))
         .filter(a -> RoleVisibility.seesAnswersOf(game, viewerId, a.getTarget().getPlayer().getId()))
         .map(a -> new BlockedResponse(a.getTarget().getPlayer().getUsername(), a.getRound()))
         .toList();
+  }
+
+  /**
+   * True if the blocked player made an EXPLORE that round that was not blocked (regola 27). Old rows with a blocked
+   * EXPLORE do not count, so those games keep showing the block.
+   */
+  private static boolean exploredAnyway(GameAction block, List<GameAction> log) {
+    return log.stream()
+        .anyMatch(a -> a.getType() == ActionType.EXPLORE
+            && !a.isBlocked()
+            && a.getActor() != null
+            && Objects.equals(a.getRound(), block.getRound())
+            && Objects.equals(a.getActor().getPlayer().getId(), block.getTarget().getPlayer().getId()));
   }
 }

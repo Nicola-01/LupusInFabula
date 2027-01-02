@@ -443,7 +443,7 @@ Regole in `rules.md` (regola 43, MASTER_FREE B). Il mazzo pubblico decide: senza
 - MASTER_FREE, attacco del branco intero (mazzo collettivo, due lupi normali vivi): due lupi con `actor` diverso e la stessa vittima → la notte si risolve (VOTE). Il server sostituisce l'`actor` con il primo lupo vivo per posto che può attaccare; la riga salvata è quella. Un lupo solo con la stessa vittima non basta: l'altro deve confermare.
 - `ActionsResponse.pack`: per un membro vivo del branco, di notte in MASTER_FREE e finché il branco può attaccare, i lupi vivi per posto (anche il cucciolo e il dorky entrato). Per tutti gli altri (veggente, passante, morto, anonimo), giorno, notte senza attacco possibile e partite con master: `[]`.
 - `LogEntryResponse.actors`: una riga `MAUL` in attacco collettivo → il branco vivo all'inizio di quella notte (`Table.packAt`), per posto. Ogni altra riga → l'attore singolo. Se l'attore è nascosto (per esempio la peste di giorno) → `[]`.
-  Visibilità delle righe invariata: un passante non vede nessuna riga di notte (`publicLog`).
+  Visibilità delle righe invariata: un passante non vede nessuna riga di notte (`visibleLog`).
   Limite noto: con l'attaccante che decide (sezione 27) la riga `MAUL` del mazzo collettivo mostra ancora tutto il branco, perché il log non ricalcola la regola per la notte passata.
 - `Table.packAt(round)`: alla notte di `round` sono nel branco i lupi, il berserker, l'esploratore e il cucciolo vivi; il dorky se ha indicato un seat del branco (lupo, berserker, esploratore, cucciolo) in un round **precedente**, o se nessuno di questi era vivo a inizio di quella notte. Un lupo morto di notte o di giorno nel suo round di morte è nel branco per la notte di quel round, e fuori dopo.
 - WebSocket: la bozza parziale di un lupo (`{"attack":"MAUL","actor":null,"targets":[]}`) è inoltrata; `attack` fuori dai tre valori, tre `targets`, o `draft` come array: ignorati (sezione 24).
@@ -526,3 +526,115 @@ A partita in corso, l'unzione di notte (la `PLAGUE` di notte, non bloccata) è p
 - Tramonto: l'unzione finisce a fine giorno. Il giorno dopo `anointed` è di nuovo calcolato da zero (solo le unzioni della notte nuova).
 - Segnalazioni (MASTER_FREE): la segnalazione di un giocatore morto non conta né per la soglia né in `plagueReports`; se muore, sparisce dalla lista l'unto che aveva segnalato (`MasterFreeFlowTest`, `plague_reportsOfADeadReporterDoNotCount`).
 - Partita finita: `anointed` è `false` per tutti, e le righe di notte restano visibili a tutti come sempre (sezione 8).
+
+## 34. Undici ruoli nuovi (sorvegliante ... scommettitore) — `da testare` (base in `NewRolesNightTest`, `NewRolesFlowTest`)
+
+Regole in `rules.md` §12, 60-73; contratto in `new-roles-api.md`. Il Ladro non è incluso. Le partite di test hanno
+mazzi bilanciati (almeno 2 buoni ogni 7 posti, 3 ogni 8-9; un solo cattivo fino a 8 posti).
+
+**Notte e azioni**
+- Ogni ruolo manda la sua azione dalla prima notte: `WATCH`, `TRACK`, `VISIT` (facoltativa: `target: null` = resta a casa),
+  `MAUL` (lupo artificiere, come il lupo), `SWAP` (2 bersagli diversi, anche se stesso), `INVITE`, `DISGUISE`, `SCAVENGE`,
+  `CHARM` (1 bersaglio; 2 da 8 giocatori), `BET` (finché non ha una scommessa valida). Il boia non manda nulla.
+- Ogni azione con bersaglio è una visita alla casa reale, anche bloccata o vuota; `INVITE` non lo è (va l'invitato).
+- Un ruolo che manda il numero sbagliato di bersagli (MASTER_FREE): `400`, nessuna conferma salvata. Il secondo invio
+  della stessa notte: `409`.
+- `count` in `GET /game/actions`: `SWAP` 2, `RAGE` 2, `CHARM` 1 o 2 (2 da 8 giocatori), gli altri 1. Lo `SLEEP` 1.
+
+**Traghettatore** (`SWAP` ai bersagli A e B)
+- Input: traghettatore su A e B, lupo su A. Output: il lupo arriva su B; B muore se è lui il bersaglio dell'attacco.
+- Il log del master: `target` = A, `landedOn` = B. Il lupo vede `target` = A e `landedOn` null (non è avvisato).
+- Lo scambio non vale per `BLOCK`, `SWAP`, `POINT`, `LOOK`, `WATCH`, `TRACK`.
+- Scambio su se stesso (oste o cortigiana finiti su se stessi): nessun effetto.
+- Branco che finisce su un proprio membro: quel membro muore.
+
+**Casa vuota e oste**
+- Invitato dall'oste: la sua azione non ha effetto, esito `INVITED` (la vede solo lui); non è una visita. `BLOCK` e
+  `SWAP` avvengono prima dell'invito e valgono. `WATCH`, `TRACK`, `BET`, `POINT`, `LOOK`, `SCAVENGE`: `INVITED` per
+  l'invitato, nessuna risposta.
+- Cortigiana fuori casa (non bloccata): l'azione su di lei fallisce con `NOBODY_HOME`; se un attacco del branco uccide
+  il padrone di casa, muore anche lei, a meno che il padrone sia protetto o immune (si salvano entrambi).
+- Se attaccano la cortigiana fuori casa, lei non muore. Se la cortigiana va da un membro del branco, muore.
+- Se la cortigiana è bloccata resta a casa e lì può morire.
+- Un attacco del branco che uccide l'oste uccide anche l'invitato.
+
+**Sorvegliante e pedinatore**
+- Sorvegliante su X: il giorno dopo riceve i nomi di chi è andato a casa di X quella notte (lui escluso), anche bloccati.
+  Mai i ruoli. Se è invitato o bloccato: nessun nome.
+- Pedinatore su X: riceve dove è andato X (0, 1 o 2 case, distinte). Un lupo che non attacca non risulta da nessuna parte.
+- Nel log `seen` vale solo sulle righe `WATCH` e `TRACK`: `[]` = nessuno, `null` = riga bloccata, invitata, o non visibile.
+  `seen` non è mai valorizzato sulla bozza di una notte non chiusa.
+
+**Falsario**
+- Veggente su un truccato: risposta invertita. Il medium di un truccato: risposta vera. Il criceto sondato muore lo stesso.
+
+**Avvoltoio**
+- Un punto (`SCORED`) se il bersaglio muore quella notte per qualunque causa e l'avvoltoio è vivo e non bloccato o invitato.
+- `pointsNeeded` = 2 fino a 8 posti, 3 da 9; visibile all'avvoltoio, al master e a fine partita, `null` per gli altri.
+
+**Boia**
+- Il bersaglio è un buono scelto dall'hash dell'id partita (uno dei buoni); `HUNTED` (round 1) c'è dall'inizio
+  della partita, anche durante la prima notte aperta, e solo al boia (o al master, o a fine partita). Un rewind non lo
+  toglie. Vince se il bersaglio muore al rogo mentre il boia è vivo.
+
+**Pifferaio**
+- `CHARMED` su ogni incantato, `owner` il pifferaio. L'incantato vede il suo segno con `owner` null, mai chi l'ha incantato.
+- Vince quando è vivo e tutti gli altri vivi sono incantati; controllato dopo ogni morte e ogni notte.
+
+**Scommettitore**
+- Vale la prima scommessa non bloccata e non invitata; `BET` visibile solo a lui (e al master, o a fine partita).
+- Il puntato non vede il `BET` (solo lo scommettitore); vede il `CHARMED` solo se è incantato.
+
+**Segni: `GET /game/marks/{publicId}`** (pubblico; 404 per partita inesistente)
+- Tutto per il master (partita con master) e a fine partita. Altrimenti: i propri segni (`owner` = te), i `CHARMED` su di
+  te (`owner` null) e gli `INVITED` su di te (`owner` = oste). Anonimo o spettatore: `marks: []`.
+- Ordine: per `round`, poi ordine del log; `HUNTED` per primo.
+- Rewind (`PREVIOUS_PHASE`) di una notte: i suoi segni spariscono (sono calcolati dal log), tranne `HUNTED` che resta (c'è dall'inizio).
+
+**Log: `landedOn`, `outcome`, `seen`** (`GET /game/logs/{publicId}`)
+- `landedOn`: solo master e fine partita.
+- `outcome`: a chi vede l'azione (l'attore; il master e fine partita vedono tutto).
+- Una peste di notte caduta altrove: per tutti gli altri `target` è il bersaglio reale, anche per lo spargitore.
+- Giorno: `landedOn`, `outcome`, `seen` sempre `null`.
+- Un'unzione non bloccata e senza `outcome` è pubblica, anche se caduta altrove.
+
+**Alcuni casi limite**
+- Oste con un solo altro vivo, invitato ieri: nessuna azione per l'oste (la notte si può chiudere con `SLEEP` in MASTER_FREE).
+- Cortigiana che sceglie `null`: resta a casa, nessuna visita. Non è un errore.
+- Due `SWAP` con lo stesso bersaglio: 400.
+
+## 35. Voti verso un unto che muore (MASTER_FREE) — `da testare` (base in `MasterFreeEdgeFlowTest`)
+
+Quando le segnalazioni uccidono l'unto durante `VOTE`, `BALLOT_1` o `BALLOT_2` e la sottofase non cambia:
+- i voti già dati **verso** il morto in quella sottofase si cancellano: chi li aveva dati può votare di nuovo (200, non
+  409), e la sottofase aspetta il suo nuovo voto. Un nuovo voto verso il morto: 400;
+- gli altri voti restano: chi li ha dati e vota di nuovo riceve 409;
+- in `VOTE` vale anche per i fantasmi (anche loro rivotano), e il voto **dato** dal morto resta valido. Il morto che non
+  aveva ancora votato deve votare. Se il morto aveva votato un altro, il suo voto conta;
+- nei ballottaggi il voto dato dal morto non conta;
+- se al ballottaggio il morto era l'ultimo votante mancante, i voti si contano nella stessa richiesta: `deaths` ha prima
+  il morto di peste, poi l'eventuale morto al rogo; con un pareggio si passa a `BALLOT_2` (o vale la regola del secondo);
+- `TIMEOUT` dopo la morte: 200, chi aveva votato il morto riceve un voto a caso valido come chi non ha votato;
+- il messaggio WebSocket `votes` dopo la morte non contiene più i voti verso il morto;
+- se la morte fa vincere qualcuno, o lascia un solo candidato, vale quanto già scritto (fine partita, rogo).
+
+## 36. Conteggio delle conferme (MASTER_FREE) — `da testare`
+
+`GET /game/actions` in MASTER_FREE dà `confirmed` su `confirmTotal`:
+- di notte il totale sono i giocatori vivi; ogni SLEEP o azione propria conta +1;
+- un solo lupo decide l'attacco: dal branco il conteggio non sale finché lui non conferma; poi tutti i membri vivi del branco contano insieme;
+- attacco di tutto il branco: ogni membro conta quando manda la sua riga, quindi il conteggio può arrivare al totale mentre le vittime sono diverse e la notte resta aperta;
+- in `VOTE`/ballottaggi il totale sono i votanti di quel passo (fantasmi compresi in VOTE), +1 per ogni voto; un rapporto di peste non conta;
+- dopo una morte per peste i voti cancellati escono dal conteggio;
+- in `EXTRA`, con un master e a fine partita: `0`/`0`;
+- gli stessi numeri per ogni giocatore seduto; dopo la risoluzione del passo il conteggio riparte da 0.
+
+## 37. L'esplorazione ignora l'illusionista — `da testare` (base in `NightResolverTest`, `InsightsFlowTest`)
+
+- BLOCK su un esploratore + suo `EXPLORE` su un contadino: il contadino muore; la riga `EXPLORE` ha `blocked = false`; l'esploratore non è in `toldBlocked`.
+- Lo stesso esploratore non compare in `GET /game/insights` nel campo `blocked` (né per lui né per il master); l'esplorazione è consumata (non si può ripetere).
+- BLOCK su un esploratore + suo `MAUL`: nessuna morte, la riga `MAUL` ha `blocked = true`, l'esploratore è in `toldBlocked` e in `blocked` degli insights.
+- Criceto mannaro ed hobbit restano immuni all'esplorazione come prima; `NOBODY_HOME` e `INVITED` hanno lo stesso effetto di prima anche sull'`EXPLORE`.
+- La visita dell'illusionista all'esploratore conta ancora (la sua azione di blocco non cambia).
+- Righe vecchie con un `EXPLORE` `blocked = true` restano bloccate e consumate: il blocco compare in `blocked` degli insights.
+- La furia bloccata (`RAGE`) non cambia: il berserker bloccato sopravvive e la furia è sprecata.

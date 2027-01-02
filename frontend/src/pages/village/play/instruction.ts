@@ -39,6 +39,8 @@ export type InstructionInput = {
   plagueReport: boolean;
   /** Type of the first entry still to choose (the night plague included), null when nothing is left. */
   activeType: string | null;
+  /** Targets of that entry (default 1): a CHARM with two asks for two players. */
+  count?: number;
 };
 
 // one line per action type (keys are literal so the i18n check sees them)
@@ -51,6 +53,15 @@ const ACT: Record<string, MessageKey> = {
   POINT: "instruction.act.POINT",
   REVENGE: "instruction.act.REVENGE",
   PLAGUE: "instruction.act.PLAGUE",
+  WATCH: "instruction.act.WATCH",
+  TRACK: "instruction.act.TRACK",
+  VISIT: "instruction.act.VISIT",
+  SWAP: "instruction.act.SWAP",
+  INVITE: "instruction.act.INVITE",
+  DISGUISE: "instruction.act.DISGUISE",
+  SCAVENGE: "instruction.act.SCAVENGE",
+  CHARM: "instruction.act.CHARM",
+  BET: "instruction.act.BET",
 };
 const join = (names: string[]) => names.join(", ");
 
@@ -100,5 +111,6 @@ export function instruction(i: InstructionInput): Instruction {
   }
   if (i.confirmed) return { key: "instruction.confirmed", tone: "wait" };
   if (i.activeType === null) return { key: "instruction.ready", tone: "ready" };
+  if (i.activeType === "CHARM" && (i.count ?? 1) > 1) return { key: "instruction.act.CHARM2", tone: "act" };
   return { key: ACT[i.activeType] ?? "instruction.act.other", tone: "act" };
 }

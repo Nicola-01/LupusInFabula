@@ -1,63 +1,71 @@
 import type { S } from "@/api/types";
-import { ballotCandidates, rank, stepCounts } from "@/pages/replay/buildReplay";
+import { ballotCandidates, buildReplay, newlyAnointed, rank, stepCounts, type ReplayStep } from "@/pages/replay/buildReplay";
 
 type Status = S["GameStatusResponse"];
 type Player = S["GamePlayerResponse"];
 type Log = S["LogEntryResponse"];
-type Play = S["PlayResponse"];
+type Insights = S["InsightsResponse"];
 
-/** The banner's data: the server's play result, plus the usernames newly anointed by the plague (from the public `anointed` flag). */
-export type StepResult = Play & { anointed: string[] };
-
-/** One load of the game: what the page reads from the server (public data only). */
-export type Snapshot = { status: Status; players: Player[]; logs: Log[] };
-
-const VOTE_SUBPHASES: string[] = ["VOTE", "BALLOT_1", "BALLOT_2"];
-/** A round position as one number: rounds first, then the subphase order. */
-export const position = (s: Status) => s.round * 10 + rank(s.subphase);
+/** The result strip: the closed step (the last one finished), plus the deaths and anointings already recorded in the open one. */
+export type StepResult = {
+  round: number;
+  subphase: Status["subphase"];
+  winner: Status["winner"];
+  deaths: string[];
+  eliminated: string | null;
+  anointed: string[];
+  candidates: string[];
+  insights: S["PrivateInsightResponse"][];
+  blocked: string[];
+};
 
 /**
- * The result banner of a step that just closed, built from two consecutive loads (the same for every player with the page open).
- * Null when nothing was closed: no forward move, no new death, no new winner. insights and toldBlocked are private, so they stay empty.
- * anointed: the players anointed since the last load, in seat order (a new anointing is public).
+ * The result of the last closed step, derived from the game log alone (so a reload or a phone lock loses nothing).
+ * Null when no step is closed yet (first night). Insights and blocked are only filled after a night, and are the viewer's own:
+ * the caller passes the insights it got from the server.
  */
-export function stepResult(before: Snapshot, after: Snapshot): StepResult | null {
-  const b = before.status;
-  const a = after.status;
-  const moved = position(a) > position(b);
-  const newDead = after.players
-    .filter((p) => p.dead && !before.players.find((q) => q.username === p.username)?.dead)
-    .sort((x, y) => x.seat - y.seat);
-  const newAnointed = after.players
-    .filter((p) => p.anointed && !before.players.find((q) => q.username === p.username)?.anointed)
-    .sort((x, y) => x.seat - y.seat);
-  const newWinner = a.winner !== null && b.winner === null;
-  if (!moved && newDead.length === 0 && !newWinner) return null;
+export function stepResult(status: Status, players: Player[], logs: Log[], insights: Insights | null): StepResult | null {
+  const steps = buildReplay(logs, players, status.round);
+  const now = status.round * 10 + rank(status.subphase);
+  const position = (s: ReplayStep) => s.round * 10 + rank(s.subphase);
+  const closed = status.winner !== null ? steps.at(-1) : steps.filter((s) => position(s) < now).at(-1);
+  if (!closed) return null;
+  const closedIndex = steps.indexOf(closed);
+  // the step the game is in now: its deaths and anointings are already part of the summary
+  const openIndex = steps.findIndex((s) => position(s) === now);
+  const open = openIndex !== -1 && openIndex !== closedIndex ? steps[openIndex] : null;
+  const parts = open ? [closed, open] : [closed];
 
-  const newRows = after.logs.slice(before.logs.length);
-  let eliminated: string | null = null;
-  if (VOTE_SUBPHASES.includes(b.subphase)) {
-    // the stake: a new death in EXTRA, or the carpenter who survives it (a new LAST_CHANCE row)
-    eliminated = newDead.find((p) => p.deathSubphase === "EXTRA")?.username ?? newRows.find((l) => l.type === "LAST_CHANCE")?.actor ?? null;
-  }
+  const deaths = [...new Set(parts.flatMap((s) => s.deaths))];
+  // the stake: a death of EXTRA that no EXTRA plague or revenge of its round caused
+  const stakeDeath = deaths.find((name) => {
+    const p = players.find((q) => q.username === name);
+    return p?.deathSubphase === "EXTRA" && !logs.some((l) => l.round === p.deathRound && l.subphase === "EXTRA" && (l.type === "PLAGUE" || l.type === "REVENGE") && l.target === name);
+  });
+  // else the carpenter, who survives the stake (a LAST_CHANCE row)
+  const eliminated = stakeDeath ?? parts.flatMap((s) => s.logs).find((l) => l.type === "LAST_CHANCE")?.actor ?? null;
+
+  const anointed = [...new Set(parts.flatMap((s) => newlyAnointed(players, steps, steps.indexOf(s))))];
 
   // the ballot: two go on after the vote, one after the first ballot (as PastStep shows it)
-  let candidates: string[] = [];
-  if (moved && (a.subphase === "BALLOT_1" || a.subphase === "BALLOT_2") && (b.subphase === "VOTE" || b.subphase === "BALLOT_1")) {
-    const closed = after.logs.filter((l) => l.round === b.round && l.subphase === b.subphase);
-    candidates = ballotCandidates(stepCounts(closed), b.subphase === "VOTE" ? 2 : 1);
-  }
+  const candidates =
+    status.winner === null &&
+    closed.round === status.round &&
+    (status.subphase === "BALLOT_1" || status.subphase === "BALLOT_2") &&
+    (closed.subphase === "VOTE" || closed.subphase === "BALLOT_1")
+      ? ballotCandidates(stepCounts(closed.logs), closed.subphase === "VOTE" ? 2 : 1)
+      : [];
 
+  const night = closed.subphase === "NIGHT";
   return {
-    round: a.round,
-    phase: a.phase,
-    subphase: a.subphase,
-    winner: a.winner,
-    deaths: newDead.map((p) => p.username),
-    anointed: newAnointed.map((p) => p.username),
+    round: closed.round,
+    subphase: closed.subphase,
+    winner: status.winner,
+    deaths,
     eliminated,
+    anointed,
     candidates,
-    insights: [],
-    toldBlocked: [],
+    insights: night ? (insights?.insights.filter((i) => i.round === closed.round) ?? []) : [],
+    blocked: night ? (insights?.blocked.filter((b) => b.round === closed.round).map((b) => b.player) ?? []) : [],
   };
 }

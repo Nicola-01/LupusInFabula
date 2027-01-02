@@ -19,5 +19,14 @@ public enum ActionType {
   REVENGE,
   LAST_CHANCE,
   BLOWUP,
+  WATCH,
+  TRACK,
+  VISIT,
+  SWAP,
+  INVITE,
+  DISGUISE,
+  SCAVENGE,
+  CHARM,
+  BET,
   SLEEP
 }

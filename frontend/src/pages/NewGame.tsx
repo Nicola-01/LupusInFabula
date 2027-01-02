@@ -15,7 +15,7 @@ import { PlayersStep } from "./newGame/PlayersStep";
 import { RolesStep } from "./newGame/RolesStep";
 import { Stepper } from "./newGame/Stepper";
 import { SummaryStep } from "./newGame/SummaryStep";
-import { STEPS, buildCreateBody, parseStep, stepProblem, toProblem, totalOf, withForced, type Counts, type Problem, type SettingName, type StepKey } from "./newGame/helpers";
+import { STEPS, buildCreateBody, parseStep, prefillFrom, stepProblem, toProblem, totalOf, withForced, type Counts, type Problem, type SettingName, type StepKey } from "./newGame/helpers";
 import { useDeckActions } from "./newGame/useDeckActions";
 import { useNewGameData } from "./newGame/useNewGameData";
 
@@ -30,6 +30,10 @@ export function NewGame() {
   const [params, setParams] = useSearchParams();
   const { data, error: loadError, reloadDecks } = useNewGameData(!!session);
   const { saveDeck } = useDeckActions(reloadDecks);
+  const from = params.get("from");
+  const loggedIn = !!session;
+  const [prefill, setPrefill] = useState<{ id: string; failed: boolean } | null>(null);
+  const prefilling = !!from && prefill?.id !== from;
 
   const [players, setPlayers] = useState<string[]>([]);
   const [counts, setCounts] = useState<Counts>({});
@@ -43,7 +47,7 @@ export function NewGame() {
   const [dir, setDir] = useState<1 | -1>(1);
   const sentinel = useRef<HTMLDivElement>(null);
   // The sentinel only exists once the main JSX renders (after the early returns below), so the observer waits for `ready`.
-  const ready = !!session && !!data && !loadError;
+  const ready = !!session && !!data && !loadError && !prefilling;
 
   useEffect(() => {
     const el = sentinel.current;
@@ -52,6 +56,32 @@ export function NewGame() {
     io.observe(el);
     return () => io.disconnect();
   }, [ready]);
+
+  // ?from=<publicId>: start from the configuration of a past game. Runs once per game, so later edits are kept.
+  useEffect(() => {
+    if (!from || !loggedIn) return;
+    let active = true;
+    const id = encodeURIComponent(from);
+    Promise.all([
+      api.get<S["GameStatusResponse"]>(`/game/status/${id}`),
+      api.get<S["GamePlayerResponse"][]>(`/game/players/${id}`),
+      api.get<S["ConfigurationResponse"]>(`/game/configuration/${id}`),
+    ])
+      .then(([status, seats, configuration]) => {
+        if (!active) return;
+        const p = prefillFrom(status, seats, configuration);
+        setPlayers(p.players);
+        setCounts(p.counts);
+        setSettings(p.settings);
+        setTimerOn(p.timerMinutes !== null);
+        setMinutes(p.timerMinutes ?? DEFAULT_MINUTES);
+        setPrefill({ id: from, failed: false });
+      })
+      .catch(() => active && setPrefill({ id: from, failed: true }));
+    return () => {
+      active = false;
+    };
+  }, [from, loggedIn]);
 
   if (session === null) return <Navigate to="/login" replace />;
   if (session === undefined) return <Skeleton className="h-64 w-full" />;
@@ -62,7 +92,7 @@ export function NewGame() {
       </Alert>
     );
   }
-  if (!data) {
+  if (!data || prefilling) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-24 w-full" />
@@ -95,7 +125,11 @@ export function NewGame() {
   const goTo = (index: number) => {
     setReached(Math.max(furthest, index));
     setDir(index >= stepIndex ? 1 : -1);
-    setParams({ step: STEPS[index].key });
+    // keeps ?from= in the URL: Back must not restore it and refetch over the edits
+    setParams((p) => {
+      p.set("step", STEPS[index].key);
+      return p;
+    });
     window.scrollTo({ top: 0 });
   };
 
@@ -115,6 +149,11 @@ export function NewGame() {
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 pb-40">
       <PageTitle>{t("newGame.title")}</PageTitle>
+      {from && prefill?.failed && (
+        <Alert variant="destructive">
+          <AlertDescription>{t("newGame.prefill.failed")}</AlertDescription>
+        </Alert>
+      )}
       <div ref={sentinel} aria-hidden="true" className="-mb-6 h-0" />
       <div
         className={cn(

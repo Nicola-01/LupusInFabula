@@ -622,6 +622,109 @@ class MasterFreeEdgeFlowTest {
     assertThat(isDead(game, seat4)).isTrue();
   }
 
+  /** Four reports on f2 from seats 1, 4, 6 and 7 (the fourth kills him): the answer of the fourth. */
+  private ResultActions fourReportsOn(String game, String s1, String s4, String s6, String s7, String f2) throws Exception {
+    report(s1, game, f2).andExpect(status().isOk());
+    report(s4, game, f2).andExpect(status().isOk());
+    report(s6, game, f2).andExpect(status().isOk());
+    return report(s7, game, f2);
+  }
+
+  // 11b (rule D in a vote: a vote for the plague victim is cast again)
+  @Test
+  void voteForAPlagueVictimIsCastAgain() throws Exception {
+    String game = create(PLAGUE_WOLF_FARMERS);
+    fixRoles(game, Role.PLAGUE_SPREADER, Role.WOLF, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String s1 = table.get(0);
+    String wolf = table.get(1);
+    String f1 = table.get(2);
+    String s4 = table.get(3);
+    String f2 = table.get(4);
+    String s6 = table.get(5);
+    String s7 = table.get(6);
+    plagueNight(game, s1, wolf, List.of(f1, f2, s4, s6, s7));
+    play(wolf, game, vote(wolf, f2)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(s7, game, vote(s7, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    // f2 dies in the vote: the wolf's vote for him goes, the vote of s7 stays
+    fourReportsOn(game, s1, s4, s6, s7, f2)
+        .andExpect(jsonPath("$.subphase").value("VOTE"))
+        .andExpect(jsonPath("$.deaths", contains(f2)));
+    play(s7, game, vote(s7, wolf)).andExpect(status().isConflict());
+    for (String voter : List.of(s1, f1, f2, s4, s6)) {
+      play(voter, game, vote(voter, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    }
+    play(wolf, game, vote(wolf, s4))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, s4)));
+  }
+
+  // 11c (rule D in a ballot: the vote for the plague victim is cast again)
+  @Test
+  void ballotVoteForAPlagueVictimIsCastAgain() throws Exception {
+    String game = create(PLAGUE_WOLF_FARMERS);
+    fixRoles(game, Role.PLAGUE_SPREADER, Role.WOLF, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String s1 = table.get(0);
+    String wolf = table.get(1);
+    String f1 = table.get(2);
+    String s4 = table.get(3);
+    String f2 = table.get(4);
+    String s6 = table.get(5);
+    String s7 = table.get(6);
+    plagueNight(game, s1, wolf, List.of(f1, f2, s4, s6, s7));
+    for (String voter : List.of(s1, f1, f2, s4, s6)) {
+      play(voter, game, vote(voter, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    }
+    play(s7, game, vote(s7, s4)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    play(wolf, game, vote(wolf, f2))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, f2, s4)));
+    // the ballot voters are the alive non-candidates: the spreader, s6 and s7
+    play(s1, game, vote(s1, f2)).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    // f2 dies in the ballot: his candidacy goes, the vote of the spreader for him goes too
+    fourReportsOn(game, s1, s4, s6, s7, f2)
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, s4)));
+    play(s1, game, vote(s1, wolf))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    play(s6, game, vote(s6, wolf)).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    play(s7, game, vote(s7, s4)).andExpect(jsonPath("$.winner").value("FARMERS"));
+  }
+
+  // 11d (rule D: the last missing voter of a ballot dies of the plague: the ballot is counted now)
+  @Test
+  void ballotCountsWhenThePlagueKillsTheLastMissingVoter() throws Exception {
+    String game = create(PLAGUE_WOLF_FARMERS);
+    fixRoles(game, Role.PLAGUE_SPREADER, Role.WOLF, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER, Role.FARMER);
+    List<String> table = everyone(game);
+    String s1 = table.get(0);
+    String wolf = table.get(1);
+    String f1 = table.get(2);
+    String s4 = table.get(3);
+    String f2 = table.get(4);
+    String s6 = table.get(5);
+    String s7 = table.get(6);
+    plagueNight(game, s1, wolf, List.of(f1, f2, s4, s6, s7));
+    for (String voter : List.of(s1, f1, f2, s4, s6, s7)) {
+      play(voter, game, vote(voter, wolf)).andExpect(jsonPath("$.subphase").value("VOTE"));
+    }
+    play(wolf, game, vote(wolf, s4))
+        .andExpect(jsonPath("$.subphase").value("BALLOT_1"))
+        .andExpect(jsonPath("$.candidates", containsInAnyOrder(wolf, s4)));
+    // f2 is the only ballot voter still missing
+    for (String voter : List.of(s1, s6, s7)) {
+      play(voter, game, vote(voter, wolf)).andExpect(jsonPath("$.subphase").value("BALLOT_1"));
+    }
+    fourReportsOn(game, s1, s4, s6, s7, f2)
+        .andExpect(jsonPath("$.winner").value("FARMERS"))
+        .andExpect(jsonPath("$.deaths", contains(f2, wolf)));
+    assertThat(isDead(game, f2)).isTrue();
+    assertThat(isDead(game, wolf)).isTrue();
+  }
+
   // 12 (rewind)
   @Test
   void rewindClearsPackPendingConfirmations() throws Exception {

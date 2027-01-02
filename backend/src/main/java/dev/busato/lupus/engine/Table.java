@@ -1,5 +1,6 @@
 package dev.busato.lupus.engine;
 
+import dev.busato.lupus.model.ActionOutcome;
 import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.GameSetting;
 import dev.busato.lupus.model.Role;
@@ -9,23 +10,31 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** The game in memory: what the resolvers need, built by the service from the database. Immutable. */
 public final class Table {
 
   /** Roles that are always in the pack: they see each other and maul together. */
-  public static final Set<Role> CORE_PACK = EnumSet.of(Role.WOLF, Role.BERSERKER, Role.EXPLORER);
+  public static final Set<Role> CORE_PACK = EnumSet.of(Role.WOLF, Role.BERSERKER, Role.EXPLORER, Role.WOLF_BOMBER);
 
   /** The core pack and the puppy: the seats the dorky points at to join (rules.md 12, 19). */
-  private static final Set<Role> WOLF_SIDE = EnumSet.of(Role.WOLF, Role.BERSERKER, Role.EXPLORER, Role.PUPPY);
+  private static final Set<Role> WOLF_SIDE = EnumSet.of(Role.WOLF, Role.BERSERKER, Role.EXPLORER, Role.WOLF_BOMBER, Role.PUPPY);
 
   private final int round;
   private final List<Seat> seats;
   private final List<PastAction> history;
   private final Set<GameSetting> settings;
+  /** The seat the hangman must see burnt (chosen at the start of the game); null if there is no hangman. */
+  private final Integer hangmanTarget;
 
   public Table(int round, List<Seat> seats, List<PastAction> history, Set<GameSetting> settings) {
+    this(round, seats, history, settings, null);
+  }
+
+  public Table(int round, List<Seat> seats, List<PastAction> history, Set<GameSetting> settings, Integer hangmanTarget) {
     this.round = round;
+    this.hangmanTarget = hangmanTarget;
     this.seats = seats.stream().sorted(Comparator.comparingInt(Seat::seat)).toList();
     this.history = List.copyOf(history);
     EnumSet<GameSetting> copy = EnumSet.noneOf(GameSetting.class);
@@ -50,6 +59,11 @@ public final class Table {
     return settings;
   }
 
+  /** The seat the hangman must see burnt, or null. */
+  public Integer hangmanTarget() {
+    return hangmanTarget;
+  }
+
   /** Throws IllegalArgumentException if there is no such seat. */
   public Seat seat(int seat) {
     return seats.stream()
@@ -65,7 +79,7 @@ public final class Table {
         .toList();
     List<PastAction> newHistory = new ArrayList<>(history);
     newHistory.add(extra);
-    return new Table(round, changed, newHistory, settings);
+    return new Table(round, changed, newHistory, settings, hangmanTarget);
   }
 
   /** Alive seats, by seat. */
@@ -144,5 +158,34 @@ public final class Table {
 
   public boolean isFirstNight() {
     return round == 1;
+  }
+
+  /** The seats charmed by the piper: landed targets of his CHARM rows that were not blocked nor sent away. */
+  public Set<Integer> charmed() {
+    return history.stream()
+        .filter(p -> p.type() == ActionType.CHARM && !p.blocked() && p.outcome() == null && p.landed() != null)
+        .map(PastAction::landed)
+        .collect(Collectors.toUnmodifiableSet());
+  }
+
+  /** The seat of the gambler's valid bet (the landed one of the first BET not blocked nor sent away), or null. */
+  public Integer bet() {
+    return history.stream()
+        .filter(p -> p.type() == ActionType.BET && !p.blocked() && p.outcome() == null && p.landed() != null)
+        .map(PastAction::landed)
+        .findFirst()
+        .orElse(null);
+  }
+
+  /** The vulture's points so far: its SCAVENGE rows that scored. */
+  public long vulturePoints() {
+    return history.stream()
+        .filter(p -> p.type() == ActionType.SCAVENGE && p.outcome() == ActionOutcome.SCORED)
+        .count();
+  }
+
+  /** The points that make the vulture win: 2 up to 8 seats, 3 from 9. */
+  public long vulturePointsNeeded() {
+    return seats.size() <= 8 ? 2 : 3;
   }
 }

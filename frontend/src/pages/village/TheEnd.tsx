@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import type { RoleType, S } from "@/api/types";
+import { Button } from "@/components/ui/button";
 import { Ornament, Panel, RoleCard, UserToken, factionOf } from "@/components/lupus";
 import { useFitText } from "@/components/lupus/useFitText";
 import { useRoles } from "@/lib/useRoles";
@@ -23,7 +25,7 @@ function WinnerName({ name }: { name: string }) {
 }
 
 /** Game over chapter: the winners. The story of the game is the timeline above, the revealed roles are on the table below. */
-export function TheEnd({ status, players }: { status: Status; players: Player[] }) {
+export function TheEnd({ status, players, canRepeat }: { status: Status; players: Player[]; canRepeat: boolean }) {
   const roles = useRoles();
   const { t, lang } = useI18n();
   // the entrance plays once: the panel is hidden and shown again when the storyline moves (Activity), without replaying it
@@ -78,6 +80,14 @@ export function TheEnd({ status, players }: { status: Status; players: Player[] 
         {t("game.end.started", { date: formatDate(status.startedAt, lang) })}
         {status.endedAt && <> · {t("game.end.ended", { date: formatDate(status.endedAt, lang) })}</>}
       </p>
+      {canRepeat && (
+        <Button asChild variant="outline" className={cn("min-h-11", IN, "duration-700 delay-[1500ms]")}>
+          <Link to={`/village/new?from=${status.publicId}&step=summary`}>
+            <i className="fas fa-redo" aria-hidden="true" />
+            {t("game.end.again")}
+          </Link>
+        </Button>
+      )}
     </Panel>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { S } from "@/api/types";
 import type { Option, Options, Picks } from "./playState";
 import {
   hasSendableEntry,
@@ -19,13 +20,17 @@ import {
   voteBody,
   voteCounts,
   votesReady,
+  yesterdayTarget,
 } from "./playState";
 
-const maul: Option = { type: "MAUL", actors: ["anna", "bob"], targets: ["carl", "dina"], collective: false, required: true };
-const look: Option = { type: "LOOK", actors: ["eva"], targets: ["carl"], collective: false, required: false };
-const sleep: Option = { type: "SLEEP", actors: ["fra"], targets: [], collective: false, required: true };
-const plague: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl"], collective: false, required: false };
-const voteOpt: Option = { type: "VOTE", actors: ["anna", "eva"], targets: ["carl", "dina"], collective: false, required: true };
+const log = (fields: object) => fields as S["LogEntryResponse"];
+const player = (username: string, dead = false) => ({ username, dead }) as S["GamePlayerResponse"];
+
+const maul: Option = { type: "MAUL", actors: ["anna", "bob"], targets: ["carl", "dina"], count: 1, collective: false, required: true };
+const look: Option = { type: "LOOK", actors: ["eva"], targets: ["carl"], count: 1, collective: false, required: false };
+const sleep: Option = { type: "SLEEP", actors: ["fra"], targets: [], count: 1, collective: false, required: true };
+const plague: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl"], count: 1, collective: false, required: false };
+const voteOpt: Option = { type: "VOTE", actors: ["anna", "eva"], targets: ["carl", "dina"], count: 1, collective: false, required: true };
 
 const night = (actions: Option[]): Options => ({
   round: 1,
@@ -35,6 +40,8 @@ const night = (actions: Option[]): Options => ({
   pack: [],
   pending: [],
   plagueReports: [],
+  confirmed: 0,
+  confirmTotal: 0,
 });
 const vote = (actions: Option[]): Options => ({ ...night(actions), phase: "DAY", subphase: "VOTE" });
 
@@ -60,7 +67,7 @@ describe("initialPicks / initialVotes", () => {
   });
 
   it("keeps the drafted votes that are still valid: voter and target both in the VOTE entry", () => {
-    const o = vote([{ type: "VOTE", actors: ["a", "b", "c"], targets: ["a", "b"], collective: false, required: true }]);
+    const o = vote([{ type: "VOTE", actors: ["a", "b", "c"], targets: ["a", "b"], count: 1, collective: false, required: true }]);
     expect(initialVotes(o, { a: "b", b: "dead", dead: "a" })).toEqual({ a: "b", b: null, c: null });
   });
 });
@@ -68,8 +75,8 @@ describe("initialPicks / initialVotes", () => {
 describe("onlyMyVote", () => {
   it("keeps only my own voter in the VOTE entry and leaves the other entries alone", () => {
     const o = night([
-      { type: "VOTE", actors: ["a", "b", "c"], targets: ["x"], collective: false, required: true },
-      { type: "MAUL", actors: ["a", "b"], targets: ["x"], collective: false, required: true },
+      { type: "VOTE", actors: ["a", "b", "c"], targets: ["x"], count: 1, collective: false, required: true },
+      { type: "MAUL", actors: ["a", "b"], targets: ["x"], count: 1, collective: false, required: true },
     ]);
     const r = onlyMyVote(o, "b");
     expect(r.actions[0].actors).toEqual(["b"]);
@@ -219,7 +226,7 @@ describe("arrows and counts", () => {
 
 describe("collective MAUL and RAGE two targets", () => {
   it("a collective MAUL is pre-filled with the first actor and draws one arrow per actor", () => {
-    const o = night([{ type: "MAUL", actors: ["anna", "bob"], targets: ["carl"], collective: true, required: true }]);
+    const o = night([{ type: "MAUL", actors: ["anna", "bob"], targets: ["carl"], count: 1, collective: true, required: true }]);
     const p = initialPicks(o);
     expect(p[0].actor).toBe("anna");
     expect(tapForEntry(o, p, 0, "bob")).toBe(p);
@@ -232,7 +239,7 @@ describe("collective MAUL and RAGE two targets", () => {
   });
 
   it("RAGE takes two different targets and sends two rows; done only with two", () => {
-    const rage: Option = { type: "RAGE", actors: ["hal"], targets: ["carl", "dina", "eva"], collective: false, required: true };
+    const rage: Option = { type: "RAGE", actors: ["hal"], targets: ["carl", "dina", "eva"], count: 2, collective: false, required: true };
     const o = night([rage]);
     let p = initialPicks(o);
     p = tapForEntry(o, p, 0, "carl");
@@ -261,8 +268,8 @@ describe("pendingArrows of a pack choice", () => {
 });
 
 describe("plague and sheriff", () => {
-  const plagueNight: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl", "gio"], collective: false, required: true };
-  const shot: Option = { type: "SHOT", actors: ["sam"], targets: ["carl"], collective: false, required: false };
+  const plagueNight: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl", "gio"], count: 1, collective: false, required: true };
+  const shot: Option = { type: "SHOT", actors: ["sam"], targets: ["carl"], count: 1, collective: false, required: false };
 
   it("at night the spreader anoints by tap, and the row goes in the body", () => {
     const o = night([plagueNight]);
@@ -294,14 +301,14 @@ describe("plague and sheriff", () => {
   it("nothing to send: no entry at all; SLEEP and an optional REVENGE count", () => {
     expect(hasSendableEntry(night([]))).toBe(false);
     expect(hasSendableEntry(night([sleep]))).toBe(true);
-    const revenge: Option = { type: "REVENGE", actors: ["ugo"], targets: ["carl"], collective: false, required: false };
+    const revenge: Option = { type: "REVENGE", actors: ["ugo"], targets: ["carl"], count: 1, collective: false, required: false };
     expect(hasSendableEntry(night([revenge]))).toBe(true);
   });
 });
 
 describe("plagueTargets", () => {
   const day = (actions: Option[], extra: Partial<Options> = {}): Options => ({ ...night(actions), phase: "DAY", subphase: "EXTRA", ...extra });
-  const dayPlague: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl"], collective: false, required: false };
+  const dayPlague: Option = { type: "PLAGUE", actors: ["gio"], targets: ["carl"], count: 1, collective: false, required: false };
   const sent = (p: Partial<Options["pending"][number]>): Options["pending"][number] => ({ actor: "gio", sender: "gio", target: "carl", type: "PLAGUE", ...p });
 
   it("is empty at night", () => {
@@ -342,3 +349,135 @@ describe("plagueTargets", () => {
   });
 });
 
+
+describe("count: SWAP and CHARM", () => {
+  const swap: Option = { type: "SWAP", actors: ["fer"], targets: ["anna", "bob", "carl"], count: 2, collective: false, required: true };
+  const charm = (count: number): Option => ({ type: "CHARM", actors: ["pip"], targets: ["anna", "bob", "carl"], count, collective: false, required: true });
+
+  it("SWAP needs two players and sends two rows", () => {
+    const o = night([swap]);
+    let p = tapForEntry(o, initialPicks(o), 0, "anna");
+    expect(isReady(o, p)).toBe(false);
+    expect(playBody(o, p)).toEqual({ actions: [] });
+    p = tapForEntry(o, p, 0, "bob");
+    expect(isReady(o, p)).toBe(true);
+    expect(playBody(o, p)).toEqual({
+      actions: [
+        { actor: "fer", type: "SWAP", target: "anna" },
+        { actor: "fer", type: "SWAP", target: "bob" },
+      ],
+    });
+  });
+
+  it("CHARM with count 1 is done with one player", () => {
+    const o = night([charm(1)]);
+    const p = tapForEntry(o, initialPicks(o), 0, "anna");
+    expect(isReady(o, p)).toBe(true);
+    expect(playBody(o, p)).toEqual({ actions: [{ actor: "pip", type: "CHARM", target: "anna" }] });
+    expect(tapForEntry(o, p, 0, "bob")[0]).toEqual({ actor: "pip", target: "bob", skip: false });
+  });
+
+  it("CHARM with count 2 needs two different players", () => {
+    const o = night([charm(2)]);
+    let p = tapForEntry(o, initialPicks(o), 0, "anna");
+    expect(isReady(o, p)).toBe(false);
+    expect(playBody(o, p)).toEqual({ actions: [] });
+    p = tapForEntry(o, p, 0, "bob");
+    expect(isReady(o, p)).toBe(true);
+    expect(playBody(o, p)).toEqual({
+      actions: [
+        { actor: "pip", type: "CHARM", target: "anna" },
+        { actor: "pip", type: "CHARM", target: "bob" },
+      ],
+    });
+    // tapping a chosen one removes it
+    p = tapForEntry(o, p, 0, "anna");
+    expect(isReady(o, p)).toBe(false);
+  });
+});
+
+describe("VISIT in MASTER_FREE", () => {
+  const visit: Option = { type: "VISIT", actors: ["liv"], targets: ["anna", "bob"], count: 1, collective: false, required: false };
+
+  it("nothing chosen: not ready, nothing sent", () => {
+    const o = night([visit]);
+    const p = initialPicks(o);
+    expect(isReady(o, p, true)).toBe(false);
+    expect(playBody(o, p, true)).toEqual({ actions: [] });
+  });
+
+  it("stay home: one VISIT row without target", () => {
+    const o = night([visit]);
+    const home: Picks = { 0: { ...initialPicks(o)[0], skip: true } };
+    expect(isReady(o, home, true)).toBe(true);
+    expect(playBody(o, home, true)).toEqual({ actions: [{ actor: "liv", type: "VISIT" }] });
+  });
+
+  it("a target: one VISIT row with it", () => {
+    const o = night([visit]);
+    const going = tapForEntry(o, initialPicks(o), 0, "anna");
+    expect(isReady(o, going, true)).toBe(true);
+    expect(playBody(o, going, true)).toEqual({ actions: [{ actor: "liv", type: "VISIT", target: "anna" }] });
+  });
+
+  it("with a master a skipped VISIT is left out, and it is not needed to be ready", () => {
+    const o = night([visit]);
+    const home: Picks = { 0: { ...initialPicks(o)[0], skip: true } };
+    expect(isReady(o, initialPicks(o))).toBe(true);
+    expect(playBody(o, home)).toEqual({ actions: [] });
+  });
+
+  it("tapping a player after staying home un-skips the visit", () => {
+    const o = night([visit]);
+    const home: Picks = { 0: { ...initialPicks(o)[0], skip: true } };
+    expect(tapForEntry(o, home, 0, "bob")[0]).toEqual({ actor: "liv", target: "bob", skip: false });
+  });
+});
+
+describe("yesterdayTarget", () => {
+  const invite: Option = { type: "INVITE", actors: ["oste"], targets: ["bob", "carl"], count: 1, collective: false, required: true };
+  const o = { ...night([invite]), round: 2 };
+  const yesterday = log({ round: 1, phase: "NIGHT", subphase: "NIGHT", type: "INVITE", actor: "oste", target: "anna" });
+  const everyone = [player("anna"), player("bob"), player("carl"), player("oste")];
+
+  it("names the living player I chose last night who is no longer a target", () => {
+    expect(yesterdayTarget(o, [yesterday], "oste", everyone)).toBe("anna");
+  });
+
+  it("null when that player is still a target now", () => {
+    const again: Option = { ...invite, targets: ["anna", "bob"] };
+    expect(yesterdayTarget({ ...o, actions: [again] }, [yesterday], "oste", everyone)).toBeNull();
+  });
+
+  it("null when that player is dead, or the choice was of another round or type, or not mine", () => {
+    expect(yesterdayTarget(o, [yesterday], "oste", [player("anna", true), player("bob")])).toBeNull();
+    expect(yesterdayTarget(o, [{ ...yesterday, round: 0 }], "oste", everyone)).toBeNull();
+    expect(yesterdayTarget(o, [{ ...yesterday, type: "VISIT" }], "oste", everyone)).toBeNull();
+    expect(yesterdayTarget(o, [yesterday], "bob", everyone)).toBeNull();
+    expect(yesterdayTarget(o, [yesterday], undefined, everyone)).toBeNull();
+  });
+
+  it("null when the first entry is not VISIT, INVITE or DISGUISE", () => {
+    expect(yesterdayTarget(night([look]), [yesterday], "oste", everyone)).toBeNull();
+  });
+});
+
+describe("arrows of SWAP and CHARM", () => {
+  const swap: Option = { type: "SWAP", actors: ["fer"], targets: ["anna", "bob"], count: 2, collective: false, required: true };
+
+  it("SWAP with two players draws one brass arrow between them, none with one", () => {
+    const o = night([swap]);
+    expect(pickArrows(o, { 0: { actor: "fer", target: "anna", target2: "bob", skip: false } })).toEqual([
+      { from: "anna", to: "bob", tone: "brass", both: true, place: true, icon: "fa-exchange-alt" },
+    ]);
+    expect(pickArrows(o, { 0: { actor: "fer", target: "anna", target2: null, skip: false } })).toEqual([]);
+  });
+
+  it("CHARM draws a charm arrow from the piper to each player", () => {
+    const o = night([{ type: "CHARM", actors: ["pip"], targets: ["anna", "bob"], count: 2, collective: false, required: true }]);
+    expect(pickArrows(o, { 0: { actor: "pip", target: "anna", target2: "bob", skip: false } })).toEqual([
+      { from: "pip", to: "anna", tone: "charm" },
+      { from: "pip", to: "bob", tone: "charm" },
+    ]);
+  });
+});

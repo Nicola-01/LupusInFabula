@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bentArrow, centroid, pathData, type Point, quadCubics, SEAT_RADIUS, selfLoop, seatPos, shrink } from "./geometry";
+import { besideHost, bentArrow, centroid, pathData, type Point, quadAt, quadCubics, SEAT_RADIUS, selfLoop, seatPos, shrink } from "./geometry";
 
 const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
 
@@ -193,5 +193,37 @@ describe("selfLoop", () => {
     expect(l[0].y).toBeLessThan(p.y);
     expect(l[9].y).toBeLessThan(p.y);
     expect(onCubic(l, 1, 0.5).y).toBeLessThan(l[0].y);
+  });
+});
+
+describe("besideHost", () => {
+  it("is about 13 units from the host, towards the centre, inside the table", () => {
+    const host = seatPos(0, 10);
+    const p = besideHost(host, 4.8);
+    close(Math.hypot(p.x - host.x, p.y - host.y), 13);
+    expect(Math.hypot(p.x - 50, p.y - 50)).toBeLessThan(Math.hypot(host.x - 50, host.y - 50));
+    expect(Math.hypot(p.x - 50, p.y - 50)).toBeLessThan(SEAT_RADIUS);
+  });
+
+  it("keeps two guests of one host at least 7 units apart", () => {
+    const host = seatPos(3, 10);
+    const a = besideHost(host, 4.8, 0, 2), b = besideHost(host, 4.8, 1, 2);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("goes to the side that goes up", () => {
+    const host = seatPos(4, 10); // lower right of the table
+    expect(besideHost(host, 4.8).y).toBeLessThan(host.y);
+  });
+});
+
+describe("quadAt", () => {
+  it("gives the middle of a quadratic and its direction", () => {
+    const q = { x1: 0, y1: 0, cx: 50, cy: 0, x2: 100, y2: 0 };
+    const { p, d } = quadAt(q, 0.5);
+    close(p.x, 50);
+    close(p.y, 0);
+    close(d.y, 0);
+    expect(d.x).toBeGreaterThan(0);
   });
 });

@@ -261,6 +261,10 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
 - `PendingResponse` e `PlagueReportResponse` usano nomi utente, non posti, come le altre risposte.
 - `ActionsResponse.pack`: i lupi vivi (nomi, per posto) quando il viewer è un membro vivo del branco e il branco può
   attaccare: serve a mostrare chi manca all'accordo. Altrimenti `[]`, e sempre `[]` nelle partite con master.
+- `ActionsResponse.confirmed` / `confirmTotal`: quanti hanno confermato sul totale atteso. Notte = tutti i vivi,
+  voto = i votanti (fantasmi compresi in VOTE), `0`/`0` in EXTRA, con master e a fine partita. Solo numeri, mai i nomi:
+  dire chi manca darebbe indizi sui ruoli. Se attacca un solo lupo, la sua conferma vale per tutto il branco (i compagni
+  non confermano).
 - `ActionOptionResponse.collective`: `true` solo sull'opzione `MAUL` in un attacco collettivo (mazzo senza illusionista
   né kamikaze). In quel caso l'`actor` inviato è ignorato dal server, ma resta obbligatorio nel JSON.
 
@@ -280,3 +284,13 @@ usato solo da `TIMER_EXTEND` e limitato a 1-10. Il `@Min`/`@Max` valgono anche q
   `actor`; vuota quando l'attore è nascosto. Il campo `actor` di un attacco collettivo è solo tecnico.
 - `UserGameResponse`: una partita finita di un giocatore, con i round, i posti al tavolo (`players`), il suo ruolo e se ha vinto (un pareggio non è mai una vittoria).
 - `RoleStatResponse` e `StatisticResponse`: partite giocate e vinte per ruolo, e partite da master.
+
+## Ruoli nuovi
+
+- `ActionOptionResponse.count`: quante righe (bersagli diversi) manda l'attore per quell'azione: 2 per `SWAP` e `RAGE`,
+  1 o 2 per `CHARM`, 1 per le altre. È l'ultimo campo perché il frontend lo legge senza cambiare gli altri.
+- `LogEntryResponse`: tre campi nuovi, tutti nullable (`@Schema(nullable = true)`): `landedOn` (bersaglio reale dopo lo
+  scambio, solo master e fine partita), `outcome` (`ActionOutcome`: casa vuota, invitato, punto), `seen` (liste di
+  username per WATCH e TRACK). Il significato e chi li vede sono in `service/README.md` e nel Javadoc del record.
+- `MarkResponse` e `MarksResponse`: un segno (`type`, `owner` nullable, `target`, `round`) e la lista con
+  `pointsNeeded` (nullable). Il `MarkType` è un enum in `model/`.

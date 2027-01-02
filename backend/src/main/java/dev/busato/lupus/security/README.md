@@ -537,3 +537,9 @@ Oltre a `/game/status`, `/game/players`, `/game/configuration`, `/game/live`, so
 aprire il socket e riceve solo `update` (il "ricarica"). L'handshake è una GET, quindi il CSRF non si applica.
 L'utente loggato non viene controllato qui: `GameSocketHandler` lo legge dalla sessione (`session.getPrincipal()`)
 per decidere se il messaggio dei voti è del master. Vedi `websocket/README.md`.
+
+## `GET /game/marks/*` pubblico
+
+Come `/game/logs/*`, i segni (`/game/marks/{publicId}`) sono in `permitAll` per le GET: un visitatore vede solo ciò che
+gli spetta (anonimo: nessun segno, finché la partita non finisce). Il matcher è esplicito nella lista prima della regola
+generale `/game/**` (authenticated), perché la prima corrispondenza vince.

@@ -8,6 +8,7 @@ import dev.busato.lupus.dto.LiveGameResponse;
 import dev.busato.lupus.dto.LogEntryResponse;
 import dev.busato.lupus.dto.SettingResponse;
 import dev.busato.lupus.dto.VillageResponse;
+import dev.busato.lupus.model.ActionOutcome;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
 import dev.busato.lupus.model.GamePlayer;
@@ -81,19 +82,31 @@ public class GameMapper {
 
   /**
    * Hides the actor (showActor false) and the secrets (blocked, seenWolf) of a log row when the viewer may not see them.
-   * {@code actors} is computed by the caller (it needs the table): empty when the actor is hidden.
+   * The caller computes what depends on the viewer and the table: {@code actors} (empty when the actor is hidden), the
+   * {@code target} shown (the landed one for a plague), {@code landedOn}, {@code outcome} and {@code seen}.
    */
-  public LogEntryResponse mapToLogEntry(GameAction row, boolean showActor, boolean showSecrets, List<String> actors) {
+  public LogEntryResponse mapToLogEntry(
+      GameAction row,
+      boolean showActor,
+      boolean showSecrets,
+      List<String> actors,
+      String target,
+      String landedOn,
+      ActionOutcome outcome,
+      List<String> seen) {
     return new LogEntryResponse(
         row.getRound(),
         row.getPhase(),
         row.getSubphase(),
         row.getType(),
         showActor ? row.getActor().getPlayer().getUsername() : null,
-        row.getTarget() == null ? null : row.getTarget().getPlayer().getUsername(),
+        target,
         showSecrets ? row.isBlocked() : null,
         showSecrets ? row.getSeenWolf() : null,
-        actors);
+        actors,
+        landedOn,
+        outcome,
+        seen);
   }
 
   public ConfigurationResponse mapToConfiguration(Game game) {

@@ -74,7 +74,7 @@ public final class ActionOptions {
       options.add(new ActionOption(ActionType.EXPLORE, List.of(seat.seat()), targetsOf(table, seat, ActionType.EXPLORE), false));
     }
     for (Seat seat : berserkers) {
-      options.add(new ActionOption(ActionType.RAGE, List.of(seat.seat()), targetsOf(table, seat, ActionType.RAGE), false));
+      options.add(new ActionOption(ActionType.RAGE, List.of(seat.seat()), targetsOf(table, seat, ActionType.RAGE), false, 2));
     }
   }
 
@@ -85,7 +85,8 @@ public final class ActionOptions {
         .sorted(Comparator.comparing(ActionType::name))
         .toList();
     for (ActionType type : types) {
-      options.add(new ActionOption(type, List.of(seat.seat()), targetsOf(table, seat, type), !behavior.mayPass(type)));
+      options.add(new ActionOption(type, List.of(seat.seat()), targetsOf(table, seat, type), !behavior.mayPass(type),
+          behavior.count(table, seat, type)));
     }
   }
 

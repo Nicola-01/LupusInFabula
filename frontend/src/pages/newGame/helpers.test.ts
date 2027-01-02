@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addOne, arrowOffset, buildCreateBody, clampMinutes, moveItem, parseStep, removeOne, sameCounts, seatIndexAt, stepProblem, swapAround, withForced, type Role, type SettingName } from "./helpers";
+import type { S } from "@/api/types";
+import { addOne, arrowOffset, buildCreateBody, clampMinutes, moveItem, parseStep, prefillFrom, removeOne, sameCounts, seatIndexAt, stepProblem, swapAround, withForced, type Role, type SettingName } from "./helpers";
 
 const wolf = { name: "WOLF", minNumber: 1, maxNumber: 2 } as Role;
 const mason = { name: "MASON", minNumber: 2, maxNumber: 3 } as Role;
@@ -196,5 +197,26 @@ describe("withForced", () => {
   it("forces both LARGER_ROLE_NUMBER and MASTER_FREE together, without duplicates", () => {
     expect(withForced([], { WOLF: 7 }, [...five, "Nick"], "Nick")).toEqual(["LARGER_ROLE_NUMBER", "MASTER_FREE"]);
     expect(withForced(["MASTER_FREE", "LARGER_ROLE_NUMBER"], { WOLF: 7 }, [...five, "Nick"], "Nick")).toEqual(["MASTER_FREE", "LARGER_ROLE_NUMBER"]);
+  });
+});
+
+describe("prefillFrom", () => {
+  it("keeps seat order, deck, settings and timer, and builds the same create body", () => {
+    const status = { settings: ["MASTER_FREE"], timerMinutes: 7 } as S["GameStatusResponse"];
+    const seats = [
+      { username: "Cara", seat: 2 },
+      { username: "Aldo", seat: 0 },
+      { username: "Bianca", seat: 1 },
+    ] as S["GamePlayerResponse"][];
+    const configuration = { deck: { WOLF: 1, FARMER: 2 } } as S["ConfigurationResponse"];
+
+    const p = prefillFrom(status, seats, configuration);
+    expect(p).toEqual({ players: ["Aldo", "Bianca", "Cara"], counts: { WOLF: 1, FARMER: 2 }, settings: ["MASTER_FREE"], timerMinutes: 7 });
+    expect(buildCreateBody(p.players, p.counts, p.settings, { on: p.timerMinutes !== null, minutes: p.timerMinutes ?? 3 })).toEqual({
+      players: ["Aldo", "Bianca", "Cara"],
+      roles: { WOLF: 1, FARMER: 2 },
+      settings: ["MASTER_FREE"],
+      timerMinutes: 7,
+    });
   });
 });

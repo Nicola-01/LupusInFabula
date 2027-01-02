@@ -68,3 +68,9 @@ Le traduzioni stanno in `src/main/resources/messages_it.properties`, una chiave 
   a `Descriptions.LANGUAGES`. Nessun altro cambiamento.
 - **Nei test** il mapper si costruisce con `new RoleMapper(new Descriptions(new StaticMessageSource()))`:
   senza messaggi ogni lingua ricade sull'inglese dell'enum.
+
+## `mapToLogEntry` e i campi dei ruoli nuovi
+
+`GameMapper.mapToLogEntry` non decide più da solo chi vede cosa: il service calcola `target` (il bersaglio reale per
+una peste caduta altrove), `actors`, `landedOn`, `outcome` e `seen`, e il mapper li copia nel record. Così le regole di
+visibilità restano in un posto solo (`GameViewService`), e il mapper resta una copia senza logica.

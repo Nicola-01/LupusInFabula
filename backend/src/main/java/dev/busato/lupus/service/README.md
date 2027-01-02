@@ -365,6 +365,8 @@ costruzione: nessun controllo di orario da fare.
 
 Il blocco (regola 53) si ricava dal log: una riga `BLOCK` non bloccata con `target` = il giocatore, anche se
 lui non ha azioni. Con `ILLUSIONIST_BLOCK` la lista è vuota (regola 23). Nessuna colonna nuova.
+Un blocco su un giocatore che quella notte ha fatto un `EXPLORE` non bloccato non si vede (regola 27): il
+controllo è in `exploredAnyway`. Le righe vecchie con un `EXPLORE` bloccato restano blocchi validi.
 
 Chi vede cosa è `RoleVisibility.seesAnswersOf`: tutto solo per il master di una partita con master (non
 MASTER_FREE), che gestisce la partita; un giocatore seduto vede solo le righe in cui lui è l'autore (o il
@@ -625,6 +627,11 @@ inoltrare la bozza del branco (il socket non conosce il branco da solo). È `rea
 gioco finché il passo non è completo. Fuori dal branco è definitiva (un secondo invio: 409). Nel
 branco chi attacca può cambiare idea: ogni membro vivo sostituisce la sua conferma precedente.
 
+**Conteggio delle conferme (`confirmed` / `confirmTotal`).** In MASTER_FREE `GET /game/actions` dice quanti hanno
+confermato il passo in corso sul totale atteso: di notte tutti i vivi, in voto/ballottaggio i votanti, in EXTRA nulla
+(`0`/`0`). Lo calcolano `expectedSeats` e `hasConfirmed` dalle righe di `pending_action`: non si salva nulla in più.
+Se attacca un solo lupo, la sua conferma vale per tutto il branco.
+
 **Attacco collettivo (`collectiveMaul`, `collectiveActors`).** Se nel **mazzo** pubblico (`Game.deck`) non ci sono
 illusionista né kamikaze, il `MAUL` non ha bisogno di un lupo scelto: `collectiveActors` sostituisce l'attaccante di
 ogni `MAUL` con il primo lupo vivo per posto che può attaccare, prima di qualunque validazione o confronto. Così il
@@ -666,6 +673,13 @@ bersagli validi. Nelle partite con master il `TIMEOUT` è 400: lo manda il maste
 dei vivi segnala lo stesso unto → la peste si applica come con il master, con l'untore (anche morto)
 come attore. Le segnalazioni di quell'unto si cancellano. L'unto non può segnalare se stesso (400). In EXTRA
 la segnalazione passa da `GameSteps.plagueAfterStake` (la sottofase resta EXTRA), non da `dayPlague`.
+**Voti dopo una morte per peste.** I voti in attesa stanno in `pending_action` e si ricontrollano tutti insieme
+quando arriva l'ultimo. Se l'unto muore e la sottofase continua, `voteAfterDeath` cancella i voti verso di lui: chi
+li aveva dati vota di nuovo (niente 409), gli altri voti restano. Senza questa pulizia l'ultimo voto (e anche il
+`TIMEOUT`) falliva con 400 "Seat X cannot vote for Y" e la partita restava ferma. Poi, se al ballottaggio il morto era
+l'ultimo votante mancante, i voti si contano nella stessa richiesta: nessun altro voto arriverebbe a farlo.
+Alternativa scartata: ignorare il voto verso il morto, perché introdurrebbe l'astensione.
+
 Conta solo chi è vivo: le segnalazioni di un giocatore morto (il suo voto sull'unto) non valgono più, sia per la soglia sia per `plagueReports` (`plagueReports` filtra i mittenti vivi, come `confirmReport`).
 
 **Nessuna fuga di informazioni.** Ogni risposta di MASTER_FREE passa da `withoutPrivate`: `insights` e
@@ -700,3 +714,17 @@ salvate, passate dal socket a ogni sessione). Così una freccia in diretta è vi
 **Statistiche (`StatisticService`).** `logs` e `statistic` leggono solo le partite finite a cui il giocatore ha un
 posto: una partita in corso rivelerebbe il ruolo. `statistic` raggruppa quelle partite per ruolo (in ordine di
 enum), e conta le partite da master con `countMastered` (esclusa MASTER_FREE, dove il master gioca).
+
+## Ruoli nuovi: segni, log e conferme multiple
+
+- **`MarkService`** calcola i segni dei ruoli (incantato, bersaglio del boia, puntato, punto dell'avvoltoio, invitato)
+  dal `Table` (seat + log) a ogni lettura, in sola lettura. Non li salva: perché il log è già la fonte della verità, e
+  un rewind (`PREVIOUS_PHASE`) li cancella senza una riga in più. Il boia è l'unico segno che non viene dal log: c'è dall'inizio
+  della partita (il bersaglio è scelto allora), quindi un rewind non lo toglie.
+- **Log (`GameViewService.entry`)**: `landedOn` solo per il master e a fine partita; `outcome` a chi vede l'azione;
+  `seen` (WATCH = chi è andato dal sorvegliato, TRACK = dove è andato il pedinato) con la stessa visibilità, calcolato
+  sulle notti chiuse del log intero con `Visits` (non sulle righe visibili al viewer). Una peste di notte caduta altrove
+  mostra il bersaglio reale a chi non vede tutto.
+- **MASTER_FREE, più bersagli (`MasterFreeService.confirmOwn`)**: un'azione può essere più righe dello stesso attore
+  (SWAP, CHARM). Il numero si controlla con `NightResolver.checkCount` prima di salvare: un numero sbagliato è un 400
+  e non salva nulla. Una sola conferma per notte (409 alla seconda).

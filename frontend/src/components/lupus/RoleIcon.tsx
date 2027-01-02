@@ -23,6 +23,17 @@ export const ROLE_ICONS: Record<RoleName, string> = {
   PLAGUE_SPREADER: "fa-biohazard",
   HAMSTER: "fa-cheese",
   JESTER: "fa-laugh-squint",
+  WATCHMAN: "fa-binoculars",
+  TRACKER: "fa-shoe-prints",
+  HARLOT: "fa-key",
+  WOLF_BOMBER: "fa-cut",
+  FERRYMAN: "fa-ship",
+  INNKEEPER: "fa-beer",
+  FORGER: "fa-theater-masks",
+  VULTURE: "fa-crow",
+  HANGMAN: "fa-gavel",
+  PIPER: "fa-music",
+  GAMBLER: "fa-dice",
 };
 
 /** Role icon `<i>` with the role's FA class. */

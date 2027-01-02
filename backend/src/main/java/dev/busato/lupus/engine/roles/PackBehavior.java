@@ -6,6 +6,7 @@ import dev.busato.lupus.engine.RoleBehavior;
 import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
 import dev.busato.lupus.model.ActionType;
+import dev.busato.lupus.model.Role;
 import java.util.List;
 import java.util.Set;
 
@@ -27,7 +28,7 @@ public final class PackBehavior implements RoleBehavior {
 
   @Override
   public void apply(Table table, Seat me, Action action, NightState state) {
-    state.maul(table, action.target());
+    state.maul(table, action.target(), me.role() == Role.WOLF_BOMBER);
   }
 
   /** What the pack may attack: alive seats outside the pack (the puppy is always in it). */

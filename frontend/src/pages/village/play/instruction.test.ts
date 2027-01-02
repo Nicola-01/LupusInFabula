@@ -87,6 +87,16 @@ describe("instruction", () => {
     expect(instruction({ ...base, night: false, hasActions: false, plagueReport: true })).toMatchObject({ key: "instruction.plagueReport" });
   });
 
+  it("one line per new action type, and CHARM with two players asks for two", () => {
+    for (const type of ["WATCH", "TRACK", "VISIT", "SWAP", "INVITE", "DISGUISE", "SCAVENGE", "CHARM", "BET"]) {
+      expect(instruction({ ...base, activeType: type })).toMatchObject({ key: `instruction.act.${type}`, tone: "act" });
+    }
+    expect(instruction({ ...base, activeType: "CHARM", count: 1 })).toMatchObject({ key: "instruction.act.CHARM" });
+    expect(instruction({ ...base, activeType: "CHARM", count: 2 })).toMatchObject({ key: "instruction.act.CHARM2", tone: "act" });
+    // the count only matters for CHARM
+    expect(instruction({ ...base, activeType: "SWAP", count: 2 })).toMatchObject({ key: "instruction.act.SWAP" });
+  });
+
   it("tone: act, ready or wait for every kind of line", () => {
     expect(instruction({ ...base, hidden: true }).tone).toBe("act");
     expect(instruction({ ...base, activeType: "SHOT" }).tone).toBe("act");

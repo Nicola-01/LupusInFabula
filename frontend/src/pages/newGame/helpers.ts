@@ -161,3 +161,19 @@ export function withForced(settings: SettingName[], counts: Counts, players: str
   if (players.includes(me) && !forced.includes("MASTER_FREE")) forced.push("MASTER_FREE");
   return forced.length === settings.length ? settings : forced;
 }
+
+export type Prefill = { players: string[]; counts: Counts; settings: SettingName[]; timerMinutes: number | null };
+
+/** The wizard state that repeats a past game: same seats, deck, settings and timer. */
+export function prefillFrom(
+  status: S["GameStatusResponse"],
+  players: S["GamePlayerResponse"][],
+  configuration: S["ConfigurationResponse"],
+): Prefill {
+  return {
+    players: [...players].sort((a, b) => a.seat - b.seat).map((p) => p.username),
+    counts: configuration.deck,
+    settings: status.settings,
+    timerMinutes: status.timerMinutes,
+  };
+}

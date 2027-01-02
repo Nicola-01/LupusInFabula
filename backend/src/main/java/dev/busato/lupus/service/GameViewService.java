@@ -8,8 +8,12 @@ import dev.busato.lupus.dto.LiveGameResponse;
 import dev.busato.lupus.dto.LogEntryResponse;
 import dev.busato.lupus.exceptions.GameNotFoundException;
 import dev.busato.lupus.mappers.GameMapper;
+import dev.busato.lupus.engine.Action;
 import dev.busato.lupus.engine.DayResolver;
+import dev.busato.lupus.engine.ResolvedAction;
 import dev.busato.lupus.engine.Table;
+import dev.busato.lupus.engine.Visits;
+import dev.busato.lupus.model.ActionOutcome;
 import dev.busato.lupus.model.ActionType;
 import dev.busato.lupus.model.Game;
 import dev.busato.lupus.model.GameAction;
@@ -69,7 +73,7 @@ public class GameViewService {
 
   /**
    * The game log as the viewer may read it: everything for the master (with a master) or after the end; the others
-   * see the day, their own night actions, the pack's, and the closed night's anointing (see {@link #publicLog}).
+   * see the day, their own night actions, the pack's, and the closed night's anointing (see {@link #visibleLog}).
    * Replay order: round, then insertion.
    */
   @Transactional(readOnly = true)
@@ -111,37 +115,79 @@ public class GameViewService {
 
   /**
    * The log rows of {@link #log} as one viewer may read them, given the table of the game. nightClosed = the night
-   * is over (the draft is not): then its anointing is public.
+   * is over (the draft is not): then its anointing is public. {@code rows} is the whole log (or the draft): the nights
+   * that WATCH and TRACK read are taken from it.
    */
   private List<LogEntryResponse> visibleLog(
       Game game, List<GamePlayer> seats, Table table, UUID viewerId, List<GameAction> rows, boolean nightClosed) {
     Map<Integer, String> names = seats.stream().collect(Collectors.toMap(GamePlayer::getSeat, gp -> gp.getPlayer().getUsername()));
     boolean collective = GameSteps.collectiveMaul(game);
-    if (RoleVisibility.seesAll(game, viewerId))
-      return rows.stream()
-          .map(row -> gameMapper.mapToLogEntry(row, true, true, actorsOf(row, table, names, collective, true)))
-          .toList();
+    boolean all = RoleVisibility.seesAll(game, viewerId);
     GamePlayer viewer = viewerSeat(seats, viewerId);
-    return publicLog(table, viewer, rows, names, collective, nightClosed);
+    return rows.stream()
+        .filter(row -> all || row.getPhase() == GamePhase.DAY
+            || RoleVisibility.seesNightAction(table, viewer, row.getActor())
+            || (nightClosed && isAnointing(row)))
+        .map(row -> entry(row, all, rows, nightClosed, table, viewer, names, collective))
+        .toList();
   }
 
   /**
-   * The day rows, the night rows the viewer may see, and (nightClosed) the night anointings, not blocked, to everybody.
-   * The actor is shown for a day row unless it is the day plague, for a night row only to who sees the action: the
-   * anointing hides its spreader, a blocked one anoints nobody and is not published.
+   * One row as the viewer reads it. The day rows show no landing, outcome or seen. The actor is shown for a day row unless
+   * it is the day plague, for a night row only to who sees the action. A night row's landedOn and outcome go to who sees
+   * all (landedOn) or the action (outcome); a plague that landed elsewhere shows the landed player to everyone who does
+   * not see all, so the published anointing names the real target. The blocked secrets are for who sees all.
    */
-  private List<LogEntryResponse> publicLog(
-      Table table, GamePlayer viewer, List<GameAction> rows, Map<Integer, String> names, boolean collective, boolean nightClosed) {
-    return rows.stream()
-        .filter(row -> row.getPhase() == GamePhase.DAY
-            || RoleVisibility.seesNightAction(table, viewer, row.getActor())
-            || (nightClosed && isAnointing(row)))
-        .map(row -> {
-          boolean showActor = row.getPhase() == GamePhase.DAY
-              ? !isDayPlague(row)
-              : RoleVisibility.seesNightAction(table, viewer, row.getActor());
-          return gameMapper.mapToLogEntry(row, showActor, false, actorsOf(row, table, names, collective, showActor));
-        })
+  private LogEntryResponse entry(
+      GameAction row,
+      boolean all,
+      List<GameAction> log,
+      boolean nightClosed,
+      Table table,
+      GamePlayer viewer,
+      Map<Integer, String> names,
+      boolean collective) {
+    boolean night = row.getPhase() == GamePhase.NIGHT;
+    boolean seesAction = night && (all || RoleVisibility.seesNightAction(table, viewer, row.getActor()));
+    boolean showActor = all || (night ? seesAction : !isDayPlague(row));
+    String target = row.getTarget() == null ? null : row.getTarget().getPlayer().getUsername();
+    if (night && row.getType() == ActionType.PLAGUE && row.getLandedOn() != null && !all) {
+      target = row.getLandedOn().getPlayer().getUsername();
+    }
+    String landedOn = all && row.getLandedOn() != null ? row.getLandedOn().getPlayer().getUsername() : null;
+    ActionOutcome outcome = seesAction ? row.getOutcome() : null;
+    List<String> seen = seesAction && nightClosed ? seen(row, log, names) : null;
+    return gameMapper.mapToLogEntry(row, showActor, all, actorsOf(row, table, names, collective, showActor),
+        target, landedOn, outcome, seen);
+  }
+
+  /**
+   * WATCH: the usernames that went to the watched player tonight (the watchman left out). TRACK: the houses the tracked
+   * player went to tonight. Null for any other row, a blocked one, or one sent away (INVITED).
+   */
+  private static List<String> seen(GameAction row, List<GameAction> log, Map<Integer, String> names) {
+    boolean watch = row.getType() == ActionType.WATCH;
+    if ((!watch && row.getType() != ActionType.TRACK) || row.getTarget() == null || row.isBlocked()
+        || row.getOutcome() == ActionOutcome.INVITED) {
+      return null;
+    }
+    List<ResolvedAction> night = nightOf(row.getRound(), log);
+    int target = row.getTarget().getSeat();
+    List<Integer> seats = watch
+        ? Visits.visitorsOf(night, target, row.getActor().getSeat())
+        : Visits.housesOf(night, target);
+    return seats.stream().map(names::get).toList();
+  }
+
+  /** The NIGHT rows of one round as the engine's resolved actions (the visits of that night). */
+  private static List<ResolvedAction> nightOf(int round, List<GameAction> log) {
+    return log.stream()
+        .filter(a -> a.getPhase() == GamePhase.NIGHT && a.getRound() == round)
+        .map(a -> new ResolvedAction(
+            new Action(a.getActor().getSeat(), a.getType(), a.getTarget() == null ? null : a.getTarget().getSeat()),
+            a.isBlocked(),
+            a.getLandedOn() == null ? null : a.getLandedOn().getSeat(),
+            a.getOutcome()))
         .toList();
   }
 
@@ -161,9 +207,9 @@ public class GameViewService {
     return row.getPhase() == GamePhase.DAY && row.getType() == ActionType.PLAGUE;
   }
 
-  /** A night PLAGUE that was not blocked: the anointing, which is public once the night is closed. */
+  /** A night PLAGUE that was not blocked nor sent away: the anointing, which is public once the night is closed. */
   private static boolean isAnointing(GameAction row) {
-    return row.getPhase() == GamePhase.NIGHT && row.getType() == ActionType.PLAGUE && !row.isBlocked();
+    return row.getPhase() == GamePhase.NIGHT && row.getType() == ActionType.PLAGUE && !row.isBlocked() && row.getOutcome() == null;
   }
 
   /** The seat of the viewer, null if he does not play (anonymous or master without a seat). */

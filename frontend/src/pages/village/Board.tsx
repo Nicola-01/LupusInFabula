@@ -4,6 +4,7 @@ import { Countdown } from "./Countdown";
 import { plural, useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import { GameTable, type GameTableProps } from "./table/GameTable";
+import type { SeatMark } from "./table/nightScene";
 
 type Status = S["GameStatusResponse"];
 type Player = S["GamePlayerResponse"];
@@ -30,7 +31,7 @@ export function RoundHeader({ status }: { status: Status }) {
   );
 }
 
-type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "selected" | "arrows" | "counts" | "numbered" | "onTap" | "plague">>;
+type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "selected" | "arrows" | "counts" | "numbered" | "onTap" | "plague" | "scene">>;
 
 /**
  * The round table fed from the game state. `play` carries the tapping state of the play form
@@ -38,6 +39,7 @@ type Play = Partial<Pick<GameTableProps, "actors" | "targets" | "tappable" | "se
  * `covered` turns every card on the table face down (the viewer's own card is face down).
  * `corner` goes in the table's top-right corner.
  * `victims`: the usernames the plague killed by day (see plagueVictims); a dead one of them shows the plague mask.
+ * `marks`: the seat marks (see seatMarks), drawn on the seats.
  */
 export function Board({
   status,
@@ -47,6 +49,7 @@ export function Board({
   covered,
   corner,
   victims,
+  marks,
 }: {
   status: Status;
   players: Player[];
@@ -55,6 +58,7 @@ export function Board({
   covered?: boolean;
   corner?: ReactNode;
   victims?: Set<string>;
+  marks?: Record<string, SeatMark>;
 }) {
   const { t } = useI18n();
   const { subphaseLabel } = useLabels();
@@ -73,6 +77,7 @@ export function Board({
       centre={!status.winner && status.deadline ? <Countdown deadline={status.deadline} /> : undefined}
       me={me}
       corner={corner}
+      marks={marks}
       {...play}
     />
   );

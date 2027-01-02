@@ -34,7 +34,9 @@ import {
   chooseAttack as chooseAttackDraft,
   draftFromPending,
   isConfirmed,
+  attacksOf,
   isPackAttack,
+  mergePack,
   optionFor,
   packArrows,
   packRequest,
@@ -101,9 +103,13 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
   const { t } = useI18n();
   const isVote = isVoteSubphase(options.subphase);
   const packOn = masterFree && !isVote && options.pack.length > 0;
+  // with a master: the attack of the chosen wolf
+  const [packAttack, setPackAttack] = useState<PackAttack>("MAUL");
   const formOptions: Options = packOn
     ? { ...options, actions: options.actions.filter((o) => !isPackAttack(o.type)) }
-    : options;
+    : masterFree ? options : mergePack(options, packAttack);
+  // with a master the merged pack entry is the only pack entry; in MASTER_FREE the pack is not in formOptions
+  const packIndex = masterFree ? -1 : formOptions.actions.findIndex((o) => isPackAttack(o.type));
 
   const [picks, setPicks] = useState<Picks>(() => initialPicks(formOptions));
   // a death by plague changes the voters and the targets during a vote: the draft keeps only what is still valid
@@ -134,9 +140,10 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
   useEffect(() => {
     onDraftVotesRef.current = onDraftVotes;
   });
+  // only in a vote: at night `options` is a new object at each render (inCallOrder), so `votes` changes each time and this would loop
   useEffect(() => {
-    onDraftVotesRef.current?.(votes);
-  }, [votes]);
+    if (isVote) onDraftVotesRef.current?.(votes);
+  }, [isVote, votes]);
 
   const voteEntry = options.actions.find((o) => o.type === "VOTE");
   const activeOption = active === null ? undefined : formOptions.actions[active];
@@ -152,7 +159,7 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
   const wolves = view?.attackerNeeded && !view.leadConfirmed ? wolvesOf(options) : [];
   const victims = !mateLocked && (view?.step === "target" || view?.step === "agreed") ? (attackOption?.targets ?? []) : [];
 
-  const formReady = isReady(formOptions, picks);
+  const formReady = isReady(formOptions, picks, masterFree);
   // MASTER_FREE: with no entry at all (the dead at night, most of EXTRA) there is nothing to send, so Confirm stays off
   const sendable = !masterFree || hasSendableEntry(formOptions);
   // in the pack only the lead reaches "agreed" (mates only suggest), and in the collective case everybody does
@@ -189,25 +196,57 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
       return;
     }
     if (active === null) return;
+    // with a master the pack entry is the wolves': a wolf is chosen first (a second tap clears him), then the victims
+    if (active === packIndex && !activeOption?.collective) {
+      const wolf = pickAt(formOptions, picks, active).actor;
+      if (activeOption && activeOption.actors.length > 1 && activeOption.actors.includes(username)) {
+        chooseActor(active, wolf === username ? null : username);
+        return;
+      }
+      if (wolf === null) return;
+    }
     const next = tapForEntry(formOptions, picks, active, username);
     if (next === picks) return;
     setPicks(next);
     setActive(nextPendingIndex(formOptions, next, active) ?? active);
   }
 
+  /** With a master: the pack entry's index and attack, and the attacks of its wolf (none when the entry is collective or no wolf is chosen). */
+  function masterPackOf() {
+    if (packIndex === -1) return null;
+    const wolf = pickAt(formOptions, picks, packIndex).actor;
+    const attacks = formOptions.actions[packIndex].collective || wolf === null ? [] : attacksOf(options, wolf);
+    return { index: packIndex, attack: packAttack, attacks };
+  }
+
   function selectEntry(i: number) {
     setActive(i);
   }
 
-  function chooseActor(i: number, actor: string) {
+  function chooseActor(i: number, actor: string | null) {
+    // a new wolf starts from the normal attack with no victims
+    if (i === packIndex) {
+      setPackAttack("MAUL");
+      setActive(i);
+      setPicks((prev) => ({ ...prev, [i]: { actor, target: null, target2: null, skip: false } }));
+      return;
+    }
     setPicks((prev) => ({ ...prev, [i]: { ...pickAt(formOptions, prev, i), actor, skip: false } }));
+  }
+
+  /** With a master: the attack of the chosen wolf; a change keeps the first victim only. */
+  function chooseMasterAttack(attack: PackAttack) {
+    setActive(packIndex);
+    if (attack === packAttack) return;
+    setPackAttack(attack);
+    setPicks((prev) => ({ ...prev, [packIndex]: { ...pickAt(formOptions, prev, packIndex), target2: null } }));
   }
 
   function skip(i: number) {
     const o = formOptions.actions[i];
     if (!o || !isActionEntry(o, formOptions.subphase) || o.required) return;
     const cur = pickAt(formOptions, picks, i);
-    const next = { ...picks, [i]: { ...cur, skip: !cur.skip, target: null } };
+    const next = { ...picks, [i]: { ...cur, skip: !cur.skip, target: null, target2: null } };
     setPicks(next);
     if (!cur.skip) setActive(nextPendingIndex(formOptions, next, i) ?? i);
   }
@@ -246,13 +285,18 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     : packOn
       ? [...packArrows(options, me, mine, mateDrafts), ...pickArrows(formOptions, picks)]
       : pickArrows(formOptions, picks);
-  // the berserk attack numbers its victims on the table
+  // the berserk attack numbers its victims on the table, and so do the other entries with two or more targets
   const numbered = packOn
     ? rageTargets(options, me, mine, mateDrafts)
     : formOptions.actions.flatMap((o, i) => {
         const p = pickAt(formOptions, picks, i);
-        return o.type === "RAGE" && !p.skip ? targetsOf(p) : [];
+        return o.count > 1 && !p.skip ? targetsOf(p) : [];
       });
+  // MASTER_FREE: staying home is a VISIT skipped. Shown while the VISIT is the active entry, or the only one (then it stays after a choice)
+  const actionIndexes = formOptions.actions.flatMap((o, i) => (isActionEntry(o, formOptions.subphase) ? [i] : []));
+  const visitIndex = formOptions.actions.findIndex((o) => o.type === "VISIT");
+  const stayHomeOn = masterFree && visitIndex !== -1 && (active === visitIndex || (actionIndexes.length === 1 && actionIndexes[0] === visitIndex));
+  const stayHome = stayHomeOn ? { chosen: pickAt(formOptions, picks, visitIndex).skip, toggle: () => skip(visitIndex) } : null;
 
   return {
     formOptions,
@@ -268,7 +312,7 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     ready,
     /** Options of the chosen entry (or of the vote), for the table to highlight. */
     actors: packTable?.actors ?? owner?.actors ?? [],
-    targets: packTable?.targets ?? owner?.targets ?? [],
+    targets: packTable?.targets ?? (active === packIndex && pickAt(formOptions, picks, active).actor === null ? [] : owner?.targets ?? []),
     /** Seats that take a tap (the pack only); undefined = the table decides. */
     tappable: packTable?.tappable,
     selected,
@@ -278,9 +322,16 @@ export function usePlay({ publicId, options, masterFree, me, hidden, mateDrafts 
     draftActions: playBody(formOptions, picks, masterFree).actions ?? [],
     counts: voteCounts(votes),
     hint: isVote ? voteHint(t, voter) : entryHint(t, formOptions, picks, active),
+    /** Targets of the active entry (1 unless RAGE, SWAP or CHARM), for the instruction line. */
+    activeCount: activeOption?.count ?? 1,
+    /** MASTER_FREE: the harlot's "stay home" choice, null when no VISIT is to choose now. */
+    stayHome,
     tap,
     selectEntry,
     chooseActor,
+    chooseMasterAttack,
+    /** With a master: the merged pack entry (its index, attack and the wolf's attacks), null in MASTER_FREE. */
+    masterPack: masterPackOf(),
     skip,
     submit,
     sendPlague,

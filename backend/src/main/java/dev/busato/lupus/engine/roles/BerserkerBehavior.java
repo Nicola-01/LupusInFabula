@@ -22,6 +22,11 @@ public final class BerserkerBehavior implements RoleBehavior {
   }
 
   @Override
+  public int count(Table table, Seat me, ActionType type) {
+    return type == ActionType.RAGE ? 2 : 1;
+  }
+
+  @Override
   public List<Integer> targets(Table table, Seat me, ActionType type) {
     return PackBehavior.packTargets(table);
   }

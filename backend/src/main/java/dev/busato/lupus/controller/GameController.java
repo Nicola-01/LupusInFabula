@@ -11,6 +11,7 @@ import dev.busato.lupus.dto.GameSummaryResponse;
 import dev.busato.lupus.dto.InsightsResponse;
 import dev.busato.lupus.dto.LiveGameResponse;
 import dev.busato.lupus.dto.LogEntryResponse;
+import dev.busato.lupus.dto.MarksResponse;
 import dev.busato.lupus.dto.PlayRequest;
 import dev.busato.lupus.dto.PlayResponse;
 import dev.busato.lupus.dto.SettingResponse;
@@ -21,6 +22,7 @@ import dev.busato.lupus.service.GamePlayService;
 import dev.busato.lupus.service.GameService;
 import dev.busato.lupus.service.GameViewService;
 import dev.busato.lupus.service.InsightService;
+import dev.busato.lupus.service.MarkService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -47,6 +49,7 @@ public class GameController {
   private final GamePlayService gamePlayService;
   private final GameCommandService gameCommandService;
   private final InsightService insightService;
+  private final MarkService markService;
 
   @GetMapping("/game/settings")
   public ResponseEntity<List<SettingResponse>> settings() {
@@ -98,6 +101,13 @@ public class GameController {
   public ResponseEntity<List<LogEntryResponse>> log(
       @AuthenticationPrincipal PlayerPrincipal me, @PathVariable String publicId) {
     return ResponseEntity.ok(gameViewService.log(me == null ? null : me.id(), publicId));
+  }
+
+  // public: the marks the viewer may read (anonymous and spectators: none, unless the game is over); the game must exist (404)
+  @GetMapping("/game/marks/{publicId}")
+  public ResponseEntity<MarksResponse> marks(
+      @AuthenticationPrincipal PlayerPrincipal me, @PathVariable String publicId) {
+    return ResponseEntity.ok(markService.marks(me == null ? null : me.id(), publicId));
   }
 
   // login required (the /game/** rule): the answers the viewer may read (his own; everybody's for the master or after the end)

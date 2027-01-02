@@ -2,7 +2,6 @@ package dev.busato.lupus.engine.roles;
 
 import dev.busato.lupus.engine.Action;
 import dev.busato.lupus.engine.NightState;
-import dev.busato.lupus.engine.PastAction;
 import dev.busato.lupus.engine.RoleBehavior;
 import dev.busato.lupus.engine.Seat;
 import dev.busato.lupus.engine.Table;
@@ -22,7 +21,7 @@ public final class KnightBehavior implements RoleBehavior {
 
   @Override
   public List<Integer> targets(Table table, Seat me, ActionType type) {
-    Integer last = lastNightProtection(table, me);
+    Integer last = RoleChecks.lastNightTarget(table, me, ActionType.PROTECT);
     return RoleChecks.alive(table).stream().filter(s -> !Objects.equals(s, last)).toList();
   }
 
@@ -33,17 +32,5 @@ public final class KnightBehavior implements RoleBehavior {
     if (target.role() == Role.HAMSTER) {
       state.kill(target.seat());
     }
-  }
-
-  /** Target of the knight's PROTECT last night, blocked or not (rule 39); null if none. */
-  static Integer lastNightProtection(Table table, Seat me) {
-    for (PastAction past : table.history()) {
-      if (past.round() == table.round() - 1
-          && past.actor() == me.seat()
-          && past.type() == ActionType.PROTECT) {
-        return past.target();
-      }
-    }
-    return null;
   }
 }

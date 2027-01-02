@@ -89,7 +89,7 @@ public class SecurityConfig {
         .authorizeHttpRequests(auth -> auth
             // read-only views of a game are public (anyone can watch); first match wins, so this goes before the rule below
             .requestMatchers(HttpMethod.GET, "/game/status/*", "/game/players/*", "/game/configuration/*", "/game/live",
-                "/game/logs/*", "/user/*/logs", "/user/*/statistic")
+                "/game/logs/*", "/game/marks/*", "/user/*/logs", "/user/*/statistic")
             .permitAll()
             .requestMatchers("/user/**", "/game/**", "/api/session", "/api/village/**")
             .authenticated()

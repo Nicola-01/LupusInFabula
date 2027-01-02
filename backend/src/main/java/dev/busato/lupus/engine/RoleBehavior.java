@@ -19,6 +19,11 @@ public interface RoleBehavior {
   /** Seats this seat may choose for this action tonight, ascending. The only place where the target rules of a role live. */
   List<Integer> targets(Table table, Seat me, ActionType type);
 
+  /** How many distinct targets this action takes, one Action each: 2 for the berserker's rage and the ferryman's swap. */
+  default int count(Table table, Seat me, ActionType type) {
+    return 1;
+  }
+
   /** Throws if the action's target is not one of targets(). The resolver has already checked the seat exists. */
   default void validate(Table table, Seat me, Action action) {
     if (!targets(table, me, action.type()).contains(action.target())) {

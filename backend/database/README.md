@@ -30,3 +30,21 @@ I test usano il database `lupus_test` con `ddl-auto=create-drop` (configurato in
 lo schema viene ricreato a ogni esecuzione e non caricano queste partite.
 
 Lanciare il comando dalla cartella `backend/`.
+
+## `04_newRoles.sql`: nuovi ruoli su database già esistenti
+
+Aggiunge i valori nuovi degli enum (11 ruoli, `WinFaction` `VULTURE`/`HANGMAN`/`PIPER`/`GAMBLER`,
+9 tipi di azione) ai vincoli `CHECK` esistenti: `game.winner`, `game_action.type`, `pending_action.type`,
+`game_player.role`, `game_role.role`. Hibernate (`ddl-auto=update`) aggiunge colonne e tabelle, ma non
+riscrive i `CHECK` già creati: senza questo script, inserire un ruolo nuovo fallisce con una violazione di
+vincolo. Va lanciato **una volta sola** sui database esistenti, dopo il primo avvio con gli enum nuovi.
+Su un database vuoto non serve (lo schema nasce già giusto).
+
+Tutto in una transazione (`BEGIN`/`COMMIT`): per ogni vincolo `DROP CONSTRAINT IF EXISTS` e poi `ADD CONSTRAINT`
+con lo stesso nome e tutti i valori. `game.winner` resta nullable (`winner IS NULL OR winner IN (...)`).
+
+Dalla cartella `backend/`:
+
+```
+docker exec -i backend-db-1 psql -U lupus -d lupus -v ON_ERROR_STOP=1 < database/04_newRoles.sql
+```

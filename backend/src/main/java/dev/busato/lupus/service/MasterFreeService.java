@@ -77,7 +77,7 @@ public class MasterFreeService {
   public ActionsResponse options(Game game, UUID me) {
     GameSteps.Board b = steps.board(game);
     if (game.getEndedAt() != null) {
-      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of(), List.of());
+      return new ActionsResponse(game.getRound(), game.getPhase(), game.getSubphase(), List.of(), List.of(), List.of(), List.of(), 0, 0);
     }
     Table table = b.table();
     Seat mine = table.seat(b.seated(me).getSeat());
@@ -86,7 +86,7 @@ public class MasterFreeService {
     boolean collective = GameSteps.collectiveMaul(game) && !attackerDecides(game, table);
     List<ActionOptionResponse> actions =
         subphase == GameSubPhase.NIGHT && sleeps(table, mine)
-            ? List.of(new ActionOptionResponse(ActionType.SLEEP, GameSteps.names(b, List.of(mine.seat())), List.of(), true, false))
+            ? List.of(new ActionOptionResponse(ActionType.SLEEP, GameSteps.names(b, List.of(mine.seat())), List.of(), true, false, 1))
             : ActionOptions.of(table, subphase, game.getEliminatedSeat(), steps.candidates(b, subphase)).stream()
                 .map(o -> o.type() == ActionType.PLAGUE && subphase != GameSubPhase.NIGHT ? anyLivingReports(o, table, mine) : o)
                 .filter(o -> offeredTo(o, table, mine) && (o.type() != ActionType.PLAGUE || !o.targets().isEmpty()))
@@ -95,7 +95,8 @@ public class MasterFreeService {
                     GameSteps.names(b, o.actors()),
                     GameSteps.names(b, o.targets()),
                     o.required(),
-                    o.type() == ActionType.MAUL && collective))
+                    o.type() == ActionType.MAUL && collective,
+                    o.count()))
                 .toList();
     boolean seesPack = mine.alive() && table.inPack(mine);
     List<String> pack =
@@ -107,7 +108,9 @@ public class MasterFreeService {
             .filter(r -> r.getSender().getSeat() == mine.seat() || (seesPack && packMember(table, r.getSender())))
             .map(r -> pendingResponse(b, r))
             .toList();
-    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, actions, pending, plagueReports(b, rows, table), pack);
+    List<Integer> expected = expectedSeats(b, table, subphase);
+    int confirmed = (int) expected.stream().filter(seat -> hasConfirmed(game, table, rows, subphase, seat)).count();
+    return new ActionsResponse(game.getRound(), game.getPhase(), subphase, actions, pending, plagueReports(b, rows, table), pack, confirmed, expected.size());
   }
 
   /** The living pack of a running MASTER_FREE night, username by player id: who shares the live attack draft. Empty in any other moment. */
@@ -191,15 +194,18 @@ public class MasterFreeService {
     return steps.night(b, nightActions(b), true);
   }
 
-  /** A single action of the sender, definitive: a second one in the same night is a conflict (rules.md MASTER_FREE B). */
+  /**
+   * The sender's own actions, definitive: one or more (a role with several targets sends one action per target). A second
+   * confirmation in the same night is a conflict (rules.md MASTER_FREE B). A wrong count is a 400 and saves nothing.
+   */
   private void confirmOwn(GameSteps.Board b, GamePlayer sender, List<Action> actions) {
-    if (actions.size() != 1 || actions.get(0).actor() != sender.getSeat()) {
+    if (actions.isEmpty() || actions.stream().anyMatch(a -> a.actor() != sender.getSeat())) {
       throw new InvalidActionException("Send one night action, and it must be yours");
     }
     if (confirmed(b, sender)) throw new ConflictException("You already confirmed your night action");
-    Action action = actions.get(0);
-    NightResolver.checkAction(b.table(), action);
-    save(b, sender, action);
+    actions.forEach(a -> NightResolver.checkAction(b.table(), a));
+    NightResolver.checkCount(b.table(), actions);
+    actions.forEach(a -> save(b, sender, a));
   }
 
   /** A seat without night power confirms he slept (rules.md 12, MASTER_FREE: every living seat confirms every night). */
@@ -342,7 +348,7 @@ public class MasterFreeService {
     }
     save(b, sender, new Action(vote.voter(), ActionType.VOTE, vote.target()));
     List<Integer> voters = DayResolver.voters(table, step, candidates);
-    if (!castVotes(b).stream().map(Vote::voter).toList().containsAll(voters)) return steps.waiting(b);
+    if (!everyoneVoted(b, voters)) return steps.waiting(b);
     return steps.vote(b, step, castVotesOf(b, voters));
   }
 
@@ -381,7 +387,28 @@ public class MasterFreeService {
             .seat();
     pendingActions.deleteAll(reports(rows(b), target));
     List<Action> plague = List.of(new Action(spreader, ActionType.PLAGUE, target));
-    return step == GameSubPhase.EXTRA ? steps.plagueAfterStake(b, plague) : steps.dayPlague(b, step, plague);
+    if (step == GameSubPhase.EXTRA) return steps.plagueAfterStake(b, plague);
+    int round = b.game().getRound();
+    PlayResponse response = steps.dayPlague(b, step, plague);
+    return GameTimer.moved(b.game(), round, step) ? response : voteAfterDeath(b, step, response);
+  }
+
+  /**
+   * The same vote goes on after a plague death: who voted for the dead must vote again, so those votes are removed. If
+   * the dead was the last missing voter of a ballot, the votes are counted now: no other vote would come to do it.
+   */
+  private PlayResponse voteAfterDeath(GameSteps.Board b, GameSubPhase step, PlayResponse plague) {
+    Table table = b.table();
+    pendingActions.deleteAll(
+        rows(b).stream().filter(r -> r.getType() == ActionType.VOTE && !table.seat(r.getTarget().getSeat()).alive()).toList());
+    List<Integer> voters = DayResolver.voters(table, step, steps.candidates(b, step));
+    if (!everyoneVoted(b, voters)) return plague;
+    PlayResponse counted = steps.vote(b, step, castVotesOf(b, voters));
+    List<String> deaths = new ArrayList<>(plague.deaths());
+    deaths.addAll(counted.deaths());
+    return new PlayResponse(
+        counted.round(), counted.phase(), counted.subphase(), deaths, counted.eliminated(), counted.candidates(),
+        counted.insights(), counted.toldBlocked(), counted.winner());
   }
 
   /** The votes of the step: the cast ones, and a random valid one for each voter who did not vote (rules.md MASTER_FREE C). */
@@ -469,6 +496,11 @@ public class MasterFreeService {
     return castVotes(b).stream().filter(v -> voters.contains(v.voter())).toList();
   }
 
+  /** True when every one of these voters has a vote in this step. */
+  private boolean everyoneVoted(GameSteps.Board b, List<Integer> voters) {
+    return castVotes(b).stream().map(Vote::voter).toList().containsAll(voters);
+  }
+
   /** The plague reports on one anointed player. */
   private static List<PendingAction> reports(List<PendingAction> rows, int target) {
     return rows.stream().filter(r -> r.getType() == ActionType.PLAGUE && r.getTarget().getSeat() == target).toList();
@@ -481,6 +513,25 @@ public class MasterFreeService {
   /** True if this seat has confirmed the running night (its action, or SLEEP). */
   private boolean confirmed(GameSteps.Board b, GamePlayer sender) {
     return rows(b).stream().anyMatch(r -> r.getSender().getSeat() == sender.getSeat());
+  }
+
+  /** The seats the running step waits for: every living one at night, the voters in a vote, none in EXTRA. */
+  private List<Integer> expectedSeats(GameSteps.Board b, Table table, GameSubPhase step) {
+    return switch (step) {
+      case NIGHT -> table.alive().stream().map(Seat::seat).toList();
+      case VOTE, BALLOT_1, BALLOT_2 -> DayResolver.voters(table, step, steps.candidates(b, step));
+      case EXTRA -> List.of();
+    };
+  }
+
+  /** True if this seat has confirmed the step. When one wolf decides, his attack counts for the whole pack: the mates never confirm. */
+  private static boolean hasConfirmed(Game game, Table table, List<PendingAction> rows, GameSubPhase step, int seat) {
+    if (step != GameSubPhase.NIGHT) {
+      return rows.stream().anyMatch(r -> r.getType() == ActionType.VOTE && r.getSender().getSeat() == seat);
+    }
+    boolean packDecided =
+        table.inPack(table.seat(seat)) && NightResolver.packMayAttack(table) && attackerDecides(game, table);
+    return packDecided ? packAgreed(game, table, rows) : rows.stream().anyMatch(r -> r.getSender().getSeat() == seat);
   }
 
   /** True if this seat is alive, has no night action, and is outside the pack or the pack cannot attack tonight. */

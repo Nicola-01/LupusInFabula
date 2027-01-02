@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { plural, useI18n } from "@/i18n";
 import { useLabels } from "@/lib/labels";
 import { actorsOf } from "@/pages/replay/buildReplay";
+import { LogOutcome } from "./LogOutcome";
 
 type Log = S["LogEntryResponse"];
 
@@ -27,8 +28,8 @@ export function VoteTally({ votes }: { votes: { target: string; voters: string[]
   );
 }
 
-/** One chronicle line (not a vote, see VoteTally): who, action, on whom, and the private outcome if any. */
-export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: string[] }) {
+/** One chronicle line (not a vote, see VoteTally): who, action, on whom, and the private outcome if any. `also`: the second target of a merged SWAP or CHARM (see mergePairs). */
+export function LogLine({ log, actors = actorsOf(log), also = [] }: { log: Log; actors?: string[]; also?: string[] }) {
   const { t } = useI18n();
   const { verbLabel } = useLabels();
   // a plague row with no visible actor, or a day plague: the public target, anointed (night) or dead of the plague (day)
@@ -43,6 +44,7 @@ export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: st
       </li>
     );
   }
+  const targets = log.target && log.type !== "LAST_CHANCE" ? [log.target, ...also] : [];
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
       {actors.map((a, i) => (
@@ -52,18 +54,21 @@ export function LogLine({ log, actors = actorsOf(log) }: { log: Log; actors?: st
           {i < actors.length - 1 && ","}
         </span>
       ))}
-      <span className="font-lf-heading text-sm text-lf-rubric">{actors.length > 1 && log.type === "MAUL" ? t("verb.MAUL_MANY") : verbLabel[log.type]}</span>
-      {log.target && log.type !== "LAST_CHANCE" ? (
-        <span className="inline-flex items-center gap-1.5">
-          <UserToken username={log.target} size="sm" />
-          <b className="font-lf-heading">{log.target}</b>
-        </span>
-      ) : (
-        log.type !== "SLEEP" && log.type !== "LAST_CHANCE" && <span className="font-lf-heading">{t("game.log.nobody")}</span>
+      {!(log.type === "VISIT" && !log.target) && (
+        <span className="font-lf-heading text-sm text-lf-rubric">{actors.length > 1 && log.type === "MAUL" ? t("verb.MAUL_MANY") : verbLabel[log.type]}</span>
       )}
+      {targets.map((name, i) => (
+        <span key={name} className="inline-flex items-center gap-1.5">
+          <UserToken username={name} size="sm" />
+          <b className="font-lf-heading">{name}{i < targets.length - 1 && log.type !== "SWAP" && ","}</b>
+          {i < targets.length - 1 && log.type === "SWAP" && <i className="fas fa-exchange-alt" aria-hidden="true" />}
+        </span>
+      ))}
+      {targets.length === 0 && (log.type === "VISIT" ? <span className="font-lf-heading text-sm text-lf-rubric">{t("game.log.staysHome")}</span> : log.type !== "SLEEP" && log.type !== "LAST_CHANCE" && <span className="font-lf-heading">{t("game.log.nobody")}</span>)}
       {log.blocked === true && <Badge variant="secondary">{t("game.log.blocked")}</Badge>}
       {log.seenWolf === true && <Badge variant="destructive">{t("game.log.wolf")}</Badge>}
       {log.seenWolf === false && <Badge variant="outline">{t("game.log.notWolf")}</Badge>}
+      <LogOutcome entry={log} />
     </li>
   );
 }
